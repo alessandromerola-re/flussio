@@ -1,0 +1,118 @@
+.rent-register { container-type: inline-size; }
+.rent-sheet tbody .lease-month.paid { background: #dff6ed; color: #07593f; font-weight: 700; }
+.rent-sheet tbody .lease-month.paid:hover { background: #c5f0df; }
+
+/* Use the panel width: at 1024 px the navigation sidebar takes ~250 px. */
+@media screen {
+  @container (min-width: 640px) and (max-width: 940px) {
+    .rent-sheet .annual-rents { table-layout: fixed; width: 100%; min-width: 0; font-size: .79rem; }
+    .rent-sheet .annual-rents th:first-child { width: 19%; }
+    .rent-sheet .annual-rents thead th:last-child { width: 11.5%; }
+    .rent-sheet .annual-rents :is(th,td) {
+      padding-inline: 1px; white-space: normal; text-align: center;
+      overflow-wrap: anywhere; box-sizing: border-box;
+    }
+    .rent-sheet .annual-rents tbody th button { min-width: 0; width: 100%; padding: .5rem .3rem; }
+    .rent-sheet .annual-rents tbody .lease-month {
+      width: 100%; min-width: 0; padding: .3rem 0; min-height: 48px;
+      text-align: center; white-space: normal; font-size: .78rem;
+    }
+    .rent-register .rent-tools { padding-inline: .75rem; gap: .55rem; }
+  }
+  @media (min-width: 700px) and (max-width: 1120px) {
+    .rent-sections { gap: .1rem; }
+    .rent-sections button { font-size: .86rem; padding-inline: .48rem; }
+  }
+}
+.rent-page .payment-search { width: 100%; margin-bottom: .8rem; }
+.rent-page .payment-option {
+  display: grid; width: 100%; text-align: left; gap: .28rem; color: inherit;
+  background: white; border-top: 1px solid var(--rent-line); border-radius: 0; padding: .9rem .5rem;
+}
+.payment-option small, .receipt-row small, .payment-total small, .cash-cards small {
+  display: block; color: #52657d; font-weight: 400; margin-top: .22rem; font-size: .82rem;
+}
+.rent-page .payment-option:hover,.receipt-row:hover { background: #f2f7ff; }
+.payment-year { margin: .8rem 0; gap: .4rem; }
+.payment-year select { width: auto; font-weight: 650; }
+.payment-year button { padding: .35rem; font-size: .9rem; }
+.payment-months { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .5rem; }
+.payment-months button {
+  display: grid; gap: .15rem; text-align: left; border: 1px solid var(--rent-line);
+  background: white; color: #172945; padding: .55rem .65rem; overflow-wrap: anywhere;
+}
+.payment-months span { font-size: .85rem; text-transform: capitalize; }
+.payment-months button:disabled { background: #f4f6fa; color: #687485; opacity: 1; cursor: default; }
+.payment-months button[aria-pressed=true],.cash-cards button[aria-pressed=true] {
+  border-color: #235bda; background: #edf4ff; color: #164dbd; box-shadow: inset 0 0 0 1px #235bda;
+}
+.payment-months button:enabled:hover,.cash-cards button:hover { border-color: #235bda; }
+.payment-method,.payment-lines { margin-top: 1rem; }
+.payment-lines { overflow: auto; max-height: 32vh; }
+.payment-lines div,.payment-total { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.payment-lines div { border-bottom: 1px solid var(--rent-line); padding: .55rem 0; }
+.payment-total { margin-block: 1rem; padding: .9rem; border-radius: .65rem; background: #edf4ff; }
+.payment-total strong { color: #164dbd; font-size: 1.3rem; white-space: nowrap; }
+.payment-total small { overflow-wrap: anywhere; }
+.rent-page .receipt-row {
+  display: grid; grid-template-columns: 1.1fr 1.5fr 1fr auto; text-align: left; column-gap: .85rem;
+  padding: 1rem 1.25rem; width: 100%; align-items: center; border-radius: 0;
+  border-top: 1px solid var(--rent-line); color: inherit; background: white; overflow-wrap: anywhere;
+}
+.rent-page .receipt-row:hover { background: #f5f8fe; }
+.receipt-row strong { color: var(--rent-blue); }
+.cash-settings { margin-bottom: 1rem; padding: .7rem 1rem; }
+.cash-settings summary { display: list-item; cursor: pointer; color: var(--rent-blue); font-weight: 600; padding-block: .6rem; }
+.cash-operator { display: flex; gap: 1rem; flex-wrap: wrap; align-items: end; padding: .75rem 0; border-top: 1px solid var(--rent-line); }
+.cash-operator label { margin: 0; }
+.cash-operator label:first-child { flex: 1 1 12rem; }
+.cash-operator input:not([type=checkbox]) { width: 100%; }
+.cash-operator label:nth-child(2) { display: flex; align-items: center; gap: .6rem; }
+.cash-operator input[type=checkbox] { width: 1.15rem; height: 1.15rem; }
+.cash-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .85rem; margin-block: 1rem; }
+.cash-cards button {
+  display: grid; gap: .35rem; border-radius: 12px; padding: 1rem; color: #172945;
+  background: white; border: 1px solid var(--rent-line); text-align: left; overflow-wrap: anywhere;
+}
+.cash-cards strong { font-size: 1.45rem; }
+@media (max-width: 700px) {
+  .rent-page .receipt-row { grid-template-columns: 1fr auto; gap: .45rem; padding: .8rem; }
+  .receipt-row span { grid-column: 1; }
+  .receipt-row strong { grid-column: 2; grid-row: 1 / 4; }
+  .payment-months { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .payment-months button { padding: .45rem; font-size: .87rem; }
+  .payment-year button { font-size: .8rem; }
+  .payment-total { flex-wrap: wrap; }
+}
+.custody-lines { overflow: auto; max-height: 38vh; margin-top: .75rem; }
+.custody-lines > div { display: flex; align-items: center; gap: .75rem; border-top: 1px solid var(--rent-line); }
+.custody-lines input[type=checkbox] { width: 1.3rem; height: 1.3rem; }
+.custody-lines button { flex: 1; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.custody-lines small { display: block; color: #53617a; margin-top: .25rem; }
+.rent-print-sheet { display:none; }
+@page rentalCopies { size: A4 portrait; margin: 10mm; }
+@media print {
+  html:has(.rent-print-sheet), body:has(.rent-print-sheet) {
+    page: rentalCopies; margin: 0 !important; padding: 0 !important; background: white !important;
+    display: block !important; height: auto !important; overflow: visible !important;
+  }
+  body:has(.rent-print-sheet) > :not(.rent-print-sheet) { display: none !important; }
+  body > .rent-print-sheet { display: block !important; page: rentalCopies; color: #131e31; font: 11pt/1.26 Arial,sans-serif; }
+  .rent-copy {
+    box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-evenly;
+    min-height: 137mm; padding: 5mm 4mm; break-inside: avoid; overflow-wrap: anywhere;
+  }
+  .rent-copy + .rent-copy { border-top: 1px dashed #64748b; }
+  .rent-copy :is(p,h2) { margin: 1mm 0; }
+  .rent-copy header, .rent-copy footer, .copy-amount {
+    display: flex; justify-content: space-between; align-items: center; gap: 3mm; padding-block: 3mm;
+  }
+  .rent-copy header { border-bottom: 1px solid #8494a9; }
+  .rent-copy header > :last-child { text-align: right; }
+  .rent-copy h2 { font-size: 15pt; }
+  .rent-copy small { display: block; font-size: 9pt; }
+  .copy-amount { border-block: 1px solid #8494a9; }
+  .copy-amount strong { font-size: 16pt; white-space: nowrap; }
+  .rent-copy footer { padding-top: 8mm; font-size: 10pt; }
+  .rent-copy footer span:last-child { white-space: nowrap; }
+}

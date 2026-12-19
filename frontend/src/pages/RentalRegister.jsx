@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MONTHS, monthKey, registerRows } from '../utils/rentalRegister.js';
+import { receiptIndex } from '../utils/rentalReceipts.js';
 import { keyOf, uniqueNames } from '../utils/rentalLocations.js';
 import { partyName, unitLocation } from './RentalForms.jsx';
 
@@ -19,7 +20,7 @@ function YearPicker({ year, update, label }) {
   </div>;
 }
 
-export default function RentalRegister({ registry, label, open, openContract, writable, tab, year, setYear, search, setSearch }) {
+export default function RentalRegister({ registry, label, open, openContract, openReceipt, writable, tab, year, setYear, search, setSearch }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
   const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
@@ -35,21 +36,24 @@ export default function RentalRegister({ registry, label, open, openContract, wr
   const report = tab === 'statements';
   const rows = registerRows(registry, year, { park, building, owner, search }, partyName)
     .filter(row => register || row.contract);
+  const paid = receiptIndex(registry.receipts);
   const valid = rows.filter(r => r.total != null);
   const total = valid.reduce((sum, r) => sum + r.total, 0);
   const hasUnits = registry.units.some(u => u.is_active !== false);
   const period = date => date ? date.slice(5, 7) + '/' + date.slice(0, 4) : '—';
   function monthCell(contract, cents, index) {
     const key = monthKey(year, index+1);
+    const receipt = paid.get(contract?.id+'/'+key);
     const special = contract?.prices?.find(p => p.month === key && p.kind === 'exception');
     const change = contract?.prices?.find(p => p.month === key && p.kind === 'rate');
-    const title = special ? label('action_exception') : change ? label('action_rate') : label('contract');
+    const title = receipt ? label('paid')+' · '+receipt.code : special ? label('action_exception') : change ? label('action_rate') : label('contract');
     const value = cents === undefined ? '—' : cents === null ? '?' : decimal.format(cents / 100);
     return <td key={key} className={cents == null ? '' : 'rent-planned'}>
       {contract?.tenant_id && cents != null ? <button type="button" className={'lease-month' +
-        (special ? ' special' : change ? ' increased' : '')} onClick={() => openContract(contract,key)}
+        (receipt ? ' paid' : special ? ' special' : change ? ' increased' : '')}
+        onClick={() => receipt ? openReceipt(receipt) : openContract(contract,key)}
         title={title} aria-label={[contract.tenant, period(key), euro.format(cents/100), title].join(' · ')}>
-        {value}{special ? ' *' : change ? ' ↑' : ''}
+        {value}{receipt ? ' ✓' : special ? ' *' : change ? ' ↑' : ''}
       </button> : value}
     </td>;
   }
@@ -79,13 +83,14 @@ export default function RentalRegister({ registry, label, open, openContract, wr
     <div className="rent-register-note">
       <strong>{label(tab)} · {year}</strong>
       <span>{label(report ? 'forecastHint' : register ? 'registerHint' : 'contractsHint')}</span>
+      {register && paid.size>0 && <span className="rent-ok">✓ {label('paidHint')}</span>}
       {register && rows.some(r => r.contract?.prices?.length) && <span>{label('symbols')}</span>}
       {owner && <span>{label('grossHint')}</span>}
       {rows.some(r => r.contract && r.total == null) && <span className="rent-check">{label('checkAmounts')}</span>}
     </div>
     {!rows.length ? <div className="rent-empty" role="status">{label(search || park || building || owner ? 'noResults' :
       register ? 'noUnits' : !report && !hasUnits ? 'addUnitFirst' : 'noContracts')}</div> : <div className="rent-sheet" tabIndex={0} role="region" aria-label={label(tab)}>
-      <table>
+      <table className={register ? 'annual-rents' : undefined}>
         <thead><tr>
           <th scope="col">{label('unit')}</th>
           {register ? MONTHS.map(m => <th scope="col" key={m}>{month.format(new Date(year, m - 1, 1))}</th>) :

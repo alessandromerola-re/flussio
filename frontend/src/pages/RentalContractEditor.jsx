@@ -43,11 +43,11 @@ function History({ item, label, euro, locale }) {
   return <details className="rent-wide rent-cadastre">
     <summary>{label('history')} ({item.history.length})</summary>
     <ol className="lease-history">
-      {item.history.map(({ action, user_id, at, meta }) => {
+      {item.history.map(({ action, user_id, operator_name, at, meta }) => {
         const type = action.split('.')[1];
         return <li key={meta.revision}>
           <strong>{label('action_' + type)} {meta.month && monthLabel(meta.month)}</strong>
-          <small>{new Date(at).toLocaleString(locale)} · {label('operator')} #{user_id ?? '—'}</small>
+          <small>{new Date(at).toLocaleString(locale)} · {operator_name || label('operator')} #{user_id ?? '—'}</small>
           {type === 'create' ? <>
             <span>{dateLabel(meta.start_date)} – {meta.end_date ? dateLabel(meta.end_date) : label('openEnded')} · {euro(meta.monthly_rent)}</span>
             <span>{describe('details', meta)}</span>
@@ -59,7 +59,7 @@ function History({ item, label, euro, locale }) {
   </details>;
 }
 
-export default function RentalContractEditor({ registry, setRegistry, label, item, close, saved, writable, selectedMonth }) {
+export default function RentalContractEditor({ registry, setRegistry, label, item, close, saved, writable, selectedMonth, collect }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
   const euro = value => new Intl.NumberFormat(locale, { style:'currency', currency:'EUR' }).format(Number(value));
@@ -137,10 +137,11 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
           {selectedMonth && <b>{monthLabel(selectedMonth)} · {euro(rentAt(item,selectedMonth)/100)}</b>}
         </div>
         {!action && <>
+          {collect && <button className="rent-wide rent-primary" type="button" onClick={collect}>{label('collect')}</button>}
           <Summary {...{ item,label,euro }} />
           {writable && <div className="rent-wide lease-actions">
             {['rate', ...(manager ? ['exception'] : []), 'term', 'details'].map(key =>
-              <button type="button" key={key} className={key === 'rate' ? 'rent-primary' : 'ghost'}
+              <button type="button" key={key} className={key === 'rate' && !collect ? 'rent-primary' : 'ghost'}
                 onClick={() => choose(key)}>{label('action_' + key)}</button>)}
           </div>}
           {item.prices.length > 0 && <div className="rent-wide lease-prices">
