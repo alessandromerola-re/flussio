@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
+import RentalLocationFields from './RentalLocationFields.jsx';
+import { unitName } from '../utils/rentalLocations.js';
 import Modal from '../components/Modal.jsx';
 
 export const partyName = p => p.kind === 'company' ? p.business_name : [p.last_name, p.first_name].join(' ');
 export const unitLocation = u => [u.complex, u.building, u.unit_number].filter(Boolean).join(' · ');
-const unitTypes = ['garage', 'parking', 'shop', 'apartment', 'storage', 'other'];
 
 function useForm(initial, label) {
   const [values, setValues] = useState(initial);
@@ -23,7 +24,7 @@ function useForm(initial, label) {
         : <input {...input} />}
     </label>;
   }
-  return { values, change, field };
+  return { values, change, field, patch: values => setValues(old => ({ ...old, ...values })) };
 }
 
 function Editor({ title, writable, close, save, label, children, blocked = false }) {
@@ -113,7 +114,9 @@ function Ownership({ shares, owners, change, addParty, label, writable }) {
 export function UnitEditor({ item, registry, setRegistry, label, writable, saved, close }) {
   const [creating, setCreating] = useState(false);
   const editing = Boolean(item.property_id);
-  const { values, change, field } = useForm({ kind: 'garage', ...item,
+  const [manualName, setManualName] = useState(editing);
+  const [editShared, setEditShared] = useState(false);
+  const { values, change, field, patch } = useForm({ kind: 'garage', ...item,
     shares: (item.shares || []).map(s => ({ ...s, share: String(Number(s.share)).replace('.', ',') })),
     cadastral_income: String(item.cadastral_income ?? '').replace('.', ','),
   }, label);
@@ -127,7 +130,14 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
     setCreating(false);
   }
   const submit = async () => {
-    const data = await api.saveRentalUnit(item.property_id, { ...values, property_id: link ? values.property_id : undefined });
+    const payload = { ...values, property_id: link ? values.property_id : undefined };
+    const name = manualName ? values.name : unitName(values, label);
+    if (!editing && !link) payload.name = name;
+    if (editing && editShared) {
+      payload.property_edit = { name, address: values.address,
+        previous: { name: item.name, address: item.address ?? null } };
+    }
+    const data = await api.saveRentalUnit(item.property_id, payload);
     saved(data);
   };
   return <>
@@ -145,15 +155,10 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
             <option value="">{label('select')}</option>
             {available.map(p => <option value={p.id} key={p.id}>{[p.name, p.external_id, p.address].filter(Boolean).join(' · ')}</option>)}
           </select>
-        </label> : <>
-          {field('name', { required: true, maxLength: 200, placeholder: label('unitExample') })}
-          {field('address', { maxLength: 300 })}
-        </>}
+        </label> : null}
       </>}
-      {field('kind', { choices: unitTypes })}
-      {field('complex', { maxLength: 160 })}
-      {field('building', { maxLength: 80 })}
-      {field('unit_number', { maxLength: 40 })}
+      <RentalLocationFields units={registry.units}
+        {...{ item, values, field, patch, label, writable, link, manualName, setManualName, editShared, setEditShared }} />
       <Ownership {...{ label, owners, change, writable }} shares={values.shares} addParty={() => setCreating(true)} />
       <details className="rent-wide rent-cadastre" open={Boolean(item.cadastral_code || item.sheet)}>
         <summary>{label('cadastre')}</summary>
