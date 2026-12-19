@@ -9,7 +9,7 @@ import itLabels from '../src/i18n/it.json';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => itLabels[key] || key }) }));
 vi.mock('../src/services/api.js', () => ({ api: {
-  getRentals: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
+  getRentals: vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
 } }));
 const parties = [
   { id: 1, kind: 'person', role: 'owner', first_name: 'Ada', last_name: 'Test' },
@@ -110,7 +110,7 @@ it('starts on the annual register, keeps separate tenants and never presents pla
   expect(screen.getAllByRole('columnheader')).toHaveLength(14);
   expect(screen.getAllByText('60')).toHaveLength(3);
   expect(screen.getAllByText('80')).toHaveLength(9);
-  expect(button(/Cassa/).disabled).toBe(true);
+  expect(button(/Cassa/).disabled).toBe(false);
   fireEvent.click(button('Anno precedente'));
   expect(screen.queryByText('Second tenant')).toBeNull();
   fireEvent.click(button('Anno successivo'));
@@ -233,4 +233,109 @@ it('allows an ordinary writer to schedule a rate but hides single month adjustme
   expect(screen.getByLabelText('Dal mese di')).toBeTruthy();
   fireEvent.click(button('Annulla'));
   expect(api.saveRentalContract).not.toHaveBeenCalled();
+});
+
+const finance = { ...registry,contracts:[lease],operator_id:5,manage_cash:true,can_collect:true,today:'2026-12-19',
+  operators:[{id:5,name:'Ada Leone',enabled:true,manager:true},{id:6,name:'Leo Test',enabled:true}],
+  payment_accounts:[{id:1,type:'cash',name:'Cassa principale'},{id:2,type:'bank',name:'Banca'}],
+  receipts:[] };
+const slip = {id:9,code:'2026-ABCD23FGH7',issued_on:'2026-12-19',internal_number:42,contract_id:21,
+  operator_id:5,operator_name:'Ada Leone',method:'cash',movement_id:23,cents:12000,
+  snapshot:{company:'Locazioni test',unit:'Box 12',tenant:'Prova SRL',account:'Cassa principale',
+    lines:[{month:'2024-06',cents:6000},{month:'2024-07',cents:6000}]}};
+
+it('collects older months once after review and hides the private counter on the client copy',async()=>{
+  api.getRentals.mockResolvedValueOnce(finance);
+  api.collectRent.mockResolvedValueOnce({...finance,receipt_id:9,receipts:[slip]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Registra incasso'}));
+  const select = within(screen.getByRole('dialog'));
+  fireEvent.click(select.getByRole('button',{name:/Prova SRL/}));
+  const modal = within(screen.getByRole('dialog'));
+  expect(modal.getByRole('button',{name:/^06\/2024/}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(modal.getByRole('button',{name:/^07\/2024/}));
+  fireEvent.click(button(/Riepilogo · 120/));
+  expect(api.collectRent).not.toHaveBeenCalled();
+  fireEvent.click(button(/Conferma incasso · 120/));
+  await screen.findByText(/Ricevuta · 2026-ABCD/, { selector:'.rent-modal h2' });
+  expect(api.collectRent).toHaveBeenCalledWith({contract_id:21,revision:1,months:['2024-06','2024-07'],
+    cents:12000,method:'cash',account_id:1,request_key:expect.stringMatching(/^[a-f0-9]{32}$/)});
+  const copies = document.querySelectorAll('.rent-copy');
+  expect(copies).toHaveLength(2);
+  expect(copies[0].textContent).not.toContain('Progressivo interno');
+  expect(copies[0].textContent).not.toContain('Ada Leone');
+  expect(copies[1].textContent).toContain('Progressivo interno 42');
+  expect(copies[0].textContent).toContain('centoventi/00');
+  fireEvent.click(button('Chiudi'));
+  fill(screen.getByRole('combobox',{name:'Anno'}),'2024');
+  fireEvent.click(button(/06\/2024.*Pagato/));
+  expect(screen.getByText(/Movimento #23/)).toBeTruthy();
+  expect(api.collectRent).toHaveBeenCalledTimes(1);
+});
+
+it('limits the cash drill-down to the selected operator and excludes bank transfers',async()=>{
+  const bank = {...slip,id:10,method:'bank',code:'2026-BANK'};
+  const other = {...slip,id:11,operator_id:6,operator_name:'Leo Test',code:'2026-OTHER'};
+  api.getRentals.mockResolvedValueOnce({...finance,receipts:[slip,bank,other]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  expect(button(/La mia cassa · Ada Leone.*120/)).toBeTruthy();
+  expect(screen.queryByText(bank.code)).toBeNull();
+  fireEvent.click(button(/Leo Test.*120/));
+  expect(screen.queryByText(slip.code)).toBeNull();
+  fireEvent.click(button(/2026-OTHER/));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Ricevute'));
+  expect(screen.getByText(bank.code)).toBeTruthy();
+});
+
+it('shows a real operator label and hides collection from a read-only user',async()=>{
+  const history=[{action:'rental.create',user_id:5,operator_name:'Ada Leone',at:'2026-12-19T10:00:00Z',
+    meta:{revision:1,start_date:'2024-06-01',monthly_rent:'60',deposit:'0',plates:[],keys_given:0,remotes_given:0}}];
+  api.getRentals.mockResolvedValueOnce({...finance,contracts:[{...lease,history}]});
+  setup({real_estate:'read_only'});
+  fireEvent.click(await screen.findByText('Apri contratto'));
+  expect(screen.getByText(/Ada Leone #5/)).toBeTruthy();
+  expect(screen.queryByText('Registra incasso')).toBeNull();
+});
+
+it('prepares only selected receipts and keeps the remaining cash available',async()=>{
+  const another = {...slip,id:15,code:'2026-OTHER'};
+  const r={...finance,manage_cash:false,can_adjust_month:false,receipts:[slip,another]};
+  api.getRentals.mockResolvedValueOnce(r);
+  api.saveHandover.mockResolvedValueOnce({...r,receipts:[{...slip,handover_id:3},another],
+    handovers:[{id:3,sender_id:5,receipt_ids:[9],status:'pending',prepared_at:'2026-12-19T13:00:00Z',cents:12000}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(button('Prepara consegna'));
+  const box=within(screen.getByRole('dialog'));
+  fireEvent.click(box.getByRole('checkbox',{name:slip.code}));
+  fireEvent.click(box.getByRole('button',{name:'Prepara consegna'}));
+  await screen.findByText(/Da confermare/);
+  expect(api.saveHandover).toHaveBeenCalledWith(undefined,{receipt_ids:[9],cents:12000});
+  expect(button(/La mia cassa.*240/)).toBeTruthy();
+  fireEvent.click(button('Prepara consegna'));
+  expect(screen.queryByRole('checkbox',{name:slip.code})).toBeNull();
+  expect(screen.getByRole('checkbox',{name:another.code})).toBeTruthy();
+});
+
+it('requires an independent count before moving custody to the recipient',async()=>{
+  const pending={id:3,sender_id:6,receipt_ids:[9],status:'pending',prepared_at:'2026-12-19T13:00:00Z',cents:12000};
+  const r={...finance,can_adjust_month:true,receipts:[{...slip,operator_id:6,operator_name:'Leo Test',handover_id:3}],
+    handovers:[pending]};
+  api.getRentals.mockResolvedValueOnce(r);
+  api.saveHandover.mockResolvedValueOnce({...r,handovers:[{...pending,status:'received',resolved_by:5}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(button(/Da confermare/));
+  const count=screen.getByLabelText('Contanti effettivamente ricevuti (€)');
+  fill(count,'110');
+  expect(button(/Confermo di aver/).disabled).toBe(true);
+  fill(count,'120,00');
+  fireEvent.click(button(/Confermo di aver/));
+  await screen.findByText('Consegna aggiornata.');
+  expect(api.saveHandover).toHaveBeenCalledWith(3,{action:'received',cents:12000});
+  expect(button(/La mia cassa.*120/)).toBeTruthy();
+  expect(screen.getByRole('button',{name:/^Leo Test 0,00.*Ricevute · 0$/,pressed:false})).toBeTruthy();
 });

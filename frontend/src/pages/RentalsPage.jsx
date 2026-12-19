@@ -7,10 +7,12 @@ import { PartyEditor, UnitEditor, partyName, unitLocation } from './RentalForms.
 import { matches } from '../utils/rentalLocations.js';
 import RentalRegister from './RentalRegister.jsx';
 import RentalContractEditor from './RentalContractEditor.jsx';
+import RentalPayment from './RentalPayment.jsx';
+import RentalReceipts, { ReceiptDialog } from './RentalReceipts.jsx';
 import '../styles/rentals.css';
+import '../styles/rentalReceipts.css';
 
 const sections = ['register', 'units', 'parties', 'contracts', 'receipts', 'cash', 'statements'];
-const futureSections = new Set(['receipts', 'cash']);
 
 function RentalList({ registry, isUnits, search, filter, open, label }) {
   const { parties, units } = registry;
@@ -68,6 +70,10 @@ export default function RentalsPage() {
   const [editor, setEditor] = useState(null);
   const [contractEditor, setContractEditor] = useState(null);
   const [message, setMessage] = useState('');
+  const [payment,setPayment] = useState(null);
+  const [receipt,setReceipt] = useState(null);
+  const financial = tab === 'receipts' || tab === 'cash';
+  const canCollect = writable && registry?.can_collect && registry.contracts?.some(c=>c.tenant_id);
   const isUnits = tab !== 'parties';
   const showList = tab === 'parties' || tab === 'units';
   useEffect(() => {
@@ -105,6 +111,12 @@ export default function RentalsPage() {
     switchTab('register');
     setMessage('contractSaved');
   }
+  function collected(data) {
+    setRegistry(data);
+    setPayment(null);
+    setReceipt(data.receipts.find(r=>r.id===data.receipt_id));
+    setMessage('collected');
+  }
   const Editor = isUnits ? UnitEditor : PartyEditor;
   return <div className="rent-page">
     <header className="rent-head">
@@ -119,7 +131,9 @@ export default function RentalsPage() {
           <span aria-hidden="true">＋</span> {label('newContract')}
         </button> :
         <button className="rent-primary" type="button" onClick={() => show({})}>{label('newUnit')}</button>)}
-      {registry && writable && (showList || tab === 'register') && <button className="rent-primary" type="button" onClick={() => show({})}>
+      {canCollect && (tab==='register' || financial) &&
+        <button type="button" className="rent-primary" onClick={()=>setPayment({})}>{label('collect')}</button>}
+      {registry && writable && (showList || (tab === 'register' && !canCollect)) && <button className="rent-primary" type="button" onClick={() => show({})}>
         <span aria-hidden="true">＋</span> {label(isUnits ? 'newUnit' : 'newParty')}
       </button>}
     </header>
@@ -127,15 +141,15 @@ export default function RentalsPage() {
       : !registry ? <p role="status">{label('loading')}</p> : <>
         <div className="rent-tabs rent-sections" role="group" aria-label={label('title')}>
           {sections.map(key => <button key={key} type="button" aria-pressed={tab === key}
-            disabled={futureSections.has(key)} onClick={() => switchTab(key)}>
+            onClick={() => switchTab(key)}>
             {label(key)}
             {['units','parties'].includes(key) && <span>{registry[key].length}</span>}
-            {futureSections.has(key) && <small>{label('coming')}</small>}
           </button>)}
         </div>
         {!writable && <p className="rent-note">{label('readOnly')}</p>}
         {message && <p role="status" className="rent-saved">{label(message)}</p>}
-        {showList ? <div className="rent-panel">
+        {financial ? <RentalReceipts key={tab} {...{ registry,label,tab,writable }} open={setReceipt}
+          saved={(data,msg='operatorSaved')=>{setRegistry(data);setMessage(msg);}} /> : showList ? <div className="rent-panel">
           <div className="rent-tools">
             <input type="search" value={search} aria-label={label('search')} placeholder={label(isUnits ? 'searchUnits' : 'searchParties')}
               onChange={event => setSearch(event.target.value)} />
@@ -146,8 +160,13 @@ export default function RentalsPage() {
             </select>
           </div>
           <RentalList {...{ registry, isUnits, search, filter, label }} open={show} />
-        </div> : <RentalRegister {...{ registry, label, tab, year, setYear, search, setSearch, openContract, writable }} open={show} />}
-        {contractEditor && <RentalContractEditor item={contractEditor.item} selectedMonth={contractEditor.month}
+        </div> : <RentalRegister {...{ registry, label, tab, year, setYear, search, setSearch, openContract, writable }} openReceipt={setReceipt} open={show} />}
+        {payment && <RentalPayment initial={payment} {...{ registry,label }} close={()=>setPayment(null)} saved={collected} />}
+        {receipt && <ReceiptDialog {...{receipt,label}} close={()=>setReceipt(null)} />}
+        {contractEditor && <RentalContractEditor collect={canCollect ? ()=>{
+          setPayment({ contract:contractEditor.item,month:contractEditor.month });
+          setContractEditor(null);
+        } : null} item={contractEditor.item} selectedMonth={contractEditor.month}
           {...{ registry, writable, label, setRegistry }} close={() => setContractEditor(null)} saved={contractSaved} />}
         {editor && <Editor {...{ registry, writable, label, setRegistry }} item={editor} close={() => setEditor(null)} saved={saved} />}
       </>}

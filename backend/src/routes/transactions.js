@@ -639,9 +639,13 @@ router.put('/:id', async (req, res) => {
     const moduleState = await lockCompanyModules(client, req.companyId);
 
     const transactionResult = await client.query(
-      'SELECT id, job_id, property_id FROM transactions WHERE id = $1 AND company_id = $2 FOR UPDATE',
+      'SELECT * FROM transactions WHERE id = $1 AND company_id = $2 FOR UPDATE',
       [id, req.companyId]
     );
+    if (transactionResult.rows[0]?.rental_code) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error_code: 'RENTAL_MOVEMENT_LOCKED' });
+    }
     if (transactionResult.rowCount === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error_code: 'NOT_FOUND' });
@@ -758,9 +762,13 @@ router.delete('/:id', async (req, res) => {
     const moduleState = await lockCompanyModules(client, req.companyId);
 
     const transactionResult = await client.query(
-      'SELECT id, job_id, property_id FROM transactions WHERE id = $1 AND company_id = $2 FOR UPDATE',
+      'SELECT * FROM transactions WHERE id = $1 AND company_id = $2 FOR UPDATE',
       [id, req.companyId]
     );
+    if (transactionResult.rows[0]?.rental_code) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error_code: 'RENTAL_MOVEMENT_LOCKED' });
+    }
     if (transactionResult.rowCount === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error_code: 'NOT_FOUND' });

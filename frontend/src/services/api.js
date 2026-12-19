@@ -252,7 +252,12 @@ export const api = {
   createContact: (payload) => request('/contacts', { method: 'POST', body: JSON.stringify(payload) }),
   updateContact: (id, payload) => request(`/contacts/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteContact: (id) => request(`/contacts/${id}`, { method: 'DELETE' }),
-  getRentals: () => request('/rentals'),
+  getRentals: () => request('/rentals', { cache: 'no-store' }),
+  saveHandover: (id,payload) => request('/rentals/handovers'+(id ? '/'+id : ''), {
+    method:id ? 'PUT' : 'POST',body:JSON.stringify(payload),
+  }),
+  collectRent: payload => request('/rentals/receipts', { method:'POST', body:JSON.stringify(payload) }),
+  saveRentalOperator: (id,payload) => request('/rentals/operators/'+id, { method:'PUT', body:JSON.stringify(payload) }),
   saveRentalContract: (id, payload) => request(id ? '/rentals/contracts/' + id : '/rentals/contracts', {
     method: id ? 'PUT' : 'POST', body: JSON.stringify(payload),
   }),

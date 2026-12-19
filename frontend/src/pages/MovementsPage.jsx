@@ -1423,7 +1423,8 @@ const MovementsPage = () => {
               {uploadError && <div className="error">{uploadError}</div>}
             </div>
             <div className="modal-actions">
-              {canPermission('write') && <button type="button" onClick={handleStartEdit}>{t('buttons.edit')}</button>}
+              {selected.rental_code && <p>{t('rentals.lockedMovement')} · {selected.rental_code}</p>}
+              {!selected.rental_code && canPermission('write') && <button type="button" onClick={handleStartEdit}>{t('buttons.edit')}</button>}
               <button
                 type="button"
                 className="ghost"
@@ -1437,7 +1438,7 @@ const MovementsPage = () => {
               >
                 {t('buttons.close')}
               </button>
-              {canPermission('delete_sensitive') && canDeleteMovement(selected) && <button type="button" className="danger" onClick={() => handleDelete(selected.id)}>{t('buttons.delete')}</button>}
+              {!selected.rental_code && canPermission('delete_sensitive') && canDeleteMovement(selected) && <button type="button" className="danger" onClick={() => handleDelete(selected.id)}>{t('buttons.delete')}</button>}
             </div>
           </div>
         </Modal>

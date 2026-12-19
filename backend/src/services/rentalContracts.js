@@ -1,3 +1,4 @@
+import { protectPaidMonths } from './rentalReceipts.js';
 import { fail, identifier } from './rentalRegistry.js';
 
 // ISO calendar strings avoid shifting an Italian business date across midnight.
@@ -157,6 +158,7 @@ export async function saveContract(db, company, id, body, user) {
   } else {
     changes = await changePrice(db, company, old, body, await canAdjust(db, user));
   }
+  if (body.action !== 'details') await protectPaidMonths(db,company,id);
   await db.query('UPDATE rental_terms SET revision=revision+1 WHERE company_id=$1 AND contract_id=$2', [company,id]);
   return { entityType: 'rental_contract', entityId: id, action: 'rental.' + body.action,
     meta: { revision: old.revision + 1, reason: body.reason.trim(), ...changes } };

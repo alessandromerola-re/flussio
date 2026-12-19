@@ -4,6 +4,8 @@ import { moduleWriteRoute, requireModuleRead, sendModuleError } from '../modules
 import { writeAuditLog } from '../services/audit.js';
 import { fail, identifier, newProperty, normalizeParty, normalizeUnit } from '../services/rentalRegistry.js';
 
+import { handover } from '../services/rentalHandovers.js';
+import { collect, operators, operatorNameSql, saveOperator } from '../services/rentalReceipts.js';
 import { canAdjust, saveContract } from '../services/rentalContracts.js';
 
 const router = express.Router();
@@ -15,6 +17,20 @@ async function registry(db, company, user) {
   const result = await db.query(`
     SELECT
       (SELECT name FROM companies WHERE id=$1) AS company_name,
+      (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date::text AS today,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'sender_id',sender_id,'status',status,
+        'receipt_ids',receipt_ids,'prepared_at',prepared_at,'resolved_by',resolved_by,
+        'resolved_name',(SELECT ${operatorNameSql} FROM users u LEFT JOIN rental_operators o
+          ON o.user_id=u.id AND o.company_id=$1 WHERE u.id=resolved_by),
+        'resolved_at',resolved_at,'cents',(amount*100)::bigint) ORDER BY id DESC)
+        FROM rental_handovers WHERE company_id=$1 AND (sender_id=$2 OR $3)),'[]'::jsonb) AS handovers,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'type',type) ORDER BY name,id)
+        FROM accounts WHERE company_id=$1 AND is_active AND type IN ('cash','bank')),'[]'::jsonb) AS payment_accounts,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id',id,'contract_id',contract_id,'code',code,'issued_on',issued_on,
+        'internal_number',internal_number,'operator_id',operator_id,'operator_name',operator_name,
+        'handover_id',handover_id,'method',method,'movement_id',movement_id,'cents',(amount*100)::bigint,'snapshot',snapshot)
+        ORDER BY id DESC) FROM rental_receipts WHERE company_id=$1),'[]'::jsonb) AS receipts,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
         'id',c.id,'property_id',c.property_id,'tenant',CASE WHEN r.tenant_id IS NULL THEN t.name ELSE
           COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) END,
@@ -24,7 +40,9 @@ async function registry(db, company, user) {
           'kind',f.kind,'amount',f.amount::text) ORDER BY f.month,f.kind)
           FROM rental_prices f WHERE f.company_id=r.company_id AND f.contract_id=r.contract_id),'[]'::jsonb),
         'history',COALESCE((SELECT jsonb_agg(jsonb_build_object('action',h.action,'user_id',h.user_id,
-          'at',h.created_at,'meta',h.meta) ORDER BY h.id DESC) FROM audit_log h
+          'operator_name',${operatorNameSql},'at',h.created_at,'meta',h.meta) ORDER BY h.id DESC) FROM audit_log h
+          LEFT JOIN users u ON u.id=h.user_id
+          LEFT JOIN rental_operators o ON o.company_id=h.company_id AND o.user_id=h.user_id
           WHERE h.company_id=r.company_id AND h.entity_type='rental_contract'
           AND h.entity_id=r.contract_id::text),'[]'::jsonb),
         'start_date',c.start_date,'end_date',c.end_date,'monthly_rent',c.monthly_rent::text
@@ -50,8 +68,8 @@ async function registry(db, company, user) {
         FROM properties p WHERE p.company_id=$1 AND p.is_active
           AND NOT EXISTS (SELECT 1 FROM rental_units u WHERE u.company_id=$1 AND u.property_id=p.id)
         ), '[]'::jsonb) AS available
-  `, [company]);
-  return { ...result.rows[0], can_adjust_month: await canAdjust(db, user) };
+  `, [company,user.user_id,!!user.is_super_admin]);
+  return { ...result.rows[0], ...await operators(db,company,user), can_adjust_month: await canAdjust(db, user) };
 }
 
 router.get('/', requireModuleRead(capabilities), async (req, res) => {
@@ -179,4 +197,16 @@ router.post('/units', save(saveUnit));
 router.put('/units/:id', save(saveUnit));
 router.post('/contracts', save(saveContract));
 router.put('/contracts/:id', save(saveContract));
+router.put('/operators/:id', save(saveOperator));
+router.post('/receipts', moduleWriteRoute(['properties','property_links','finance'], async (req, db) => {
+  const receipt = await collect(db,req.companyId,req.user,req.body);
+  return { status:receipt.replay ? 200 : 201, body:{ receipt_id:receipt.id, ...await registry(db,req.companyId,req.user) } };
+}, 'write', true));
+const changeCustody = moduleWriteRoute(['properties','finance'], async (req,db) => {
+  const id = req.params.id === undefined ? null : identifier(req.params.id);
+  await handover(db,req.companyId,req.user,id,req.body);
+  return {status:id ? 200 : 201,body:await registry(db,req.companyId,req.user)};
+},'write',true);
+router.post('/handovers',changeCustody);
+router.put('/handovers/:id',changeCustody);
 export default router;
