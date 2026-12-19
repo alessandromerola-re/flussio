@@ -46,15 +46,15 @@ export default function RentalRegister({ registry, label, open, tab, year, setYe
       <button className="ghost" type="button" onClick={() => window.print()}>{label('print')}</button>
     </div>
     <div className="rent-tools rent-filters">
-      <select aria-label={label('complex')} value={park} onChange={e => { setPark(e.target.value); setBuilding(''); }}>
+      <select aria-label={label('allParks')} value={park} onChange={e => { setPark(e.target.value); setBuilding(''); }}>
         <option value="">{label('allParks')}</option>
         {parks.map(p => <option key={p} value={keyOf(p)}>{p}</option>)}
       </select>
-      <select aria-label={label('building')} value={building} onChange={e => setBuilding(e.target.value)}>
+      <select aria-label={label('allBuildings')} value={building} onChange={e => setBuilding(e.target.value)}>
         <option value="">{label('allBuildings')}</option>
         {buildings.map(b => <option key={b} value={keyOf(b)}>{b}</option>)}
       </select>
-      <select aria-label={label('owner')} value={owner} onChange={e => setOwner(e.target.value)}>
+      <select aria-label={label('allOwners')} value={owner} onChange={e => setOwner(e.target.value)}>
         <option value="">{label('allOwners')}</option>
         {owners.map(p => <option key={p.id} value={p.id}>{partyName(p)}</option>)}
       </select>

@@ -119,7 +119,7 @@ it('starts on the annual register, keeps separate tenants and never presents pla
   fireEvent.click(button('Rendiconti'));
   expect(screen.getByText(/900,00/)).toBeTruthy();
   fireEvent.click(button('Contratti'));
-  expect(screen.getByText('Senza scadenza')).toBeTruthy();
+  expect(screen.getByText('04/' + year + ' – Senza scadenza')).toBeTruthy();
 });
 
 it('suggests a scoped address, updates name, keeps a custom name and restores the suggestion', async () => {
