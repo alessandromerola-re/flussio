@@ -1,18 +1,31 @@
 import { keyOf, matches } from './rentalLocations.js';
 
 export const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
-const monthKey = (year, month) => year + '-' + String(month).padStart(2, '0');
+export const monthKey = (year, month) => year + '-' + String(month).padStart(2, '0');
 
 export function monthlyPlan(contract, year) {
-  const start = contract?.start_date?.slice(0, 7);
+  const start = (contract?.first_due || contract?.start_date)?.slice(0, 7);
   const end = contract?.end_date?.slice(0, 7);
-  const amount = String(contract?.monthly_rent ?? '');
-  const cents = /^\d{1,10}(\.\d{1,2})?$/.test(amount) ? Math.round(Number(amount) * 100) : null;
   return MONTHS.map(month => {
     const key = monthKey(year, month);
     if (!start || key < start || (end && key > end)) return undefined;
-    return cents;
+    return rentAt(contract, key);
   });
+}
+
+// Amounts in integer cents. A special month never changes the next baseline.
+export function rentAt(contract, month, includeException = true) {
+  let rate;
+  let special;
+  for (const p of contract.prices || []) {
+    if (p.kind === 'exception' && month === p.month) special = p;
+    if (p.kind === 'rate' && p.month <= month && (!rate || p.month > rate.month)) rate = p;
+  }
+  const value = (includeException && special ? special.amount : rate?.amount) ?? contract.monthly_rent;
+  const amount = String(value ?? '');
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(amount)) return null;
+  const [whole, fraction = ''] = amount.split('.');
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
 // Keep distinct rows when the tenant changes. Unknown amounts and overlaps
@@ -37,11 +50,12 @@ export function registerRows(registry, year, filters, partyName) {
     const contracts = (byProperty.get(unit.property_id) || []).map(contract => ({
       contract, months: monthlyPlan(contract, year),
     })).filter(r => r.months.some(v => v !== undefined) || !r.contract.start_date ||
+      (r.contract.first_due && r.contract.start_date.slice(0,4) <= String(year) && r.contract.first_due.slice(0,4) > String(year)) ||
       (r.contract.end_date && r.contract.start_date > r.contract.end_date));
     const collisions = MONTHS.map((_, i) => contracts.filter(r => r.months[i] !== undefined).length > 1);
     if (!contracts.length) contracts.push({ contract: null, months: monthlyPlan(null, year) });
     return contracts.filter(({ contract }) => matches(filters.search || '', [unit.name, unit.external_id,
-      unit.complex, unit.building, unit.unit_number, unit.address, unit.municipality, ...owners, contract?.tenant]))
+      unit.complex, unit.building, unit.unit_number, unit.address, unit.municipality, ...owners, contract?.tenant, ...(contract?.plates || [])]))
       .map(({ contract, months }) => {
         const conflict = months.some((v, i) => v !== undefined && collisions[i]);
         const incomplete = Boolean(contract) && (conflict || months.includes(null) || !contract.start_date ||

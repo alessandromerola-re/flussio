@@ -8,7 +8,7 @@ import Modal from '../components/Modal.jsx';
 export const partyName = p => p.kind === 'company' ? p.business_name : [p.last_name, p.first_name].join(' ');
 export const unitLocation = u => [u.complex, u.building, u.unit_number].filter(Boolean).join(' · ');
 
-function useForm(initial, label) {
+export function useForm(initial, label) {
   const [values, setValues] = useState(initial);
   const change = (key, value) => setValues(old => ({ ...old, [key]: value }));
   function field(key, options = {}) {
@@ -27,13 +27,13 @@ function useForm(initial, label) {
   return { values, change, field, patch: values => setValues(old => ({ ...old, ...values })) };
 }
 
-function Editor({ title, writable, close, save, label, children, blocked = false }) {
+export function Editor({ title, writable, close, save, label, children, blocked = false, inspect = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(event) {
     event.preventDefault();
     event.stopPropagation();
-    if (busy || blocked || !writable) return;
+    if (busy || blocked || inspect || !writable) return;
     setBusy(true);
     setError('');
     try {
@@ -49,22 +49,22 @@ function Editor({ title, writable, close, save, label, children, blocked = false
       <fieldset disabled={busy || !writable} className="rent-fields">{children}</fieldset>
       {error && <p className="rent-warning" role="alert">{label(error)}</p>}
       <div className="modal-actions">
-        <button className="ghost" type="button" onClick={close} disabled={busy}>{label(writable ? 'cancel' : 'close')}</button>
-        {writable && <button className="rent-primary" type="submit" disabled={busy || blocked}>{label(busy ? 'saving' : 'save')}</button>}
+        <button className="ghost" type="button" onClick={close} disabled={busy}>{label(writable && !inspect ? 'cancel' : 'close')}</button>
+        {writable && !inspect && <button className="rent-primary" type="submit" disabled={busy || blocked}>{label(busy ? 'saving' : 'save')}</button>}
       </div>
     </form>
   </Modal>;
 }
 
-export function PartyEditor({ item, label, writable, close, saved, ownerOnly = false }) {
+export function PartyEditor({ item, label, writable, close, saved, ownerOnly = false, tenantOnly = false }) {
   const { values, field } = useForm({ kind: 'person', role: 'owner', ...item }, label);
   const submit = async () => {
     const data = await api.saveRentalParty(item.id, values);
     saved(data);
   };
-  return <Editor {...{ writable, close, label }} title={label(item.id ? 'party' : ownerOnly ? 'newOwner' : 'newParty')} save={submit}>
+  return <Editor {...{ writable, close, label }} title={label(item.id ? 'party' : ownerOnly ? 'newOwner' : tenantOnly ? 'newTenant' : 'newParty')} save={submit}>
     {field('kind', { caption: 'kindParty', choices: ['person', 'company'] })}
-    {field('role', { choices: ownerOnly ? ['owner', 'both'] : ['owner', 'tenant', 'both'] })}
+    {field('role', { choices: ownerOnly ? ['owner', 'both'] : tenantOnly ? ['tenant','both'] : ['owner', 'tenant', 'both'] })}
     {values.kind === 'person' ? <>
       {field('first_name', { required: true, maxLength: 100 })}
       {field('last_name', { required: true, maxLength: 100 })}

@@ -39,3 +39,24 @@ test('conflicts stay excluded even if search hides the other tenant', () => {
   assert.equal(rows[0].total, null);
   assert.equal(registerRows(data, 2027, { owner: '6' }, () => 'Owner').length, 0);
 });
+
+test('historical cutover, whole months and independent rates and overrides across years', () => {
+  const agreement = { start_date:'2022-01-21', first_due:'2024-06-01', end_date:'2028-02-02', monthly_rent:'60.05',
+    deposit:'120.00', prices:[
+      { kind:'rate', month:'2027-10', amount:'85.10' },
+      { kind:'exception', month:'2027-04', amount:'0.00' },
+      { kind:'rate', month:'2027-04', amount:'80.00' },
+      { kind:'exception', month:'2027-06', amount:'12.75' },
+    ] };
+  assert.deepEqual(monthlyPlan(agreement,2023),Array(12).fill(undefined));
+  const opening = monthlyPlan(agreement,2024);
+  assert.deepEqual(opening.slice(0,5),Array(5).fill(undefined));
+  assert.deepEqual(opening.slice(5),Array(7).fill(6005));
+  assert.deepEqual(monthlyPlan(agreement,2027),[6005,6005,6005,0,8000,1275,8000,8000,8000,8510,8510,8510]);
+  assert.deepEqual(monthlyPlan(agreement,2028).slice(0,3),[8510,8510,undefined]);
+  const unit = { name:'Box',property_id:1,shares:[] };
+  const registry = { units:[unit],parties:[],contracts:[{ ...agreement,property_id:1,plates:['AA123BB'] }] };
+  const [row] = registerRows(registry,2024,{search:'aa123bb'},()=> '');
+  assert.equal(row.total,42035);
+  assert.equal(registerRows(registry,2027,{},()=> '')[0].total,76820);
+});
