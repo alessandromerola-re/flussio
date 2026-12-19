@@ -6,6 +6,7 @@ import { can, isRecurringEnabled } from './utils/permissions.js';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
 const MovementsPage = lazy(() => import('./pages/MovementsPage.jsx'));
+const RentalsPage = lazy(() => import('./pages/RentalsPage.jsx'));
 const RegistryPage = lazy(() => import('./pages/RegistryPage.jsx'));
 const PropertyDetailPage = lazy(() => import('./pages/PropertyDetailPage.jsx'));
 const JobDetailPage = lazy(() => import('./pages/JobDetailPage.jsx'));
@@ -31,6 +32,10 @@ const routes = ({ setTokenState, token, onBrandingChanged, brandLogoUrl }) => [
   {
     path: '/movements',
     element: token ? <MovementsPage /> : <Navigate to="/login" replace />,
+  },
+  {
+    path: '/immobiliare/locazioni',
+    element: token ? <CapabilityRoute capability="properties"><RentalsPage /></CapabilityRoute> : <Navigate to="/login" replace />,
   },
   {
     path: '/registry',

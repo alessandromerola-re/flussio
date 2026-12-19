@@ -2,6 +2,7 @@ const paths = {
   attachment: <path d="m21 11-8.4 8.4a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.9-2.9L15 5.5" />,
   dashboard: <><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 10v10h13V10M9 20v-6h6v6" /></>,
   movements: <><path d="M4 7h14M14 3l4 4-4 4" /><path d="M20 17H6M10 13l-4 4 4 4" /></>,
+  rentals: <path d="M3 21V5l10-2v18M13 8h7v13M1 21h22M7 8h2M7 12h2M7 16h2M16 12h1m-1 4h1" />,
   registry: <><path d="M4 6.5h6l2 2h8v11H4z" /><path d="M4 6.5V4h6l2 2" /></>,
   reports: <><path d="M5 20V10M12 20V4M19 20v-7" /><path d="M3 20h18" /></>,
   recurring: <><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 5v6h-6M12 8v4l3 2" /></>,

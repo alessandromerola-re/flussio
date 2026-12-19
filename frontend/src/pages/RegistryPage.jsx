@@ -349,8 +349,12 @@ const RegistryPage = () => {
       jobs: () => api.deleteJob(id),
       properties: () => api.deleteProperty(id),
     };
-    await actions[type]();
-    await loadTabData(type, { force: true });
+    try {
+      await actions[type]();
+      await loadTabData(type, { force: true });
+    } catch (error) {
+      setLoadError(error.code === 'RENTAL_LINKED' ? t('rentals.linkedDelete') : getErrorMessage(t, error));
+    }
   };
 
   const tabLabels = {

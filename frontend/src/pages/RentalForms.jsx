@@ -1,0 +1,170 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../services/api.js';
+import Modal from '../components/Modal.jsx';
+
+export const partyName = p => p.kind === 'company' ? p.business_name : [p.last_name, p.first_name].join(' ');
+export const unitLocation = u => [u.complex, u.building, u.unit_number].filter(Boolean).join(' · ');
+const unitTypes = ['garage', 'parking', 'shop', 'apartment', 'storage', 'other'];
+
+function useForm(initial, label) {
+  const [values, setValues] = useState(initial);
+  const change = (key, value) => setValues(old => ({ ...old, [key]: value }));
+  function field(key, options = {}) {
+    const { choices, wide, caption = key, ...props } = options;
+    const input = {
+      value: values[key] ?? '',
+      onChange: e => change(key, e.target.value),
+      ...props,
+    };
+    return <label key={key} className={wide ? 'rent-wide' : undefined}>
+      {label(caption)}
+      {choices ? <select {...input}>{choices.map(c => <option value={c} key={c}>{label(c)}</option>)}</select>
+        : <input {...input} />}
+    </label>;
+  }
+  return { values, change, field };
+}
+
+function Editor({ title, writable, close, save, label, children, blocked = false }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function submit(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy || blocked || !writable) return;
+    setBusy(true);
+    setError('');
+    try {
+      await save();
+    } catch (reason) {
+      setError(reason.code?.startsWith('RENTAL_') ? reason.code : 'saveError');
+      setBusy(false);
+    }
+  }
+  return <Modal isOpen title={title} onClose={close} className="rent-modal" closeOnOverlay={false} dismissible={!busy}>
+    <h2>{title}</h2>
+    <form onSubmit={submit}>
+      <fieldset disabled={busy || !writable} className="rent-fields">{children}</fieldset>
+      {error && <p className="rent-warning" role="alert">{label(error)}</p>}
+      <div className="modal-actions">
+        <button className="ghost" type="button" onClick={close} disabled={busy}>{label(writable ? 'cancel' : 'close')}</button>
+        {writable && <button className="rent-primary" type="submit" disabled={busy || blocked}>{label(busy ? 'saving' : 'save')}</button>}
+      </div>
+    </form>
+  </Modal>;
+}
+
+export function PartyEditor({ item, label, writable, close, saved, ownerOnly = false }) {
+  const { values, field } = useForm({ kind: 'person', role: 'owner', ...item }, label);
+  const submit = async () => {
+    const data = await api.saveRentalParty(item.id, values);
+    saved(data);
+  };
+  return <Editor {...{ writable, close, label }} title={label(item.id ? 'party' : ownerOnly ? 'newOwner' : 'newParty')} save={submit}>
+    {field('kind', { caption: 'kindParty', choices: ['person', 'company'] })}
+    {field('role', { choices: ownerOnly ? ['owner', 'both'] : ['owner', 'tenant', 'both'] })}
+    {values.kind === 'person' ? <>
+      {field('first_name', { required: true, maxLength: 100 })}
+      {field('last_name', { required: true, maxLength: 100 })}
+    </> : field('business_name', { required: true, wide: true, maxLength: 200 })}
+    {field('tax_id', { maxLength: 16 })}
+    {field('vat_number', { inputMode: 'numeric', maxLength: 11 })}
+    {field('phone', { type: 'tel', maxLength: 40 })}
+    {field('email', { type: 'email', maxLength: 254 })}
+    {field('address', { wide: true, maxLength: 300 })}
+  </Editor>;
+}
+
+function Ownership({ shares, owners, change, addParty, label, writable }) {
+  const patch = (index, key, value) => change('shares', shares.map((s, i) => i === index ? { ...s, [key]: value } : s));
+  const add = () => change('shares', [...shares, { party_id: '', share: shares.length ? '' : '100' }]);
+  const total = shares.reduce((sum, s) => sum + Math.round((Number(String(s.share).replace(',', '.')) || 0) * 10000), 0);
+  return <div className="rent-wide rent-ownership">
+    <div className="rent-line"><h3>{label('owners')}</h3>
+      {shares.length > 0 && <strong className={total === 1000000 ? 'rent-ok' : 'rent-check'} aria-live="polite">
+        {label('total')} {(total / 10000).toLocaleString('it-IT', { maximumFractionDigits: 4 })}%
+      </strong>}
+    </div>
+    {!shares.length && <p className="rent-note">{label('ownerPending')}</p>}
+    {shares.map((s, i) => <div key={i} className="rent-share">
+      <label>{label('owner')}
+        <select required value={s.party_id} onChange={event => patch(i, 'party_id', Number(event.target.value) || '')}>
+          <option value="">{label('select')}</option>
+          {owners.map(p => <option key={p.id} value={p.id} disabled={shares.some((other, j) => i !== j && other.party_id === p.id)}>
+            {partyName(p)}{p.tax_id || p.vat_number ? ' · ' + (p.tax_id || p.vat_number) : ''}
+          </option>)}
+        </select>
+      </label>
+      <label>{label('share')}
+        <input required inputMode="decimal" maxLength={8} value={s.share}
+          onChange={event => patch(i, 'share', event.target.value)} />
+      </label>
+      {writable && <button type="button" className="ghost" aria-label={label('remove') + ' ' + (i + 1)}
+        onClick={() => change('shares', shares.filter((_, j) => i !== j))}>×</button>}
+    </div>)}
+    {writable && <div className="rent-line rent-add">
+      {owners.length > shares.length && <button type="button" className="ghost" onClick={add}>＋ {label('addOwner')}</button>}
+      <button type="button" className="rent-text" onClick={addParty}>＋ {label('newOwner')}</button>
+    </div>}
+  </div>;
+}
+
+export function UnitEditor({ item, registry, setRegistry, label, writable, saved, close }) {
+  const [creating, setCreating] = useState(false);
+  const editing = Boolean(item.property_id);
+  const { values, change, field } = useForm({ kind: 'garage', ...item,
+    shares: (item.shares || []).map(s => ({ ...s, share: String(Number(s.share)).replace('.', ',') })),
+    cadastral_income: String(item.cadastral_income ?? '').replace('.', ','),
+  }, label);
+  const available = registry.available;
+  const [link, setLink] = useState(!editing && available.length > 0);
+  const owners = registry.parties.filter(p => p.role !== 'tenant').sort((a, b) => partyName(a).localeCompare(partyName(b), 'it'));
+  function added(data) {
+    setRegistry(data);
+    const next = { party_id: data.saved_id, share: values.shares.length ? '' : '100' };
+    change('shares', [...values.shares, next]);
+    setCreating(false);
+  }
+  const submit = async () => {
+    const data = await api.saveRentalUnit(item.property_id, { ...values, property_id: link ? values.property_id : undefined });
+    saved(data);
+  };
+  return <>
+    <Editor {...{ writable, close, label }} title={editing ? item.name : label('newUnit')} save={submit}>
+      {editing ? <div className="rent-wide rent-linked">
+        <span>{[item.external_id, item.address].filter(Boolean).join(' · ')}</span>
+        <Link to={'/registry/properties/' + item.property_id}>{label('openProperty')} ↗</Link>
+      </div> : <>
+        {available.length > 0 && <div className="rent-tabs rent-wide">
+          <button type="button" aria-pressed={link} onClick={() => setLink(true)}>{label('existing')}</button>
+          <button type="button" aria-pressed={!link} onClick={() => setLink(false)}>{label('create')}</button>
+        </div>}
+        {link ? <label className="rent-wide">{label('unit')}
+          <select required value={values.property_id ?? ''} onChange={e => change('property_id', Number(e.target.value) || '')}>
+            <option value="">{label('select')}</option>
+            {available.map(p => <option value={p.id} key={p.id}>{[p.name, p.external_id, p.address].filter(Boolean).join(' · ')}</option>)}
+          </select>
+        </label> : <>
+          {field('name', { required: true, maxLength: 200, placeholder: label('unitExample') })}
+          {field('address', { maxLength: 300 })}
+        </>}
+      </>}
+      {field('kind', { choices: unitTypes })}
+      {field('complex', { maxLength: 160 })}
+      {field('building', { maxLength: 80 })}
+      {field('unit_number', { maxLength: 40 })}
+      <Ownership {...{ label, owners, change, writable }} shares={values.shares} addParty={() => setCreating(true)} />
+      <details className="rent-wide rent-cadastre" open={Boolean(item.cadastral_code || item.sheet)}>
+        <summary>{label('cadastre')}</summary>
+        <div className="rent-fields">
+          {field('municipality', { maxLength: 160 })}
+          {field('cadastral_code', { maxLength: 4, placeholder: 'A001' })}
+          {['section', 'sheet', 'parcel', 'subunit', 'category'].map(k => field(k, { maxLength: 24 }))}
+          {field('cadastral_income', { inputMode: 'decimal', placeholder: '0,00' })}
+        </div>
+      </details>
+    </Editor>
+    {creating && <PartyEditor item={{}} ownerOnly {...{ label, writable }} saved={added} close={() => setCreating(false)} />}
+  </>;
+}

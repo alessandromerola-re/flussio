@@ -252,6 +252,13 @@ export const api = {
   createContact: (payload) => request('/contacts', { method: 'POST', body: JSON.stringify(payload) }),
   updateContact: (id, payload) => request(`/contacts/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteContact: (id) => request(`/contacts/${id}`, { method: 'DELETE' }),
+  getRentals: () => request('/rentals'),
+  saveRentalUnit: (id, payload) => request(id ? '/rentals/units/' + id : '/rentals/units', {
+    method: id ? 'PUT' : 'POST', body: JSON.stringify(payload),
+  }),
+  saveRentalParty: (id, payload) => request(id ? '/rentals/parties/' + id : '/rentals/parties', {
+    method: id ? 'PUT' : 'POST', body: JSON.stringify(payload),
+  }),
   getProperties: () => request('/properties'),
   getProperty: (id, filters = {}) => request(`/properties/${id}${toQueryString(filters)}`),
   createProperty: (payload) => request('/properties', { method: 'POST', body: JSON.stringify(payload) }),

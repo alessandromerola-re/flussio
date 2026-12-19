@@ -209,6 +209,10 @@ const App = () => {
     ];
     return [
       { id: 'core', label: t('nav.firstNote'), items: core },
+      ...(modules.can('properties', 'read') ? [{
+        id: 'real-estate', label: t('rentals.realEstate'),
+        items: [{ path: '/immobiliare/locazioni', label: t('rentals.title'), icon: 'rentals' }],
+      }] : []),
       ...(administration.length ? [{ id: 'admin', label: t('nav.administration'), items: administration }] : []),
     ];
   }, [t, activeCompanyId, modules.scope]);
