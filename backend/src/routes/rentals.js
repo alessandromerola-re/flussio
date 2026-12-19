@@ -4,21 +4,35 @@ import { moduleWriteRoute, requireModuleRead, sendModuleError } from '../modules
 import { writeAuditLog } from '../services/audit.js';
 import { fail, identifier, newProperty, normalizeParty, normalizeUnit } from '../services/rentalRegistry.js';
 
+import { canAdjust, saveContract } from '../services/rentalContracts.js';
+
 const router = express.Router();
 const capabilities = ['properties'];
 
 // A single consistent snapshot for the company. Never infer ownership from
 // properties.contact_id, which may instead identify a tenant or caretaker.
-async function registry(db, company) {
+async function registry(db, company, user) {
   const result = await db.query(`
     SELECT
       (SELECT name FROM companies WHERE id=$1) AS company_name,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
-        'id',c.id,'property_id',c.property_id,'tenant',t.name,
+        'id',c.id,'property_id',c.property_id,'tenant',CASE WHEN r.tenant_id IS NULL THEN t.name ELSE
+          COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) END,
+        'tenant_id',r.tenant_id,'first_due',r.first_due,'revision',r.revision,
+        'deposit',c.deposit::text,'plates',r.plates,'keys_given',r.keys_given,'remotes_given',r.remotes_given,
+        'prices',COALESCE((SELECT jsonb_agg(jsonb_build_object('month',to_char(f.month,'YYYY-MM'),
+          'kind',f.kind,'amount',f.amount::text) ORDER BY f.month,f.kind)
+          FROM rental_prices f WHERE f.company_id=r.company_id AND f.contract_id=r.contract_id),'[]'::jsonb),
+        'history',COALESCE((SELECT jsonb_agg(jsonb_build_object('action',h.action,'user_id',h.user_id,
+          'at',h.created_at,'meta',h.meta) ORDER BY h.id DESC) FROM audit_log h
+          WHERE h.company_id=r.company_id AND h.entity_type='rental_contract'
+          AND h.entity_id=r.contract_id::text),'[]'::jsonb),
         'start_date',c.start_date,'end_date',c.end_date,'monthly_rent',c.monthly_rent::text
       ) ORDER BY c.start_date,c.id)
         FROM contracts c
         JOIN rental_units u ON u.company_id=c.company_id AND u.property_id=c.property_id
+        LEFT JOIN rental_terms r ON r.company_id=c.company_id AND r.contract_id=c.id
+        LEFT JOIN rental_parties a ON a.company_id=r.company_id AND a.id=r.tenant_id
         LEFT JOIN contacts t ON t.company_id=c.company_id AND t.id=c.tenant_contact_id
         WHERE c.company_id=$1), '[]'::jsonb) AS contracts,
       COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)
@@ -37,13 +51,13 @@ async function registry(db, company) {
           AND NOT EXISTS (SELECT 1 FROM rental_units u WHERE u.company_id=$1 AND u.property_id=p.id)
         ), '[]'::jsonb) AS available
   `, [company]);
-  return result.rows[0];
+  return { ...result.rows[0], can_adjust_month: await canAdjust(db, user) };
 }
 
 router.get('/', requireModuleRead(capabilities), async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    return res.json(await registry({ query }, req.companyId));
+    return res.json(await registry({ query }, req.companyId, req.user));
   } catch (error) { return sendModuleError(res, error); }
 });
 
@@ -60,12 +74,12 @@ function save(work) {
     try {
       const company = req.companyId;
       const id = req.params.id === undefined ? null : identifier(req.params.id);
-      const event = await work(db, company, id, req.body);
+      const event = await work(db, company, id, req.body, req.user);
       await writeAuditLog({
         client: db, companyId: company, userId: req.user.user_id,
         action: id ? 'rental.update' : 'rental.create', ...event,
       });
-      return { status: id ? 200 : 201, body: { saved_id: event.entityId, ...await registry(db, company) } };
+      return { status: id ? 200 : 201, body: { saved_id: event.entityId, ...await registry(db, company, req.user) } };
     } catch (error) {
       if (error.code === '23505' && conflicts[error.constraint]) fail(conflicts[error.constraint], 409);
       throw error;
@@ -102,6 +116,10 @@ async function saveParty(db, company, id, body) {
   if (id && party.role === 'tenant') {
     const shares = await db.query('SELECT 1 FROM rental_shares WHERE company_id=$1 AND party_id=$2 LIMIT 1', [company,id]);
     if (shares.rowCount) fail('RENTAL_OWNER_IN_USE', 409);
+  }
+  if (id && party.role === 'owner') {
+    const links = await db.query('SELECT 1 FROM rental_terms WHERE company_id=$1 AND tenant_id=$2 LIMIT 1', [company,id]);
+    if (links.rowCount) fail('RENTAL_TENANT_IN_USE', 409);
   }
   return { entityType: 'rental_party', ...result };
 }
@@ -159,4 +177,6 @@ router.post('/parties', save(saveParty));
 router.put('/parties/:id', save(saveParty));
 router.post('/units', save(saveUnit));
 router.put('/units/:id', save(saveUnit));
+router.post('/contracts', save(saveContract));
+router.put('/contracts/:id', save(saveContract));
 export default router;
