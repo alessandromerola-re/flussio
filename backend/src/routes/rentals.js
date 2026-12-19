@@ -1,0 +1,137 @@
+import express from 'express';
+import { query } from '../db/index.js';
+import { moduleWriteRoute, requireModuleRead, sendModuleError } from '../modules/access.js';
+import { writeAuditLog } from '../services/audit.js';
+import { fail, identifier, newProperty, normalizeParty, normalizeUnit } from '../services/rentalRegistry.js';
+
+const router = express.Router();
+const capabilities = ['properties'];
+
+// A single consistent snapshot for the company. Never infer ownership from
+// properties.contact_id, which may instead identify a tenant or caretaker.
+async function registry(db, company) {
+  const result = await db.query(`
+    SELECT
+      COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)
+        FROM rental_parties a WHERE a.company_id=$1), '[]'::jsonb) AS parties,
+      COALESCE((SELECT jsonb_agg(to_jsonb(u) || jsonb_build_object(
+        'name',p.name,'address',p.address,'external_id',p.external_id,'is_active',p.is_active,
+        'shares', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+            'party_id',s.party_id,'share',s.share::text) ORDER BY s.party_id)
+          FROM rental_shares s WHERE s.company_id=u.company_id AND s.property_id=u.property_id),'[]'::jsonb)
+        ) ORDER BY p.name,p.id)
+        FROM rental_units u JOIN properties p ON p.company_id=u.company_id AND p.id=u.property_id
+        WHERE u.company_id=$1), '[]'::jsonb) AS units,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,
+          'address',p.address,'external_id',p.external_id) ORDER BY p.name,p.id)
+        FROM properties p WHERE p.company_id=$1 AND p.is_active
+          AND NOT EXISTS (SELECT 1 FROM rental_units u WHERE u.company_id=$1 AND u.property_id=p.id)
+        ), '[]'::jsonb) AS available
+  `, [company]);
+  return result.rows[0];
+}
+
+router.get('/', requireModuleRead(capabilities), async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    return res.json(await registry({ query }, req.companyId));
+  } catch (error) { return sendModuleError(res, error); }
+});
+
+const conflicts = {
+  rental_units_pkey: 'RENTAL_LINKED',
+  rental_units_company_id_property_id_key: 'RENTAL_LINKED',
+  rental_cadastral_key: 'RENTAL_DUPLICATE_UNIT',
+  rental_party_tax_key: 'RENTAL_DUPLICATE_PARTY',
+  rental_party_vat_key: 'RENTAL_DUPLICATE_PARTY',
+};
+
+function save(work) {
+  return moduleWriteRoute(capabilities, async (req, db) => {
+    try {
+      const company = req.companyId;
+      const id = req.params.id === undefined ? null : identifier(req.params.id);
+      const event = await work(db, company, id, req.body);
+      await writeAuditLog({
+        client: db, companyId: company, userId: req.user.user_id,
+        action: id ? 'rental.update' : 'rental.create', ...event,
+      });
+      return { status: id ? 200 : 201, body: { saved_id: event.entityId, ...await registry(db, company) } };
+    } catch (error) {
+      if (error.code === '23505' && conflicts[error.constraint]) fail(conflicts[error.constraint], 409);
+      throw error;
+    }
+  });
+}
+
+// Identifiers come only from the fixed lists returned by the normalizers above.
+// All values are bound parameters. Require the exact version the editor opened.
+async function persist(db, company, id, revision, table, key, fields) {
+  const columns = Object.keys(fields);
+  if (!id) {
+    const params = columns.map((_, i) => '$' + (i + 2));
+    const { rows } = await db.query(
+      `INSERT INTO ${table}(company_id,${columns.join(',')}) VALUES ($1,${params.join(',')}) RETURNING ${key}`,
+      [company, ...Object.values(fields)]);
+    return { entityId: rows[0][key], meta: { revision: 1 } };
+  }
+  const { rows: [old] } = await db.query(
+    `SELECT * FROM ${table} WHERE company_id=$1 AND ${key}=$2 FOR UPDATE`, [company, id]);
+  if (!old) fail('NOT_FOUND', 404);
+  if (old.revision !== revision) fail('RENTAL_STALE', 409);
+  const changes = columns.map((field, i) => field + '=$' + (i + 3));
+  await db.query(`UPDATE ${table} SET ${changes.join(',')},revision=revision+1 WHERE company_id=$1 AND ${key}=$2`,
+    [company, id, ...Object.values(fields)]);
+  const changed = columns.filter(field => old[field] !== fields[field]);
+  return { entityId: id, meta: { revision: revision + 1, changed } };
+}
+
+async function saveParty(db, company, id, body) {
+  const party = normalizeParty(body);
+  const result = await persist(db, company, id, body.revision, 'rental_parties', 'id', party);
+  // Serialize with the owner eligibility check performed by saveUnit.
+  if (id && party.role === 'tenant') {
+    const shares = await db.query('SELECT 1 FROM rental_shares WHERE company_id=$1 AND party_id=$2 LIMIT 1', [company,id]);
+    if (shares.rowCount) fail('RENTAL_OWNER_IN_USE', 409);
+  }
+  return { entityType: 'rental_party', ...result };
+}
+
+async function saveUnit(db, company, id, body) {
+  const { unit, shares } = normalizeUnit(body);
+  let property = id;
+  if (!id && body.property_id != null) {
+    property = identifier(body.property_id);
+    const match = await db.query('SELECT id FROM properties WHERE company_id=$1 AND id=$2 AND is_active FOR SHARE',
+      [company, property]);
+    if (!match.rowCount) fail('NOT_FOUND', 404);
+  } else if (!id) {
+    const { name, address } = newProperty(body);
+    const result = await db.query('INSERT INTO properties(company_id,name,address) VALUES ($1,$2,$3) RETURNING id',
+      [company, name, address]);
+    property = result.rows[0].id;
+  }
+  const result = await persist(db, company, id, body.revision, 'rental_units', 'property_id',
+    id ? unit : { property_id: property, ...unit });
+  if (shares.length) {
+    const owners = await db.query(`SELECT id FROM rental_parties
+      WHERE company_id=$1 AND id=ANY($2::int[]) AND role IN ('owner','both') ORDER BY id FOR SHARE`,
+    [company, shares.map(s => s.party_id)]);
+    if (owners.rowCount !== shares.length) fail('RENTAL_OWNER');
+  }
+  const before = await db.query('DELETE FROM rental_shares WHERE company_id=$1 AND property_id=$2 RETURNING party_id,share',
+    [company, property]);
+  if (shares.length) {
+    await db.query(`INSERT INTO rental_shares(company_id,property_id,party_id,share)
+      SELECT $1,$2,s.party_id,s.share FROM jsonb_to_recordset($3::jsonb) AS s(party_id int, share numeric)`,
+    [company, property, JSON.stringify(shares)]);
+  }
+  result.meta.shares = { before: before.rows, after: shares };
+  return { entityType: 'rental_unit', ...result };
+}
+
+router.post('/parties', save(saveParty));
+router.put('/parties/:id', save(saveParty));
+router.post('/units', save(saveUnit));
+router.put('/units/:id', save(saveUnit));
+export default router;
