@@ -135,10 +135,13 @@ router.put('/:id', moduleWriteRoute(['properties'], async (req, client) => {
 router.delete('/:id', moduleWriteRoute(['properties'], async (req, client) => {
   const query = client.query.bind(client);
   const { id } = req.params;
-  const result = await query('DELETE FROM properties WHERE id = $1 AND company_id = $2', [
-    id,
-    req.companyId,
-  ]);
+  const result = await query('DELETE FROM properties WHERE id = $1 AND company_id = $2', [id, req.companyId])
+    .catch(error => {
+      if (error.constraint === 'rental_unit_property_fk') {
+        throw Object.assign(new Error('RENTAL_LINKED'), { status: 409, code: 'RENTAL_LINKED' });
+      }
+      throw error;
+    });
   if (result.rowCount === 0) {
     throw Object.assign(new Error('NOT_FOUND'), { status: 404, code: 'NOT_FOUND' });
   }
