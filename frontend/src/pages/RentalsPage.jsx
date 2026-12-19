@@ -6,6 +6,7 @@ import AppIcon from '../components/AppIcon.jsx';
 import { PartyEditor, UnitEditor, partyName, unitLocation } from './RentalForms.jsx';
 import { matches } from '../utils/rentalLocations.js';
 import RentalRegister from './RentalRegister.jsx';
+import RentalContractEditor from './RentalContractEditor.jsx';
 import '../styles/rentals.css';
 
 const sections = ['register', 'units', 'parties', 'contracts', 'receipts', 'cash', 'statements'];
@@ -65,6 +66,7 @@ export default function RentalsPage() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
   const [editor, setEditor] = useState(null);
+  const [contractEditor, setContractEditor] = useState(null);
   const [message, setMessage] = useState('');
   const isUnits = tab !== 'parties';
   const showList = tab === 'parties' || tab === 'units';
@@ -92,6 +94,17 @@ export default function RentalsPage() {
     if (showList) switchTab(tab);
     setMessage(isUnits ? 'unitSaved' : 'partySaved');
   }
+  function openContract(item, month) {
+    setMessage('');
+    setContractEditor({ item, month });
+  }
+  function contractSaved(data, month) {
+    setRegistry(data);
+    setContractEditor(null);
+    if (month) setYear(Number(month.slice(0,4)));
+    switchTab('register');
+    setMessage('contractSaved');
+  }
   const Editor = isUnits ? UnitEditor : PartyEditor;
   return <div className="rent-page">
     <header className="rent-head">
@@ -101,6 +114,11 @@ export default function RentalsPage() {
         </div>
         <h1>{label('title')}</h1>
       </div>
+      {registry && writable && tab === 'contracts' && (registry.units.some(u => u.is_active !== false) ?
+        <button className="rent-primary" type="button" onClick={() => openContract({})}>
+          <span aria-hidden="true">＋</span> {label('newContract')}
+        </button> :
+        <button className="rent-primary" type="button" onClick={() => show({})}>{label('newUnit')}</button>)}
       {registry && writable && (showList || tab === 'register') && <button className="rent-primary" type="button" onClick={() => show({})}>
         <span aria-hidden="true">＋</span> {label(isUnits ? 'newUnit' : 'newParty')}
       </button>}
@@ -128,7 +146,9 @@ export default function RentalsPage() {
             </select>
           </div>
           <RentalList {...{ registry, isUnits, search, filter, label }} open={show} />
-        </div> : <RentalRegister {...{ registry, label, tab, year, setYear, search, setSearch }} open={show} />}
+        </div> : <RentalRegister {...{ registry, label, tab, year, setYear, search, setSearch, openContract, writable }} open={show} />}
+        {contractEditor && <RentalContractEditor item={contractEditor.item} selectedMonth={contractEditor.month}
+          {...{ registry, writable, label, setRegistry }} close={() => setContractEditor(null)} saved={contractSaved} />}
         {editor && <Editor {...{ registry, writable, label, setRegistry }} item={editor} close={() => setEditor(null)} saved={saved} />}
       </>}
   </div>;

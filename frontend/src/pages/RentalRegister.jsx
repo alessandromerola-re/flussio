@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MONTHS, registerRows } from '../utils/rentalRegister.js';
+import { MONTHS, monthKey, registerRows } from '../utils/rentalRegister.js';
 import { keyOf, uniqueNames } from '../utils/rentalLocations.js';
 import { partyName, unitLocation } from './RentalForms.jsx';
 
@@ -19,7 +19,7 @@ function YearPicker({ year, update, label }) {
   </div>;
 }
 
-export default function RentalRegister({ registry, label, open, tab, year, setYear, search, setSearch }) {
+export default function RentalRegister({ registry, label, open, openContract, writable, tab, year, setYear, search, setSearch }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
   const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
@@ -37,7 +37,22 @@ export default function RentalRegister({ registry, label, open, tab, year, setYe
     .filter(row => register || row.contract);
   const valid = rows.filter(r => r.total != null);
   const total = valid.reduce((sum, r) => sum + r.total, 0);
+  const hasUnits = registry.units.some(u => u.is_active !== false);
   const period = date => date ? date.slice(5, 7) + '/' + date.slice(0, 4) : '—';
+  function monthCell(contract, cents, index) {
+    const key = monthKey(year, index+1);
+    const special = contract?.prices?.find(p => p.month === key && p.kind === 'exception');
+    const change = contract?.prices?.find(p => p.month === key && p.kind === 'rate');
+    const title = special ? label('action_exception') : change ? label('action_rate') : label('contract');
+    const value = cents === undefined ? '—' : cents === null ? '?' : decimal.format(cents / 100);
+    return <td key={key} className={cents == null ? '' : 'rent-planned'}>
+      {contract?.tenant_id && cents != null ? <button type="button" className={'lease-month' +
+        (special ? ' special' : change ? ' increased' : '')} onClick={() => openContract(contract,key)}
+        title={title} aria-label={[contract.tenant, period(key), euro.format(cents/100), title].join(' · ')}>
+        {value}{special ? ' *' : change ? ' ↑' : ''}
+      </button> : value}
+    </td>;
+  }
   return <div className="rent-panel rent-register">
     <div className="rent-tools">
       <YearPicker {...{ year, label }} update={setYear} />
@@ -64,11 +79,12 @@ export default function RentalRegister({ registry, label, open, tab, year, setYe
     <div className="rent-register-note">
       <strong>{label(tab)} · {year}</strong>
       <span>{label(report ? 'forecastHint' : register ? 'registerHint' : 'contractsHint')}</span>
+      {register && rows.some(r => r.contract?.prices?.length) && <span>{label('symbols')}</span>}
       {owner && <span>{label('grossHint')}</span>}
       {rows.some(r => r.contract && r.total == null) && <span className="rent-check">{label('checkAmounts')}</span>}
     </div>
     {!rows.length ? <div className="rent-empty" role="status">{label(search || park || building || owner ? 'noResults' :
-      register ? 'noUnits' : 'noContracts')}</div> : <div className="rent-sheet" tabIndex={0} role="region" aria-label={label(tab)}>
+      register ? 'noUnits' : !report && !hasUnits ? 'addUnitFirst' : 'noContracts')}</div> : <div className="rent-sheet" tabIndex={0} role="region" aria-label={label(tab)}>
       <table>
         <thead><tr>
           <th scope="col">{label('unit')}</th>
@@ -80,19 +96,22 @@ export default function RentalRegister({ registry, label, open, tab, year, setYe
         <tbody>
           {rows.map(({ unit, contract, months, total: amount, conflict }) => <tr key={unit.property_id + '-' + (contract?.id || 0)}>
             <th scope="row">
-              <button type="button" onClick={() => open(unit)}>
+              <button type="button" onClick={() => contract?.tenant_id ? openContract(contract) : open(unit)}>
                 <strong>{unit.name}</strong>
                 <small>{unitLocation(unit) || unit.external_id}</small>
                 {register && <span>{contract ? contract.tenant || label('unknownTenant') : label('notLinked')}</span>}
+                {contract?.tenant_id && <small className="lease-link">{label('openContract')}</small>}
+                {contract?.first_due && contract.first_due.slice(0,7) > contract.start_date.slice(0,7) &&
+                  <small>{label('from_rate')} {period(contract.first_due)}</small>}
                 {conflict && <small className="rent-check">{label('overlap')}</small>}
               </button>
+              {register && writable && !contract && unit.is_active !== false && <button className="lease-add"
+                type="button" onClick={() => openContract({ property_id:unit.property_id })}>＋ {label('newContract')}</button>}
             </th>
-            {register ? months.map((v, i) => <td key={i} className={v == null ? '' : 'rent-planned'}>
-              {v === undefined ? '—' : v === null ? '?' : decimal.format(v / 100)}
-            </td>) : <>
+            {register ? months.map((v, i) => monthCell(contract,v,i)) : <>
               <td>{contract.tenant || label('unknownTenant')}</td>
               <td>{period(contract.start_date)} – {contract.end_date ? period(contract.end_date) : label('openEnded')}</td>
-              <td>{contract.monthly_rent == null ? '—' : euro.format(Number(contract.monthly_rent))}</td>
+              <td>{Array.from(new Set(months.filter(v => v != null))).map(v => euro.format(v / 100)).join(' / ') || '—'}</td>
             </>}
             <td><strong>{amount == null ? '—' : euro.format(amount / 100)}</strong></td>
           </tr>)}

@@ -9,7 +9,7 @@ import itLabels from '../src/i18n/it.json';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => itLabels[key] || key }) }));
 vi.mock('../src/services/api.js', () => ({ api: {
-  getRentals: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
+  getRentals: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
 } }));
 const parties = [
   { id: 1, kind: 'person', role: 'owner', first_name: 'Ada', last_name: 'Test' },
@@ -171,4 +171,66 @@ it('supports a new park and building from the form and keeps an existing propert
   expect(api.saveRentalUnit).toHaveBeenCalledWith(8, expect.objectContaining({
     property_edit: expect.objectContaining({ name: 'Box A/1 n. 12', previous: { name: 'Box 12', address: null } }),
   }));
+});
+
+const lease = { id: 21, revision: 1, property_id: 8, tenant_id: 2, tenant: 'Prova SRL',
+  start_date: '2022-05-10', first_due: '2024-06-01', end_date: null, monthly_rent:'60.00',
+  deposit:'120.00', plates:['AA123BB'], keys_given:2, remotes_given:1, prices:[], history:[] };
+
+it('opens a new agreement with a historical start and separates the deposit from the plan', async () => {
+  setup();
+  fireEvent.click(await screen.findByRole('button', { name:'Contratti' }));
+  fireEvent.click(button('Nuovo contratto'));
+  const modal = within(screen.getByRole('dialog'));
+  const input = k => modal.getByLabelText(itLabels['rentals.'+k]);
+  fill(input('tenant'),'2');
+  fill(input('start_date'),'2022-05-10');
+  fill(input('first_due'),'2024-06');
+  fill(input('rentEuro'),'60');
+  fireEvent.click(modal.getByText(itLabels['rentals.leaseExtras']));
+  fill(input('deposit'),'120');
+  fill(input('plateList'),'AA123BB');
+  fill(input('keys_given'),'2');
+  fill(input('remotes_given'),'1');
+  api.saveRentalContract.mockResolvedValueOnce({ ...registry,contracts:[lease],saved_id:21 });
+  fireEvent.click(modal.getByRole('button',{name:'Salva'}));
+  await screen.findByText('Contratto salvato. Registro aggiornato.');
+  expect(api.saveRentalContract).toHaveBeenCalledWith(undefined,expect.objectContaining({
+    property_id:8,tenant_id:'2',start_date:'2022-05-10',end_date:null,first_due:'2024-06',monthly_rent:'60',
+    deposit:'120',plates:['AA123BB'],keys_given:'2',remotes_given:'1',
+  }));
+  expect(screen.getAllByText('60')).toHaveLength(7);
+  expect(screen.getByText(/420,00/)).toBeTruthy();
+});
+
+it('opens a cell on its month, exposes the manager option and sends a revision with reason', async () => {
+  const year = new Date().getFullYear();
+  api.getRentals.mockResolvedValueOnce({ ...registry,contracts:[lease],can_adjust_month:true });
+  setup();
+  const cell = await screen.findByRole('button',{name:new RegExp('Prova SRL · 06/'+year)});
+  fireEvent.click(cell);
+  fireEvent.click(button('Modifica un solo mese'));
+  const modal = within(screen.getByRole('dialog'));
+  expect(modal.getByLabelText('Solo per il mese di').value).toBe(year+'-06');
+  fill(modal.getByLabelText('Nuovo importo (€)'),'30');
+  fill(modal.getByLabelText('Motivo della modifica'),'Accordo');
+  api.saveRentalContract.mockResolvedValueOnce({ ...registry,contracts:[{ ...lease,revision:2,
+    prices:[{month:year+'-06',amount:'30.00',kind:'exception'}] }] });
+  fireEvent.click(modal.getByRole('button',{name:'Salva'}));
+  await screen.findByText('30 *');
+  expect(api.saveRentalContract).toHaveBeenCalledWith(21,expect.objectContaining({
+    revision:1,action:'exception',amount:'30',month:year+'-06',reason:'Accordo',
+  }));
+  expect(screen.getAllByText('60')).toHaveLength(11);
+});
+
+it('allows an ordinary writer to schedule a rate but hides single month adjustments',async () => {
+  api.getRentals.mockResolvedValueOnce({ ...registry, contracts:[lease],can_adjust_month:false });
+  setup();
+  fireEvent.click(await screen.findByText('Apri contratto'));
+  expect(screen.queryByText('Modifica un solo mese')).toBeNull();
+  fireEvent.click(button('Varia canone'));
+  expect(screen.getByLabelText('Dal mese di')).toBeTruthy();
+  fireEvent.click(button('Annulla'));
+  expect(api.saveRentalContract).not.toHaveBeenCalled();
 });

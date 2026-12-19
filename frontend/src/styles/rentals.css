@@ -147,3 +147,30 @@
   .rent-sheet tr { break-inside: avoid; }
   .rent-sheet tfoot { display: table-row-group; }
 }
+
+.lease-title { display: grid; gap: .3rem; padding: .8rem 1rem; border-radius: 10px; background: #f0f6ff; overflow-wrap: anywhere; }
+.lease-title span,.lease-history small { color: #536782; }
+.lease-title b,.rent-sheet tbody .lease-link,.rent-sheet tbody .lease-add { color: var(--rent-blue); }
+.lease-tenant,.lease-actions,.lease-prices > div { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.lease-tenant { align-items: end; }
+.lease-tenant label { flex: 1 1 17rem; }
+.lease-actions > button { flex: 1 1 13rem; }
+.lease-prices > div { border-bottom: 1px solid var(--rent-line); min-height: 44px; }
+.lease-prices span { flex: 1; }
+.lease-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); margin: 0; gap: .8rem; }
+.lease-summary dt { font-size: .82rem; color: #52657d; }
+.lease-summary dd { margin: .25rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.lease-history { list-style: none; padding: 0; margin: 0; overflow-wrap: anywhere; }
+.lease-history li { display: grid; gap: .25rem; padding: .6rem 0; border-top: 1px solid var(--rent-line); font-size: .88rem; }
+.rent-fields .lease-remove { display: flex; align-items: center; gap: .55rem; min-height: 44px; }
+.rent-fields .lease-remove input { width: 1.2rem; min-height: 1.2rem; height: 1.2rem; }
+.rent-sheet td:has(.lease-month) { padding: .15rem; }
+.rent-sheet tbody .lease-month { min-width: 44px; padding: .5rem; display: block; width: 100%; color: #18479f; text-align: right; white-space: nowrap; }
+.rent-sheet tbody .lease-month:hover { background: #e6effe; }
+.rent-sheet tbody .lease-month.special { background: #fff3d4; color: #814900; }
+.rent-sheet tbody .lease-month.increased { color: #056451; }
+.rent-sheet tbody .lease-add { font-weight: 600; padding-block: .2rem; }
+@media print {
+  .rent-sheet tbody :is(.lease-link,.lease-add) { display: none; }
+  .rent-sheet tbody .lease-month { min-width: 0; min-height: 0; padding: 1pt; font-size: 7pt; }
+}
