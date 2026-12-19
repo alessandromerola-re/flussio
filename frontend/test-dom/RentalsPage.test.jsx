@@ -95,3 +95,80 @@ it('searches by owner, filters tenants and respects read-only access', async () 
   expect(screen.getByText('Prova SRL')).toBeTruthy();
   expect(screen.queryByText('Test Ada')).toBeNull();
 });
+
+it('starts on the annual register, keeps separate tenants and never presents plans as payments', async () => {
+  const year = new Date().getFullYear();
+  api.getRentals.mockResolvedValueOnce({ ...registry, company_name: 'Example A', contracts: [
+    { id: 2, property_id: 8, tenant: 'First tenant', start_date: (year - 1) + '-04-01', end_date: year + '-03-31', monthly_rent: '60.00' },
+    { id: 3, property_id: 8, tenant: 'Second tenant', start_date: year + '-04-01', end_date: null, monthly_rent: '80.00' },
+  ] });
+  setup();
+  await screen.findByText('First tenant');
+  expect(screen.getByText('Second tenant')).toBeTruthy();
+  expect(screen.getByText(/Example A/)).toBeTruthy();
+  expect(button('Registro').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getAllByRole('columnheader')).toHaveLength(14);
+  expect(screen.getAllByText('60')).toHaveLength(3);
+  expect(screen.getAllByText('80')).toHaveLength(9);
+  expect(button(/Cassa/).disabled).toBe(true);
+  fireEvent.click(button('Anno precedente'));
+  expect(screen.queryByText('Second tenant')).toBeNull();
+  fireEvent.click(button('Anno successivo'));
+  fill(screen.getByRole('searchbox'), 'Second tenant');
+  expect(screen.queryByText('First tenant')).toBeNull();
+  fireEvent.click(button('Rendiconti'));
+  expect(screen.getByText(/900,00/)).toBeTruthy();
+  fireEvent.click(button('Contratti'));
+  expect(screen.getByText('04/' + year + ' – Senza scadenza')).toBeTruthy();
+});
+
+it('suggests a scoped address, updates name, keeps a custom name and restores the suggestion', async () => {
+  api.getRentals.mockResolvedValueOnce({ ...registry, available: [], units: [
+    { ...unit, address: 'Via Alfa', building: 'A/4' },
+    { ...unit, property_id: 9, complex: 'Parco Altro', building: 'B/1', address: 'Via Beta' },
+  ] });
+  setup();
+  fireEvent.click(await screen.findByRole('button', { name: 'Aggiungi immobile' }));
+  const modal = within(screen.getByRole('dialog'));
+  fill(modal.getByRole('combobox', { name: 'Parco o complesso' }), 'Parco Esempio');
+  const building = modal.getByRole('combobox', { name: 'Palazzo o corsia' });
+  expect(within(building).queryByText('B/1')).toBeNull();
+  fill(building, 'A/4');
+  fill(modal.getByLabelText('Numero o interno'), '11');
+  expect(modal.getByLabelText('Nome immobile').value).toBe('Box A/4 n. 11');
+  expect(modal.getByRole('combobox', { name: 'Indirizzo' }).value).toBe('Via Alfa');
+  fill(modal.getByLabelText('Nome immobile'), 'Box grande');
+  fill(modal.getByLabelText('Numero o interno'), '12');
+  expect(modal.getByLabelText('Nome immobile').value).toBe('Box grande');
+  fireEvent.click(button(/Usa nome automatico/));
+  api.saveRentalUnit.mockResolvedValue(registry);
+  fireEvent.click(button('Salva'));
+  await screen.findByText('Immobile salvato.');
+  expect(api.saveRentalUnit).toHaveBeenCalledWith(undefined, expect.objectContaining({
+    complex: 'Parco Esempio', building: 'A/4', address: 'Via Alfa', name: 'Box A/4 n. 12',
+  }));
+});
+
+it('supports a new park and building from the form and keeps an existing property unchanged by default', async () => {
+  setup();
+  fireEvent.click(await screen.findByRole('button', { name: 'Aggiungi immobile' }));
+  fireEvent.click(button('Crea nuovo'));
+  const modal = within(screen.getByRole('dialog'));
+  fill(modal.getByRole('combobox', { name: 'Parco o complesso' }), '__new_option__');
+  fill(modal.getByLabelText('Parco o complesso'), 'Nuovo parco');
+  fill(modal.getByLabelText('Palazzo o corsia'), 'B3');
+  fill(modal.getByLabelText('Numero o interno'), '7');
+  expect(modal.getByLabelText('Nome immobile').value).toBe('Box B3 n. 7');
+  fireEvent.click(button('Annulla'));
+  fireEvent.click(screen.getByText('Box 12'));
+  expect(screen.queryByLabelText('Nome immobile')).toBeNull();
+  fireEvent.click(button('Modifica nome e indirizzo'));
+  expect(screen.getByLabelText('Nome immobile').value).toBe('Box 12');
+  fireEvent.click(button(/Usa nome automatico/));
+  api.saveRentalUnit.mockResolvedValue(registry);
+  fireEvent.click(button('Salva'));
+  await screen.findByText('Immobile salvato.');
+  expect(api.saveRentalUnit).toHaveBeenCalledWith(8, expect.objectContaining({
+    property_edit: expect.objectContaining({ name: 'Box A/1 n. 12', previous: { name: 'Box 12', address: null } }),
+  }));
+});

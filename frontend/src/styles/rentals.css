@@ -92,3 +92,58 @@
   .rent-fields input, .rent-fields select { padding-inline: .45rem; }
   .rent-tools { gap: .55rem; }
 }
+
+.rent-company { letter-spacing: 0; color: #53617a; text-transform: none; }
+.rent-sections { gap: .25rem; }
+.rent-sections button { display: inline-flex; align-items: center; gap: .38rem; font-size: .94rem; padding: .6rem .65rem; }
+.rent-sections button:disabled { opacity: 1; color: #637287; cursor: default; }
+.rent-sections small { font-size: .72rem; color: #506077; }
+.rent-choice { min-width: 0; }
+.rent-choice small { display: block; color: #52657d; margin-top: .35rem; }
+.rent-choice .rent-text { text-align: left; padding: .2rem 0; overflow-wrap: anywhere; font-size: .86rem; }
+.rent-shared { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; }
+.rent-shared span { color: #52657d; font-size: .9rem; overflow-wrap: anywhere; }
+.rent-shared button { padding-left: 0; }
+.rent-register .rent-tools { justify-content: flex-start; }
+.rent-register .rent-tools > input { flex: 1 1 14rem; max-width: none; }
+.rent-year { display: flex; gap: .25rem; align-items: center; }
+.rent-year button { width: 44px; font-size: 1.4rem; line-height: 1; }
+.rent-year select { font-weight: 650; }
+.rent-register .rent-filters { padding-top: 0; }
+.rent-filters select { flex: 1 1 10rem; max-width: 100%; }
+.rent-register-note { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem 1rem; padding: .78rem 1.25rem; border-block: 1px solid var(--rent-line); background: #f5f8fe; }
+.rent-register-note span { color: #4a5f7c; font-size: .83rem; }
+.rent-register-note .rent-check { color: #93351d; }
+.rent-sheet { overflow: auto; max-height: 63vh; }
+.rent-sheet table { border-spacing: 0; width: 100%; font-size: .86rem; text-align: right; font-variant-numeric: tabular-nums; }
+.rent-sheet :is(td,th) { background: white; border-right: 1px solid #ecf0f7; border-bottom: 1px solid #e3eaf3; padding: .65rem .52rem; }
+.rent-sheet td { color: #65768c; white-space: nowrap; text-align: right; }
+.rent-sheet td.rent-planned, .rent-sheet td strong { color: #18479f; font-weight: 600; }
+.rent-sheet th { position: sticky; left: 0; z-index: 1; text-align: left; }
+.rent-sheet thead th { top: 0; left: auto; text-align: right; background: #f7f9fc; font-weight: 650; text-transform: capitalize; }
+.rent-sheet thead th:first-child { left: 0; z-index: 2; text-align: left; }
+.rent-sheet tbody th { padding: 0; border-right: 1px solid #d5dfed; }
+.rent-sheet tbody tr:hover :is(th,td) { background: #f5f9ff; }
+.rent-sheet tbody button { display: grid; width: 100%; min-width: 10.5rem; max-width: 15rem; color: #1b385f; background: transparent; padding: .68rem .75rem; text-align: left; gap: .22rem; overflow-wrap: anywhere; }
+.rent-sheet button small { font-size: .78rem; font-weight: 400; color: #53617a; }
+.rent-sheet button span { font-size: .83rem; }
+.rent-sheet tfoot :is(td,th) { background: #edf4ff; color: #174499; font-weight: 700; }
+@media (max-width: 760px) {
+  .rent-sections { overflow-x: auto; flex-wrap: nowrap; }
+  .rent-sections button { flex-shrink: 0; }
+  .rent-year { flex: 1; }
+  .rent-register .rent-tools input { order: 2; flex: 1 1 100%; }
+  .rent-tools .rent-year select { flex: none; }
+  .rent-register .rent-filters select { flex: 1 1 10rem; }
+  .rent-sheet tbody button { width: 8.3rem; min-width: 0; padding: .5rem; }
+}
+@media print {
+  body:has(.rent-register) :is(.desktop-sidebar,.mobile-topbar,.mobile-bottom-nav,.rent-tools,.rent-tabs,.rent-head button,.rent-saved,.rent-modal,.modal) { display: none !important; }
+  body:has(.rent-register) :is(.content,.shell,.rent-page,.rent-register,.rent-sheet) { padding: 0; margin: 0; width: 100%; max-height: none; overflow: visible; display: block; box-shadow: none; }
+  .rent-sheet table { font-size: 8pt; }
+  .rent-sheet :is(th,td) { padding: 3pt; position: static; white-space: normal; }
+  .rent-sheet tbody button { width: auto; min-width: 0; max-width: 95pt; font-size: 8pt; padding: 3pt; }
+  .rent-sheet button :is(small,span) { font-size: 7pt; }
+  .rent-sheet tr { break-inside: avoid; }
+  .rent-sheet tfoot { display: table-row-group; }
+}

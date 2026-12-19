@@ -4,12 +4,12 @@ import { api } from '../services/api.js';
 import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import AppIcon from '../components/AppIcon.jsx';
 import { PartyEditor, UnitEditor, partyName, unitLocation } from './RentalForms.jsx';
+import { matches } from '../utils/rentalLocations.js';
+import RentalRegister from './RentalRegister.jsx';
 import '../styles/rentals.css';
 
-const matches = (search, fields) => {
-  const values = fields.filter(Boolean).join(' ').toLowerCase();
-  return search.toLowerCase().trim().split(/\s+/).every(word => values.includes(word));
-};
+const sections = ['register', 'units', 'parties', 'contracts', 'receipts', 'cash', 'statements'];
+const futureSections = new Set(['receipts', 'cash']);
 
 function RentalList({ registry, isUnits, search, filter, open, label }) {
   const { parties, units } = registry;
@@ -60,12 +60,14 @@ export default function RentalsPage() {
   const [registry, setRegistry] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [tab, setTab] = useState('units');
+  const [tab, setTab] = useState('register');
+  const [year, setYear] = useState(() => new Date().getFullYear());
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
   const [editor, setEditor] = useState(null);
   const [message, setMessage] = useState('');
-  const isUnits = tab === 'units';
+  const isUnits = tab !== 'parties';
+  const showList = tab === 'parties' || tab === 'units';
   useEffect(() => {
     let current = true;
     setLoadError(false);
@@ -87,29 +89,35 @@ export default function RentalsPage() {
   function saved(data) {
     setRegistry(data);
     setEditor(null);
-    switchTab(tab);
+    if (showList) switchTab(tab);
     setMessage(isUnits ? 'unitSaved' : 'partySaved');
   }
   const Editor = isUnits ? UnitEditor : PartyEditor;
   return <div className="rent-page">
     <header className="rent-head">
       <div>
-        <div className="rent-eyebrow">{label('realEstate')}</div>
+        <div className="rent-eyebrow">{label('realEstate')}
+          {registry?.company_name && <span className="rent-company"> · {registry.company_name}</span>}
+        </div>
         <h1>{label('title')}</h1>
       </div>
-      {registry && writable && <button className="rent-primary" type="button" onClick={() => show({})}>
+      {registry && writable && (showList || tab === 'register') && <button className="rent-primary" type="button" onClick={() => show({})}>
         <span aria-hidden="true">＋</span> {label(isUnits ? 'newUnit' : 'newParty')}
       </button>}
     </header>
     {loadError ? <div role="alert">{label('loadError')} <button type="button" onClick={() => setAttempt(n => n + 1)}>{label('retry')}</button></div>
       : !registry ? <p role="status">{label('loading')}</p> : <>
-        <div className="rent-tabs">
-          {['units', 'parties'].map(key => <button key={key} type="button" aria-pressed={tab === key}
-            onClick={() => switchTab(key)}>{label(key)} <span>{registry[key].length}</span></button>)}
+        <div className="rent-tabs rent-sections" role="group" aria-label={label('title')}>
+          {sections.map(key => <button key={key} type="button" aria-pressed={tab === key}
+            disabled={futureSections.has(key)} onClick={() => switchTab(key)}>
+            {label(key)}
+            {['units','parties'].includes(key) && <span>{registry[key].length}</span>}
+            {futureSections.has(key) && <small>{label('coming')}</small>}
+          </button>)}
         </div>
         {!writable && <p className="rent-note">{label('readOnly')}</p>}
         {message && <p role="status" className="rent-saved">{label(message)}</p>}
-        <div className="rent-panel">
+        {showList ? <div className="rent-panel">
           <div className="rent-tools">
             <input type="search" value={search} aria-label={label('search')} placeholder={label(isUnits ? 'searchUnits' : 'searchParties')}
               onChange={event => setSearch(event.target.value)} />
@@ -120,7 +128,7 @@ export default function RentalsPage() {
             </select>
           </div>
           <RentalList {...{ registry, isUnits, search, filter, label }} open={show} />
-        </div>
+        </div> : <RentalRegister {...{ registry, label, tab, year, setYear, search, setSearch }} open={show} />}
         {editor && <Editor {...{ registry, writable, label, setRegistry }} item={editor} close={() => setEditor(null)} saved={saved} />}
       </>}
   </div>;

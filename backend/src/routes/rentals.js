@@ -12,6 +12,15 @@ const capabilities = ['properties'];
 async function registry(db, company) {
   const result = await db.query(`
     SELECT
+      (SELECT name FROM companies WHERE id=$1) AS company_name,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id',c.id,'property_id',c.property_id,'tenant',t.name,
+        'start_date',c.start_date,'end_date',c.end_date,'monthly_rent',c.monthly_rent::text
+      ) ORDER BY c.start_date,c.id)
+        FROM contracts c
+        JOIN rental_units u ON u.company_id=c.company_id AND u.property_id=c.property_id
+        LEFT JOIN contacts t ON t.company_id=c.company_id AND t.id=c.tenant_contact_id
+        WHERE c.company_id=$1), '[]'::jsonb) AS contracts,
       COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)
         FROM rental_parties a WHERE a.company_id=$1), '[]'::jsonb) AS parties,
       COALESCE((SELECT jsonb_agg(to_jsonb(u) || jsonb_build_object(
@@ -111,6 +120,21 @@ async function saveUnit(db, company, id, body) {
       [company, name, address]);
     property = result.rows[0].id;
   }
+  // Updating the shared property requires an explicit edit and the old values.
+  // Never rename an existing Flussio property simply because it was linked.
+  const changed = [];
+  if (id && body.property_edit != null) {
+    const { name, address } = newProperty(body.property_edit);
+    const previous = body.property_edit.previous;
+    if (typeof previous?.name !== 'string' ||
+      !(previous.address === null || typeof previous.address === 'string')) fail('RENTAL_INVALID');
+    const updated = await db.query(`UPDATE properties SET name=$3,address=$4
+      WHERE company_id=$1 AND id=$2 AND name=$5 AND address IS NOT DISTINCT FROM $6`,
+    [company, id, name, address, previous.name, previous.address]);
+    if (!updated.rowCount) fail('RENTAL_STALE', 409);
+    if (previous.name !== name) changed.push('name');
+    if (previous.address !== address) changed.push('address');
+  }
   const result = await persist(db, company, id, body.revision, 'rental_units', 'property_id',
     id ? unit : { property_id: property, ...unit });
   if (shares.length) {
@@ -126,6 +150,7 @@ async function saveUnit(db, company, id, body) {
       SELECT $1,$2,s.party_id,s.share FROM jsonb_to_recordset($3::jsonb) AS s(party_id int, share numeric)`,
     [company, property, JSON.stringify(shares)]);
   }
+  if (changed.length) result.meta.changed.push(...changed);
   result.meta.shares = { before: before.rows, after: shares };
   return { entityType: 'rental_unit', ...result };
 }

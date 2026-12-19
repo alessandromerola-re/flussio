@@ -71,6 +71,45 @@ test('scoped parties, existing property link, shares, conflict and rollback', as
   assert.equal((await request('/units', { ...unit, property_id: property }, outsider, 'POST', other)).status, 404);
 });
 
+test('explicit shared edits preserve identifiers and reject stale edits atomically', async () => {
+  const created = await request('/units', { ...unit, name: 'Test box', address: 'Via Alfa', subunit: '77' });
+  assert.equal(created.status, 201);
+  const property = created.body.saved_id;
+  const path = '/units/' + property;
+  const current = created.body.units.find(u => u.property_id === property);
+  const property_edit = { previous: { name: current.name, address: current.address }, name: 'Box B/4 n. 12', address: 'Via Beta' };
+  const updated = await request(path, { ...current, property_edit }, operator, 'PUT');
+  assert.equal(updated.status, 200);
+  const latest = updated.body.units.find(u => u.property_id === property);
+  assert.equal(latest.external_id, current.external_id);
+  assert.equal(latest.name, property_edit.name);
+  assert.equal(latest.address, property_edit.address);
+  assert.equal((await request(path, { ...latest, property_edit }, operator, 'PUT')).status, 409);
+  const otherEdit = { ...latest, revision: 1, property_edit: { previous: property_edit, name: 'Stale' } };
+  assert.equal((await request(path, otherEdit, operator, 'PUT')).status, 409);
+  assert.equal((await query('SELECT name FROM properties WHERE id=$1', [property])).rows[0].name, property_edit.name);
+  assert.equal((await request(path, { ...latest, property_edit }, viewer, 'PUT')).status, 403);
+});
+
+test('register reads only the selected company and linked properties and scopes the tenant', async () => {
+  const prop = (await request('/units', { ...unit, subunit: '78' })).body.saved_id;
+  const person = (await query("INSERT INTO contacts(company_id,name) VALUES ($1,'Test tenant') RETURNING id", [company])).rows[0].id;
+  const foreign = (await query("INSERT INTO contacts(company_id,name) VALUES ($1,'Other tenant') RETURNING id", [other])).rows[0].id;
+  const unlinked = (await query("INSERT INTO properties(company_id,name) VALUES ($1,'Unlinked') RETURNING id", [company])).rows[0].id;
+  await query(`INSERT INTO contracts (company_id,property_id,tenant_contact_id,start_date,monthly_rent)
+    VALUES ($1,$2,$3,'2024-06-01',72.25),($1,$2,$4,'2027-01-01',95),
+      ($1,$5,$3,'2026-03-01',123),($6,$2,$4,'2026-03-01',124)`,
+    [company, prop, person, foreign, unlinked, other]);
+  const { body } = await request();
+  assert.equal(body.company_name, 'Test A');
+  assert.equal(body.contracts.length, 2);
+  assert.equal(body.contracts[0].tenant, 'Test tenant');
+  assert.equal(body.contracts[0].monthly_rent, '72.25');
+  assert.equal(body.contracts[0].start_date, '2024-06-01');
+  assert.equal(body.contracts[1].tenant, null);
+  assert.equal((await request('', null, outsider, 'GET', other)).body.contracts.length, 0);
+});
+
 test('company boundary, viewer and module states enforced on server', async () => {
   assert.equal((await request('', null, viewer)).status, 200);
   assert.equal((await request('/parties', owner, viewer)).status, 403);
