@@ -1,18 +1,17 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
 import { paymentRange } from '../utils/rentalReview.js';
 import { matches } from '../utils/rentalLocations.js';
-import { rentAt } from '../utils/rentalRegister.js';
 import { balance, centsOf, dayLabel, euro, monthLabel, oldestDue, periods, receiptIndex, requestKey, totalCents, yearOptions } from '../utils/rentalReceipts.js';
 
 function PaymentForm({ registry, contract, month, unit, label, close, saved, chooseAgain }) {
   const { today, payment_accounts:accounts } = registry;
   const index = receiptIndex(registry.receipts);
   const oldest = oldestDue(contract,today,index);
-  const current = month && rentAt(contract,month)>0 && !index.has(contract.id+'/'+month)
-    ? { month, cents:rentAt(contract,month) } : oldest;
+  const current = (month && yearOptions(contract,Number(month.slice(0,4)),index)
+    .find(l=>l.month===month && l.available)) || oldest;
   const first = Number(contract.first_due.slice(0,4));
   const last = Number(contract.end_date?.slice(0,4)) || Math.min(9999,Math.max(first,Number(today.slice(0,4))+5,Number(month?.slice(0,4)||0)));
   const [year,setYear] = useState(Number(current?.month.slice(0,4) || Math.min(last,Math.max(first,Number(today.slice(0,4))))));
@@ -24,6 +23,7 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [key] = useState(requestKey);
+  const sending = useRef(false);
   const [deposit,setDeposit] = useState(false);
   const held = (registry.receipts || []).filter(r=>r.contract_id===contract.id && r.kind==='deposit')
     .reduce((sum,r)=>sum+balance(r),0);
@@ -41,9 +41,10 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
       [...list,line].sort((a,b)=>a.month.localeCompare(b.month)));
   }
   async function submit() {
-    if (busy || !account || invalid) return;
+    if (sending.current || !account || invalid || cents>999999999999) return;
     if (!confirm) { setKeepGaps(false); setConfirm(true); return; }
     if (!deposit && gaps.length && !keepGaps) return;
+    sending.current=true;
     setBusy(true);
     setError('');
     try {
@@ -51,6 +52,7 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
         ...(deposit ? {kind:'deposit',months:[]} : {months:chosen.map(l=>l.month)}),cents,method:account.type,account_id:account.id,request_key:key });
       saved(result);
     } catch (reason) {
+      sending.current=false;
       setError(reason.code?.startsWith('RENTAL_') ? reason.code : 'verifyReceipt');
       setBusy(false);
     }
@@ -110,7 +112,7 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
       </div>
       {!account && <p role="alert">{label('RENTAL_ACCOUNT')}</p>}
     </> : <>
-      <p>{dayLabel(today)} · {label('method_'+account.type)} · {account.name}</p>
+      <p>{label('collectedOn')} {dayLabel(today)} · {label('method_'+account.type)} · {account.name}</p>
       {deposit ? <p>{label('depositSeparate')}</p> : <div className="payment-lines">{chosen.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>}
       {!deposit && gaps.length>0 && <div role="alert" className="rent-gap">
         <b>{label('stillOpen')} · {euro(totalCents(gaps))}</b>
@@ -118,7 +120,7 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
         <div className="rent-line">
           {range.length<=120 && <button className="ghost" disabled={busy || !!error} onClick={()=>{
             setChosen(range);
-            setConfirm(false);
+            setKeepGaps(false);
           }}>{gaps.length===1 ? label('addMonth')+' '+describe(gaps[0]) : label('fillGaps')}</button>}
           <button className="rent-text" disabled={busy || !!error} onClick={()=>setKeepGaps(true)}>
             {keepGaps ? '✓ ' : ''}{label('keepSelection')}
@@ -143,13 +145,13 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
   </Modal>;
 }
 
-export default function RentalPayment({ registry, initial, label, close, saved }) {
+export default function RentalPayment({ registry, collectible, initial, label, close, saved }) {
   const [contract,setContract] = useState(initial.contract);
   const [search,setSearch] = useState('');
   const unitFor = c=>registry.units.find(u=>u.property_id===c.property_id);
   if (contract) return <PaymentForm {...{ registry, contract, label, close, saved }}
     unit={unitFor(contract)} month={initial.month} chooseAgain={!initial.contract ? ()=>setContract(null) : null} />;
-  const results = (registry.contracts || []).filter(c=>c.tenant_id && c.first_due)
+  const results = collectible
     .map(c=>({ c,unit:unitFor(c) })).filter(({c,unit})=>matches(search,
       [c.tenant,unit.name,unit.complex,unit.building,unit.unit_number,unit.external_id,...(c.plates||[])]));
   return <Modal isOpen title={label('collect')} className="rent-modal" onClose={close}>

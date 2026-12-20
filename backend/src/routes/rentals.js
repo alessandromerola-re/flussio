@@ -30,8 +30,8 @@ async function registry(db, company, user) {
         FROM accounts WHERE company_id=$1 AND is_active AND type IN ('cash','bank')),'[]'::jsonb) AS payment_accounts,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
         'id',id,'contract_id',contract_id,'code',code,'issued_on',issued_on,'kind',kind,'account_id',account_id,
-        'holder_id',COALESCE((SELECT h.resolved_by FROM rental_handovers h WHERE h.id=r.handover_id AND h.status='received'),operator_id),
-        'pending',EXISTS(SELECT 1 FROM rental_handovers h WHERE h.id=r.handover_id AND h.status='pending'),
+        'holder_id',COALESCE((SELECT h.resolved_by FROM rental_handovers h WHERE h.company_id=r.company_id AND h.id=r.handover_id AND h.status='received'),operator_id),
+        'pending',EXISTS(SELECT 1 FROM rental_handovers h WHERE h.company_id=r.company_id AND h.id=r.handover_id AND h.status='pending'),
         'internal_number',internal_number,'operator_id',operator_id,'operator_name',operator_name,
         'handover_id',handover_id,'method',method,'movement_id',movement_id,'cents',(amount*100)::bigint,'snapshot',snapshot)
         ORDER BY id DESC) FROM rental_receipts r WHERE company_id=$1),'[]'::jsonb) AS receipts,

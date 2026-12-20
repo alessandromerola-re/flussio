@@ -1,46 +1,62 @@
-# Locazioni · Fase 5 · Consegna a Codex
+# Locazioni · Fase 5 · Guida di collaudo
 
-## Incarico
+La pagina iniziale è il **Registro** dell’anno della data aziendale. Il server continua a gestire permessi, importi, codici dei documenti, prima nota e passaggi di custodia. Restano valide le [regole della Fase 4](locazioni-fase-4.md). La Fase 5 usa lo schema 021 e PostgreSQL 18 senza nuove migrazioni.
 
-Completa la revisione delle sette schede di Locazioni in Flussio. Parti dal lavoro già presente sul ramo `codex/locazioni-5-registro-controlli`, basato su `352f5024070085475e04c0ca1105d09f39bdd568` (PR #166). Controlla prima lo stato Git e le eventuali modifiche successive. Se il ramo contiene già questa bozza, evita di riapplicare la patch. Il riferimento funzionale è la Fase 4 descritta in [locazioni-fase-4.md](locazioni-fase-4.md).
+## Preparazione
 
-Mantieni il registro annuale come pagina iniziale. La segreteria deve poter cercare per targa e incassare in pochi tocchi. Il responsabile deve poter risalire dagli importi alle singole ricevute, agli immobili, ai mesi e alle spese. Mantieni i controlli lato server, il conteggio indipendente delle consegne e la separazione fra aziende. Niente migrazioni previste, importazioni iniziali, dati reali o cambi di versione di PostgreSQL. Evita deploy, tag, merge e modifiche al QNAP. La Fase 6 è separata.
+Usare dati sintetici e importi interi in centesimi nelle prove automatiche. Preparare due aziende distinte e tre profili nella prima azienda, un operatore abilitato agli incassi, il responsabile autorizzato alle rettifiche e un utente in sola lettura. Predisporre un conto contanti e uno bancario. Per le prove che richiedono incassi o storni ripartire da uno scenario pulito.
 
-## Stato della bozza
+Il responsabile autorizzato è individuato dal server. Con più super amministratori attivi si applica la configurazione di `RENTAL_ADJUSTMENT_USER_ID`. L’abilitazione a gestire gli operatori di cassa non assegna da sola i permessi di rettifica. Cambiando azienda, controllare che filtri, dialoghi, ricevute e saldi siano quelli della nuova azienda.
 
-La bozza è parziale e riguarda il frontend. Non è pronta da distribuire.
+## Registro, Immobili e Contratti
 
-- In `frontend/src/utils`, `rentalReview.js` gestisce attribuzione delle uscite, totali e mesi saltati. `rentalBalances.js` ricostruisce mensilità aperte, posizioni da verificare e quota previsionale. `rentalRegister.js` espone le quote storiche.
-- In `frontend/src/pages`, `RentalReceipts.jsx`, `RentalOutflows.jsx`, `RentalHandovers.jsx` e `RentalPayment.jsx` abbozzano storico, totali, dettaglio spese e conferma delle mensilità non consecutive.
-- `RentalsPage.jsx`, `RentalRegister.jsx` e `RentalOverview.jsx` collegano le nuove viste, la scheda anagrafica, le scadenze, la ricerca per targa e il pannello per il responsabile. I comandi per i semestri e il menu sono solo parzialmente integrati.
+1. Creare due box distinti, specificando parco, corsia, numero e targa sul rispettivo contratto. Aprire il primo dal nome del box nel registro. Aprire la scheda del conduttore dal suo nome. Controllare i periodi dei contratti anche in Immobili.
+2. Registrare A con inizio nel 2022, primo mese gestito giugno 2024, fine febbraio 2026 e canone di 60 €. Impostare 80 € da aprile 2025 e 40 € solo a maggio 2025. Incassare giugno–settembre 2024. Per B gestire giugno–agosto 2024 a 60 €, incassare i tre mesi e stornare agosto con una ricevuta separata.
+3. Con data aziendale successiva a febbraio 2026 selezionare il 2027. Aprire **Prima del 2027** e verificare la ripartizione. Ripetere con i filtri di parco, corsia, proprietario e targa. In Contratti confrontare anno selezionato, tutti i contratti e cessati con arretrati.
 
-## Lavoro residuo in ordine di priorità
+| Posizione | 2024 | 2025 | 2026 | Mesi aperti | Arretrati |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 180 € | 860 € | 160 € | 17 | 1.200 € |
+| B | 60 € | 0 € | 0 € | 1 | 60 € |
+| Totale | 240 € | 860 € | 160 € | 18 | 1.260 € |
 
-1. **Rendi utilizzabile la bozza.** Completa le chiavi mancanti in `frontend/src/i18n/it.json` e `en.json`, incluse quelle dinamiche. Aggiorna i suggerimenti per ricerca, clic sulle celle e filtro proprietario. Distingui data di incasso, mesi di competenza e quota. Crea e importa `frontend/src/styles/rentalOverview.css` o integra gli stili del modulo. Nessuna chiave grezza in interfaccia.
-2. **Cassa e incassi.** Verifica la distinzione tra operatore autore e cassa interessata. Le spese precedenti alla consegna restano associate alla cassa originale. Uno storno in contanti effettuato dal responsabile va attribuito a chi custodiva il denaro. Gli storni bancari restano consultabili in Ricevute e prima nota. Verifica gli accessi separatamente per operatore, responsabile e sola lettura. Non ampliare la visibilità dello storico. Mostra contanti totali, quota riservata e disponibilità. Verifica che il conteggio non duplichi ricevute o movimenti. Distingui numero e importo dei documenti validi, importo originario degli stornati e cauzioni ancora custodite. Controlla la ricerca per numero di movimento e mese di competenza, anche quando il mese di emissione coincide con la ricerca.
-3. **Registro, immobili e contratti.** Prova incasso diretto da un mese aperto, ricevuta da un mese pagato, contratto dal nome del box e scheda dal conduttore. L'incasso generico propone il mese più vecchio. Garantisci l'avviso sulle lacune, il riepilogo, i limiti di 120 mesi e l'assenza di doppio invio. Verifica le viste annuale, arretrati complessivi, anni precedenti, tutti i contratti e cessati con residuo. Mantieni separato il mese corrente e calcola i mesi conclusi in base a `registry.today`. Escludi mesi futuri, importi a zero, mesi precedenti al primo gestito, cauzioni, sovrapposizioni e posizioni incerte. Rendi accessibili le anomalie sotto “Da verificare”. Le annualità future e i filtri per parco, corsia, proprietario e targa devono restituire risultati coerenti. La somma complessiva non va aggiunta ai suoi sottoinsiemi.
-4. **Anagrafiche.** Controlla sia la ricerca per targa sia l'apertura dal registro. Mostra recapiti, contratti, documenti validi e stornati, cauzioni e residui. Targhe, chiavi e telecomandi vanno distinti per contratto. Verifica modifica dati, chiusura dei dialoghi sovrapposti, ritorno al contesto iniziale e divieti di scrittura.
-5. **Rendiconti.** `RentalSettlements.jsx` deve ancora usare `owner`, `setOwner`, `editUnit` e `showMissing` passati dalla pagina. Conserva il filtro per ID passando da Previsione a Versamenti e viceversa. Mostra separatamente canone intero, quota prevista per competenza, incassato, spese, già versato, netto da versare e sospesi senza attribuzione. Etichetta il periodo di ogni totale. Per i sospesi apri la ricevuta o l'editor dell'immobile corretto da `snapshot.property_id`, poi torna allo stesso elenco. Verifica decorrenze delle quote e arrotondamento per resti maggiori come in `backend/src/services/rentalSettlements.js`. L'anteprima non deve generare scritture.
-6. **PC e tablet.** Verifica 1440×900, 1024×768 e 768×1024. Rendi il menu richiudibile solo per Locazioni dove serve, sempre riapribile, con filtri compatti e comandi adatti al tocco. Lascia i 12 mesi come impostazione iniziale e i due semestri come alternativa. Verifica stampa del registro, doppia ricevuta A4, rendiconto e assenza di dati interni sulla copia del cliente. Mantieni separate le prove fisiche ancora da eseguire.
+Gli arretrati complessivi comprendono tutti i mesi conclusi prima di `registry.today`. I sottoinsiemi per anno sono già inclusi. Il mese corrente ha una voce separata. Il registro annuale mostra anche i canoni pianificati futuri. Le cauzioni, i mesi gratuiti e i mesi precedenti al primo gestito sono esclusi dagli arretrati. Con dati storici incompleti o sovrapposti, aprire **Da verificare**. La ricerca di un solo conduttore non deve nascondere il conflitto nei calcoli.
 
-## Casi da trasformare in test automatici
+## Incasso e Anagrafiche
 
-Usa dati sintetici e importi interi in centesimi. Non inserire nel codice identificativi specifici dei dati di prova.
+- Cercare A per targa e selezionare dicembre 2024. Aggiungere ottobre. Nel riepilogo di 120 € verificare l’avviso su novembre. **Mantieni selezione** permette di incassare soltanto ottobre e dicembre. In una seconda prova aggiungere novembre per arrivare a 180 € e gennaio 2025 per arrivare a 240 €. L’incasso generico propone il mese aperto più vecchio.
+- Verificare che oltre 120 mesi la conferma sia bloccata. Confermare una volta, provare un doppio tocco e controllare che esistano una sola ricevuta e un solo movimento. Una cella pagata apre la ricevuta.
+- In Anagrafiche cercare la targa e controllare recapiti, cauzione pattuita e custodita, residui, documenti validi e stornati. Con due contratti dello stesso conduttore verificare separatamente dotazioni e targhe. Modificare un recapito, riaprire una ricevuta e chiudere un dialogo alla volta. Verificare il ritorno alla stessa ricerca. In sola lettura controllare l’assenza di comandi di scrittura.
 
-| Prova | Risultato atteso |
-| --- | --- |
-| Storno bancario e storno in contanti dello stesso autore, operatore diverso dal responsabile | Solo lo storno contanti figura nello storico della cassa corretta. Saldo invariato rispetto alla Fase 4. |
-| Ottobre, novembre e dicembre 2024 aperti a 60 € ciascuno, clic su dicembre e aggiunta di ottobre | Riepilogo 120 €, novembre segnalato. Mantieni selezione lascia aperto novembre. Aggiungi novembre porta a 180 €. Fino a gennaio 2025 si arriva a 240 €. |
-| A parte nel 2022, gestito da giugno 2024, termina a febbraio 2026. Canone 60 €, da aprile 2025 80 €, solo maggio 2025 40 €. Pagato giugno–settembre 2024 | 17 mesi aperti, 1.200 €. |
-| B gestito da giugno ad agosto 2024, 60 € al mese. Pagati giugno e luglio, agosto stornato | 1 mese aperto, 60 €. Selezionando il 2027, A e B insieme mostrano 18 mesi e 1.260 € negli anni precedenti. Ripartizione 2024, 2025 e 2026 rispettivamente 240 €, 860 € e 160 €. |
-| Proprietario al 60% per luglio e agosto su B, luglio incassato, 5 € di spesa complessiva, 33 € già versati | 120 € interi, 72 € previsti di quota, 36 € lordi incassati per lui, 3 € di spese, 33 € versati, residuo zero. |
-| Quattro ricevute valide di canone per 360 €, una cauzione da 120 € interamente restituita, due storni | 5 documenti validi per 480 €, 2 stornati separati, cauzioni in custodia zero. |
-| Consegna parziale con spesa e due profili, conteggio errato poi corretto | Il denaro resta riservato fino alla conferma corretta. Nessun doppio movimento. Il resto rimane nella cassa del mittente. |
+## Ricevute e Cassa
 
-## Verifica e consegna
+- Predisporre quattro ricevute valide per 360 € di canoni, una cauzione di 120 € interamente restituita e due documenti stornati. Attesi cinque documenti validi per 480 €, due stornati con il loro valore originario e zero cauzioni in custodia.
+- Cercare `#` seguito dal numero del movimento. Cercare poi `08/2024`, `2024-08` o `agosto 2024`. Confrontare l’importo dei documenti interi con la sola competenza di agosto, escludendo gli storni. Una ricevuta emessa ad agosto per luglio si trova con la data completa di incasso, ad esempio `05/08/2024`.
+- Incassare due volte 60 € in contanti come operatore. Spendere 5 € sulla prima ricevuta e preparare solo quella. Controllare 115 € in custodia, 55 € riservati e 60 € disponibili. Come responsabile provare a confermare 60 €, poi 55 €. Fino al conteggio corretto la consegna resta in attesa. Alla conferma restano 60 € al mittente, 55 € passano al responsabile e il numero dei movimenti resta identico. La spesa rimane nella cassa del mittente.
+- Su due nuove ricevute dell’operatore, una bancaria e una in contanti, effettuare gli storni come responsabile. Solo lo storno contanti figura nello storico della cassa che custodiva il denaro. Controllare autore e cassa separatamente. Entrambi gli storni sono consultabili dal responsabile in Ricevute e in prima nota. Un operatore vede solo le proprie uscite. Verificare il blocco delle scritture in sola lettura e delle richieste relative a un’altra azienda.
 
-Nella cartella `frontend`, installa se necessario le dipendenze con `npm ci`. Esegui `npm test` e `npm run build`. Per le prove mirate usa `node --test test/rental-register.test.js test/rental-receipts.test.js` e `npx vitest run test-dom/RentalsPage.test.jsx`. Aggiungi test dedicati ai nuovi helper e ai percorsi di interfaccia. Eventuali test backend richiedono un database locale usa e getta perché il setup ricrea lo schema pubblico.
+## Rendiconti
 
-Al passaggio iniziale sono verdi i 7 test mirati delle funzioni esistenti, i 19 test di interfaccia esistenti e la build. Quattro controlli sintetici locali hanno verificato arretrati, novembre saltato, attribuzione della cassa e quota previsionale. Vanno resi permanenti. Non dichiarare verificato il collaudo con utenti reali o stampante senza una prova.
+1. Per B impostare da luglio 2024 due quote del 40% e del 60%. Aprire la previsione 2024 e selezionare il secondo proprietario. Per luglio e agosto sono previsti 120 € interi e 72 € di quota. Aprire la quota per controllare i 36 € di ciascun mese. Le percentuali seguono il mese di competenza, con arrotondamento per resti maggiori e ordine delle quote a parità di resto.
+2. Su una ricevuta del solo luglio da 60 €, registrare 5 € di spesa e confermare la consegna. L’anteprima del proprietario al 60% mostra 36 € lordi, 3 € di spese e 33 € netti. Annullarla e verificare che nulla sia stato scritto. Dopo un versamento di 33 € il residuo è zero. Verificare anche la quota completamente assorbita dalle spese.
+3. Passare fra previsione e versamenti. Verificare che il proprietario selezionato resti lo stesso anche in caso di omonimia. La previsione riguarda l’anno visualizzato. I versamenti comprendono gli incassi ripartibili di tutti gli anni fino alla data aziendale, compresi quelli già versati nello storico. Le cauzioni sono escluse.
+4. Per una ricevuta con una mensilità priva di quote, aprire **Sospesi senza quote** dai controlli del responsabile. L’intero residuo rimane sospeso, separato dal filtro proprietario. Aprire la ricevuta e poi l’immobile identificato da `snapshot.property_id`, anche se nel frattempo è stato rinominato. Tornare all’elenco, completare le quote con la giusta decorrenza e verificare il riparto.
 
-Consegna un riepilogo in italiano con modifiche, test effettivamente eseguiti, limiti e procedura di collaudo. Lascia il merge all'utente. Prima della pubblicazione elimina da questa nota eventuali indicazioni di lavoro superate e conservala come guida di collaudo.
+## PC, tablet e stampa
+
+Controllare 1440×900, 1024×768 e 768×1024. Al primo accesso sono visibili dodici mesi. Provare entrambi i semestri e tornare alla vista annuale. La colonna del totale resta annuale. Su desktop il menu laterale si può nascondere e riaprire in Locazioni. Su tablet verticale si usa il menu mobile di Flussio. Uscendo da Locazioni la navigazione generale rimane invariata.
+
+In anteprima verificare il registro orizzontale, la doppia ricevuta su un A4 verticale e il rendiconto del versamento. La copia cliente esclude progressivo interno, operatore e movimento. Verificare nella copia archivio il progressivo e l’operatore. **Prove fisiche separate** da completare con gli utenti e i dispositivi dell’ufficio comprendono leggibilità al tocco, margini, taglio delle copie, firma, spazio per il bollo e documenti con testi lunghi.
+
+## Ripetere le verifiche automatiche
+
+Con Node.js 24 eseguire `npm ci` se mancano le dipendenze. Nella cartella `frontend` eseguire i controlli mirati, la regressione e la build.
+
+```sh
+node --test test/rental-register.test.js test/rental-receipts.test.js test/rental-review.test.js
+npx vitest run test-dom/RentalsPage.test.jsx
+npm test
+npm run build
+```
+
+Per il backend usare **esclusivamente un nuovo PostgreSQL 18 locale usa e getta**. Il setup dei test elimina e ricrea lo schema pubblico. Verificare host di loopback, porta, utente e database di `DATABASE_URL` prima di procedere. Non usare dati o connessioni di produzione o collaudo. Nella cartella `backend` eseguire `node --test --test-concurrency=1 tests/rental*.test.js` e `npm test`. Per i test degli script occorre Bash. Arrestare il cluster temporaneo al termine.

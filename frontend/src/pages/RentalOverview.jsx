@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { groupBalances } from '../utils/rentalBalances.js';
+import { receiptTotals } from '../utils/rentalReview.js';
 import { balance, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
 import { partyName, unitLocation } from './RentalForms.jsx';
 
@@ -26,7 +27,12 @@ export function Arrears({ positions, year, today, collect, label, openContract, 
   ];
   const all = groupBalances(positions,l=>!l.current);
   const visible = detail==='allArrears' ? all : groups.find(([id])=>id===detail)?.[1];
-  const title = id => label(id) + (id==='yearOpen' ? ' '+year : id==='currentOpen' ? ' '+monthLabel(current) : '');
+  const title = id => label(id) + (id==='yearOpen' || id==='previousYears' ? ' '+year : id==='currentOpen' ? ' '+monthLabel(current) : '');
+  const byYear = new Map();
+  for (const {lines} of visible || []) for (const line of lines) {
+    const y = line.month.slice(0,4);
+    byYear.set(y,(byYear.get(y) || 0)+line.cents);
+  }
   function toggle(key) { setDetail(prev=>prev===key ? '' : key); }
   return <section className="rent-arrears">
     <div className="rent-metrics">
@@ -34,7 +40,8 @@ export function Arrears({ positions, year, today, collect, label, openContract, 
         <span>{title(id)}</span><strong>{euro(totalCents(rows.flatMap(r=>r.lines)))}</strong>
       </button>)}
       <button type="button" aria-expanded={detail==='allArrears'} onClick={()=>toggle('allArrears')}>
-        <span>{label('allArrears')}</span><strong>{all.reduce((n,r)=>n+r.lines.length,0)} {label('periods')}</strong>
+        <span>{label('allArrears')} · {all.reduce((n,r)=>n+r.lines.length,0)} {label('periods')}</span>
+        <strong>{euro(totalCents(all.flatMap(r=>r.lines)))}</strong>
       </button>
       {review.length>0 && <button type="button" aria-expanded={detail==='review'} onClick={()=>toggle('review')}>
         <span>{label('toCheck')}</span><strong>{review.length}</strong></button>}
@@ -43,6 +50,8 @@ export function Arrears({ positions, year, today, collect, label, openContract, 
       <div className="rent-line"><strong>{title(detail)} · {euro(totalCents(visible.flatMap(r=>r.lines)))}</strong>
         <button className="rent-text" onClick={()=>toggle(detail)}>{label('close')}</button></div>
       <p className="rent-note">{label(detail==='currentOpen'?'currentHint':'arrearsHint')}</p>
+      {byYear.size>1 && <div className="rent-instalments">{[...byYear].sort().map(([y,cents])=>
+        <span key={y}>{y} · {euro(cents)}</span>)}</div>}
       {!visible.length && <p>{label('nothingDue')}</p>}
       {visible.map(({ contract:c, unit, lines, ended })=><details key={c.id}>
         <summary>{c.tenant} · {unit.name} · {monthLabel(lines[0].month)} · {lines.length} {label('periods')} · <b>{euro(totalCents(lines))}</b></summary>
@@ -53,10 +62,13 @@ export function Arrears({ positions, year, today, collect, label, openContract, 
         <Instalments {...{label,lines,collect}} contract={c}/>
       </details>)}
     </div>}
-    {detail==='review' && <div className="rent-open-list">
+    {detail==='review' && review.length>0 && <div className="rent-open-list">
       <p>{label('reviewHint')}</p>
-      {review.map(({contract:c,unit})=><button key={c.id} disabled={!c.tenant_id || !c.first_due} className="payment-option"
-        onClick={()=>openContract(c)}>{unit.name} · {c.tenant || label('unknownTenant')} · {c.start_date && dayLabel(c.start_date)}</button>)}
+      {review.map(({contract:c,unit,reason})=><div key={c.id} className="rent-line">
+        <span>{unit.name} · {c.tenant || label('unknownTenant')} · {c.start_date && dayLabel(c.start_date)}
+          <small>{label(reason)}</small></span>
+        {c.tenant_id && c.first_due && <button className="rent-text" onClick={()=>openContract(c)}>{label('openContract')}</button>}
+      </div>)}
     </div>}
   </section>;
 }
@@ -78,6 +90,7 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
       <strong>{euro(totalCents(rows.flatMap(p=>p.lines.filter(l=>!l.current))))}</strong></div>}
     {rows.map(({unit,contract:c,lines,review})=>{
       const documents = receipts.filter(r=>r.contract_id===c.id);
+      const totals = receiptTotals(documents);
       const deposits = documents.filter(r=>r.kind==='deposit' && !r.reversed);
       const overdue = lines.filter(l=>!l.current);
       return <section className="rent-profile" key={c.id}>
@@ -98,6 +111,8 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
         </>}
         {documents.length>0 && <details>
           <summary>{label('receipts')} · {documents.length}</summary>
+          <p>{label('validDocs')} · {totals.count} · {euro(totals.valid)}</p>
+          {documents.length>totals.count && <p>{label('voidDocs')} · {documents.length-totals.count} · {euro(totals.voided)}</p>}
           {documents.map(r=><button key={r.id} className="payment-option" onClick={()=>openReceipt(r)}>
             <b>{dayLabel(r.issued_on)} · {r.code} · {euro(r.cents)}</b>
             <small>{r.kind==='deposit'?label('security'):periods(r.snapshot.lines)} {r.reversed && ' · '+label('reversed')}</small>

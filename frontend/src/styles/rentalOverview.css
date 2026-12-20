@@ -1,0 +1,94 @@
+.rent-menu-toggle { display: none; }
+@supports selector(:has(*)) {
+  @media screen and (min-width: 961px) {
+    .rent-menu-toggle { display: inline-flex; align-items: center; padding-inline: .75rem; }
+    .shell:has(> .content .rent-wide-register) > .desktop-sidebar { display: none; }
+    .shell > .content:has(.rent-wide-register) { width: 100%; }
+    .rent-page.rent-wide-register { width: 100%; }
+  }
+}
+
+.rent-overview { margin-bottom: .75rem; }
+.rent-overview > summary, .rent-open-list summary, .rent-profile summary {
+  padding: .8rem 1rem; cursor: pointer; color: var(--rent-blue); font-weight: 600;
+}
+.rent-overview .rent-note { margin: 0 1rem 1rem; }
+.rent-metrics {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
+  gap: .5rem; padding: 0 1rem .85rem;
+}
+.rent-metrics > * {
+  display: grid; align-content: space-between; gap: .35rem; padding: .7rem;
+  background: #f5f8fe; border: 1px solid var(--rent-line); border-radius: 10px;
+  color: #233d60; text-align: left; overflow-wrap: anywhere;
+}
+.rent-metrics span { font-size: .82rem; }
+.rent-metrics strong { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.rent-metrics button:hover, .rent-metrics button[aria-expanded=true] {
+  border-color: var(--rent-blue); background: #edf4ff; color: var(--rent-blue);
+}
+.rent-arrears .rent-metrics button:nth-child(3) { border-left: 3px solid #228064; }
+.rent-arrears .rent-metrics button:nth-child(4) { border-left: 3px solid var(--rent-blue); }
+.rent-arrears .rent-metrics button:nth-child(5), .rent-gap {
+  background: #fff6e2; color: #784100; border: 1px solid #e8c78b;
+}
+.rent-gap { padding: .8rem; border-radius: 10px; margin-block: .8rem; }
+.rent-gap p { margin: .4rem 0; }
+.rent-open-list { padding: 0 1rem 1rem; }
+.rent-open-list, .rent-profile { overflow-wrap: anywhere; }
+.rent-profile { border-top: 1px solid var(--rent-line); padding: .75rem 0; }
+.rent-open-list details, .rent-profile details { border-top: 1px solid var(--rent-line); }
+.rent-open-list summary, .rent-profile summary { padding-inline: 0; }
+.rent-profile p { margin: .5rem 0; }
+.rent-instalments { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .5rem 1rem; }
+.rent-instalments > * { padding: .65rem; background: #f1f6fc; border-radius: 8px; font-size: .9rem; }
+.rent-sheet tbody .lease-person { color: var(--rent-blue); font-weight: 600; }
+.rent-sheet thead th { text-transform: none; }
+.rent-sheet .annual-rents thead th:not(:first-child,:last-child) { text-transform: capitalize; }
+.rent-sheet .annual-rents tbody th button { padding: .35rem .55rem; gap: .1rem; }
+.rent-sheet .annual-rents tbody th .lease-person { border-top: 1px solid var(--rent-line); border-radius: 0; }
+.rent-sheet .annual-rents tbody th .lease-link { font-size: .73rem; }
+.rent-sheet .annual-rents .lease-month { min-height: 48px; }
+.rent-sheet tbody :is(.lease-person,.lease-link):hover { text-decoration: underline; }
+.rent-sheet .rent-timeline small, .rent-open-list small, .rent-op-slip button small {
+  display: block; color: #53617a; margin-top: .25rem;
+}
+.rent-sheet .rent-timeline { white-space: normal; }
+.rent-forecast-lines summary { cursor: pointer; color: var(--rent-blue); padding-block: .75rem; }
+.rent-forecast-lines small { display: block; padding-block: .35rem; white-space: normal; }
+.rent-register .rent-tools { padding: .75rem 1rem; gap: .5rem; }
+.rent-register .rent-filters { padding-top: 0; }
+.rent-page .rent-tools select { max-width: 100%; }
+.rent-page .rent-modal { overscroll-behavior: contain; }
+.rent-modal .modal-close { width: 44px; }
+.rent-modal input[type=checkbox] { flex-shrink: 0; }
+
+@media screen and (max-width: 1120px) {
+  .rent-head, .rent-sections { margin-bottom: .65rem; }
+  .rent-register .rent-tools { padding-inline: .65rem; }
+  .rent-register .rent-tools :is(input,select) { padding-inline: .45rem; font-size: .9rem; }
+  .rent-register .rent-tools > input { flex-basis: 11rem; }
+  .rent-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,7.6rem),1fr)); padding-inline: .65rem; }
+  .rent-metrics > * { padding: .55rem; }
+  .rent-register-note { padding: .55rem .75rem; }
+  .rent-page .rent-modal { padding: 1.3rem; }
+}
+@media screen and (min-width: 761px) and (max-width: 960px) {
+  .rent-sections button { font-size: .81rem; padding-inline: .34rem; gap: .2rem; }
+}
+@page rentalRegister { size: A4 landscape; margin: 9mm; }
+@media print {
+  html:has(.rent-register):not(:has(.rent-print-sheet)) { page: rentalRegister; }
+  .rent-overview, .rent-arrears, .rent-register .rent-register-note span:not(.rent-check,.rent-owner-filter) { display: none; }
+  .rent-register { container-type: normal; }
+  .rent-register .rent-sheet { max-height: none; overflow: visible; }
+  .rent-register .annual-rents { table-layout: fixed; width: 100%; }
+  .rent-register .annual-rents th:first-child { width: 20%; }
+  .rent-register .annual-rents thead th:last-child { width: 11%; }
+  .rent-register .rent-sheet :is(th,td,button) {
+    min-width: 0; min-height: 0; white-space: normal; overflow-wrap: anywhere; padding: 2pt;
+  }
+  .rent-register .rent-sheet thead { display: table-header-group; }
+  .rent-register .annual-rents tbody .lease-month { min-height: 0; }
+  .rent-operation-copy .rent-share-lines > div { break-inside: avoid; }
+}

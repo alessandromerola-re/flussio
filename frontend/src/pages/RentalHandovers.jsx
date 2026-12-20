@@ -56,7 +56,7 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
     {error && <p role="alert" className="rent-warning">{label(error)}</p>}
     <div className="modal-actions">
       <button className="ghost" onClick={close} disabled={busy}>{label('close')}</button>
-      {!batch && <button className="rent-primary" onClick={()=>submit('prepare')} disabled={busy || !total}>{label('prepare')}</button>}
+      {!batch && <button className="rent-primary" onClick={()=>submit('prepare')} disabled={busy || !total || total>999999999999}>{label('prepare')}</button>}
       {pending && canCancel && <button className="ghost" onClick={()=>submit('cancelled')} disabled={busy}>{label('cancelBatch')}</button>}
       {pending && canReceive && <button className="rent-primary" disabled={busy || counted!==total}
         onClick={()=>submit('received')}>{label('receivedCash')}</button>}
@@ -67,7 +67,8 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
 export default function RentalHandovers({ registry, writable, label, open, saved }) {
   const [dialog,setDialog] = useState(null);
   const { receipts=[],handovers=[],operator_id,can_adjust_month:manager,can_collect } = registry;
-  const available = receipts.filter(r=>r.method==='cash' && r.operator_id===operator_id && !r.handover_id && balance(r)>0 && !r.settled);
+  const available = receipts.filter(r=>r.method==='cash' && r.operator_id===operator_id && !r.handover_id &&
+    !r.reversed && !r.pending && balance(r)>0 && !r.settled);
   const prepare = writable && !manager && can_collect && available.length>0;
   if (!prepare && !handovers.length) return null;
   const log = handovers.map(batch=>{

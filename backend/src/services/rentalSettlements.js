@@ -49,24 +49,30 @@ export function financialView(state) {
   }
   const units = new Map(state.units.map(u=>[u.property_id,u]));
   const due = [];
+  // A share entirely consumed by costs has neither a payout nor a payable
+  // balance. Keep its breakdown for the manager's statement only.
+  const expensesOnly = [];
   for (const r of state.receipts) {
     const rows = entries.get(r.id) || [];
     r.reversed = rows.some(x=>x.kind==='reverse');
     r.balance_cents = r.cents-rows.reduce((sum,x)=>sum+x.cents,0);
     r.expenses = rows.filter(x=>x.kind==='expense').reduce((sum,x)=>sum+x.cents,0);
     r.settled = rows.some(x=>x.kind==='payout');
-    if (!r.balance_cents || r.pending || r.kind==='deposit' || !state.can_adjust_month) continue;
+    if (r.reversed || r.pending || r.kind==='deposit' || !state.can_adjust_month) continue;
+    if (!r.balance_cents && !r.expenses) continue;
     if (r.method==='cash' && r.holder_id!==state.operator_id) continue;
     const split = splitReceipt(r,units.get(r.snapshot.property_id)?.ownership || [],r.expenses);
-    if (!split) { r.missing_shares=true; continue; }
+    if (!split) { if (r.balance_cents) r.missing_shares=true; continue; }
     for (const [owner_id,lines] of split) {
       if (rows.some(x=>x.owner===owner_id)) continue;
       const cents = lines.reduce((sum,l)=>sum+l.cents,0);
       if (cents>0) due.push({receipt_id:r.id,owner_id,account_id:r.account_id,cents,lines});
+      else if (lines.some(l=>l.expense)) expensesOnly.push({receipt_id:r.id,owner_id,lines});
     }
   }
   // Calculate custody from every entry, but only expose an operator's own history.
   if (!state.can_adjust_month) state.outflows=state.outflows.filter(f=>f.actor_id===state.operator_id);
+  else state.owner_expenses_only=expensesOnly;
   state.owner_due=due;
   return state;
 }

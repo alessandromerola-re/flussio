@@ -441,3 +441,191 @@ it('selects one owner share and produces a reprintable statement with no other o
   const sheet=document.querySelector('.rent-print-sheet');
   for(const text of ['Test Ada','30,00','2,00','28,00','06/2024','2026-ABCD'])expect(sheet.textContent).toContain(text);
 });
+
+it('opens December from the plate, requires a gap decision, and posts only the chosen months once',async()=>{
+  const contract={...lease,first_due:'2024-10-01'};
+  const state={...finance,today:'2024-12-19',contracts:[contract]};
+  api.getRentals.mockResolvedValueOnce(state);
+  api.collectRent.mockResolvedValueOnce({...state,receipt_id:slip.id,receipts:[slip]});
+  setup();
+  fill(await screen.findByRole('searchbox'),'aa123bb');
+  fireEvent.click(button(/^Prova SRL · 12\/2024/));
+  const pay=within(screen.getByRole('dialog'));
+  expect(pay.getByRole('button',{name:/^12\/2024/,pressed:true})).toBeTruthy();
+  fireEvent.click(pay.getByRole('button',{name:/^10\/2024/}));
+  fireEvent.click(button(/Riepilogo · 120/));
+  expect(screen.getByRole('alert').textContent).toContain('novembre 2024');
+  expect(button(/Conferma incasso/).disabled).toBe(true);
+  fireEvent.click(button('Aggiungi novembre 2024'));
+  expect(button(/Conferma incasso · 180/).disabled).toBe(false);
+  fireEvent.click(pay.getByRole('button',{name:'Modifica'}));
+  fill(pay.getByRole('combobox',{name:'Anno'}),'2025');
+  fireEvent.click(pay.getByRole('button',{name:/^01\/2025/}));
+  expect(button(/Riepilogo · 240/)).toBeTruthy();
+  fireEvent.click(pay.getByRole('button',{name:/^01\/2025/}));
+  fill(pay.getByRole('combobox',{name:'Anno'}),'2024');
+  fireEvent.click(pay.getByRole('button',{name:/^11\/2024/}));
+  fireEvent.click(button(/Riepilogo · 120/));
+  fireEvent.click(button('Mantieni selezione'));
+  const submit=button(/Conferma incasso · 120/);
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await screen.findByRole('dialog',{name:'Ricevuta'});
+  expect(api.collectRent).toHaveBeenCalledTimes(1);
+  expect(api.collectRent).toHaveBeenCalledWith(expect.objectContaining({months:['2024-10','2024-12'],cents:12000}));
+});
+
+it('keeps the tenant, contracts and plate search in context when inspecting, editing and closing nested dialogs',async()=>{
+  const next={...lease,id:22,property_id:9,plates:['BB543CC'],keys_given:4,remotes_given:3};
+  const state={...adminFinance,units:[unit,{...unit,property_id:9,name:'Box 13'}],contracts:[lease,next],
+    receipts:[slip,{...slip,id:15,reversed:true,code:'VOID'}]};
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fill(await screen.findByRole('searchbox'),'aa123');
+  fireEvent.click(button('Prova SRL'));
+  const profile=screen.getByRole('dialog',{name:'Scheda anagrafica'});
+  const sections=profile.querySelectorAll('.rent-profile');
+  expect(sections).toHaveLength(2);
+  expect(sections[0].textContent).toContain('AA123BB');
+  expect(sections[0].textContent).not.toContain('BB543CC');
+  expect(sections[1].textContent).toMatch(/BB543CC.*Chiavi consegnate · 4.*Telecomandi consegnati · 3/);
+  fireEvent.click(within(profile).getByText(/Ricevute · 2/));
+  fireEvent.click(within(profile).getByRole('button',{name:/VOID/}));
+  expect(screen.queryByRole('button',{name:/Stampa due/})).toBeNull();
+  fireEvent.keyDown(document,{key:'Escape'});
+  expect(screen.getByRole('dialog')).toBe(profile);
+  fireEvent.click(within(profile).getAllByRole('button',{name:'Apri contratto'})[0]);
+  fireEvent.keyDown(document,{key:'Escape'});
+  expect(screen.getByRole('dialog')).toBe(profile);
+  fireEvent.click(button('Modifica anagrafica'));
+  const editor=within(screen.getByRole('dialog'));
+  fill(editor.getByLabelText('Telefono'),'123456');
+  api.saveRentalParty.mockResolvedValueOnce({...state,parties:[parties[0],{...parties[1],phone:'123456'}]});
+  fireEvent.click(editor.getByRole('button',{name:'Salva'}));
+  await within(profile).findByText('123456');
+  fireEvent.click(button('Chiudi'));
+  expect(screen.getByRole('searchbox').value).toBe('aa123');
+  fireEvent.click(button(/Anagrafiche/));
+  fill(screen.getByRole('searchbox'),'bb543cc');
+  fireEvent.click(button(/Prova SRL/));
+  expect(screen.getByRole('dialog').textContent).toContain('123456');
+});
+
+it('excludes anomalies, current and future months and lists ended balances outside the selected year',async()=>{
+  const ended={...lease,first_due:'2024-10-01',end_date:'2024-12-31'};
+  const legacy={...lease,id:23,property_id:9,tenant_id:null,first_due:null};
+  api.getRentals.mockResolvedValueOnce({...finance,today:'2025-01-15',contracts:[ended,legacy],
+    units:[unit,{...unit,property_id:9,name:'Storico'}]});
+  setup();
+  fill(await screen.findByRole('combobox',{name:'Anno'}),'2027');
+  fireEvent.click(button(/Prima del 2027.*180/));
+  expect(screen.getByText(/Prova SRL · Box 12 · 10\/2024 · 3 Mensilità/)).toBeTruthy();
+  fireEvent.click(button(/Da verificare/));
+  expect(screen.getByText(/Contratto storico senza/)).toBeTruthy();
+  fireEvent.click(button('Contratti'));
+  fill(screen.getByLabelText('Contratti da mostrare'),'all');
+  expect(screen.getAllByRole('row')).toHaveLength(3);
+  fill(screen.getByLabelText('Contratti da mostrare'),'ended');
+  expect(screen.getAllByRole('row')).toHaveLength(2);
+  expect(screen.getByText(/180,00/)).toBeTruthy();
+});
+
+it('keeps the owner ID between forecasts and payments, and opens the suspended property by snapshot ID',async()=>{
+  const shares=[{party_id:1,share:40},{party_id:2,share:60}];
+  const pending={...slip,missing_shares:true,balance_cents:12000,snapshot:{...slip.snapshot,property_id:9}};
+  const state={...adminFinance,contracts:[{...lease,first_due:'2024-07-01',end_date:'2024-08-31'}],
+    units:[{...unit,shares},{...unit,property_id:9,name:'Box rinominato',shares:[]}],receipts:[pending]};
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Rendiconti'}));
+  fill(screen.getByLabelText('Anno'),'2024');
+  fill(screen.getByLabelText('Tutti i proprietari'),'2');
+  expect(screen.getByRole('table').textContent).toMatch(/120,00.*72,00/);
+  const forecast=screen.getByRole('table').querySelector('.rent-forecast-lines');
+  fireEvent.click(forecast.querySelector('summary'));
+  expect(forecast.textContent).toMatch(/07\/2024.*60%.*36,00.*08\/2024.*60%.*36,00/);
+  fireEvent.click(button('Versamenti ai proprietari'));
+  expect(screen.getByLabelText('Tutti i proprietari').value).toBe('2');
+  fireEvent.click(screen.getByText(/Sospesi senza attribuzione/));
+  fireEvent.click(button(/2026-ABCD/));
+  expect(screen.queryByText('Storna ricevuta')).toBeNull();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Modifica quote'));
+  expect(screen.getByRole('dialog',{name:'Box rinominato'})).toBeTruthy();
+  fireEvent.click(button('Annulla'));
+  expect(screen.getByText(/Sospesi senza attribuzione/).parentElement.open).toBe(true);
+  fill(screen.getByLabelText('Tutti i proprietari'),'1');
+  fireEvent.click(button('Canoni previsti'));
+  expect(screen.getByLabelText('Tutti i proprietari').value).toBe('1');
+  expect(screen.getByRole('table').textContent).toMatch(/120,00.*48,00/);
+  expect(api.rentalOutflow).not.toHaveBeenCalled();
+  expect(api.saveRentalUnit).not.toHaveBeenCalled();
+});
+
+it('shows only cash reversals on the affected till and keeps bank history searchable by movement',async()=>{
+  const reversed={...slip,operator_id:6,operator_name:'Leo Test',holder_id:6,reversed:true,balance_cents:0};
+  const bank={...reversed,id:11,method:'bank',code:'BANK'};
+  const cashOut={...op,kind:'reverse',reason:'Contanti errati'};
+  const bankOut={...cashOut,id:2,movement_id:45,reason:'Bonifico errato',items:[{...op.items[0],receipt_id:11}]};
+  api.getRentals.mockResolvedValueOnce({...adminFinance,receipts:[reversed,bank],outflows:[cashOut,bankOut]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  expect(screen.queryByText(/Storico uscite/)).toBeNull();
+  fireEvent.click(button(/Leo Test/));
+  fireEvent.click(screen.getByText(/Storico uscite · 1/));
+  expect(button(/Contanti errati.*Cassa interessata Leo Test.*Utente Ada Leone/)).toBeTruthy();
+  expect(screen.queryByText(/Bonifico errato/)).toBeNull();
+  fireEvent.click(button('Ricevute'));
+  fill(screen.getByRole('searchbox'),'#45');
+  expect(button(/Bonifico errato/)).toBeTruthy();
+  expect(screen.queryByText(/Contanti errati/)).toBeNull();
+});
+
+it('a viewer can follow receipts and contacts but has no write commands even for a manager snapshot',async()=>{
+  api.getRentals.mockResolvedValueOnce(adminFinance);
+  setup({role:'viewer'});
+  fireEvent.click(await screen.findByRole('button',{name:'Prova SRL'}));
+  expect(screen.queryByText('Modifica anagrafica')).toBeNull();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Ricevute'));
+  fireEvent.click(button(/2026-ABCD/));
+  expect(screen.queryByText(/Storna ricevuta|Registra spesa|Registra incasso/)).toBeNull();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Cassa'));
+  expect(screen.queryByText(/Operatori e abilitazioni|Prepara consegna/)).toBeNull();
+});
+
+it('allows exactly 120 selected instalments and blocks a 121st before review',async()=>{
+  const state={...finance,today:'2034-01-19',contracts:[{...lease,first_due:'2024-01-01'}]};
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Registra incasso'}));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/Prova SRL/}));
+  const payment=within(screen.getByRole('dialog'));
+  fill(payment.getByLabelText('Anno'),'2033');
+  fireEvent.click(payment.getByRole('button',{name:/^12\/2033/}));
+  fireEvent.click(payment.getByRole('button',{name:/Seleziona mesi aperti/}));
+  expect(payment.getByRole('button',{name:/Riepilogo/}).disabled).toBe(false);
+  fill(payment.getByLabelText('Anno'),'2034');
+  fireEvent.click(payment.getByRole('button',{name:/^01\/2034/}));
+  expect(payment.getByRole('alert').textContent).toContain('120 mesi');
+  expect(payment.getByRole('button',{name:/Riepilogo/}).disabled).toBe(true);
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('links the manager checks to held deposits and the expanded unallocated list',async()=>{
+  const deposit={...slip,id:15,kind:'deposit',code:'DEPOSIT',balance_cents:5000,snapshot:{...slip.snapshot,lines:[]}};
+  const pending={...slip,missing_shares:true,snapshot:{...slip.snapshot,property_id:8}};
+  api.getRentals.mockResolvedValueOnce({...adminFinance,receipts:[deposit,pending]});
+  setup();
+  fireEvent.click(await screen.findByText(/Controlli del responsabile/));
+  fireEvent.click(button(/Cauzioni in custodia.*50,00/));
+  expect(screen.getByText('DEPOSIT')).toBeTruthy();
+  expect(screen.queryByText(slip.code)).toBeNull();
+  fireEvent.click(button('Registro'));
+  fireEvent.click(screen.getByText(/Controlli del responsabile/));
+  fireEvent.click(button(/Sospesi senza quote.*120,00/));
+  expect(screen.getByText(/Sospesi senza attribuzione/).parentElement.open).toBe(true);
+  expect(button('Modifica quote')).toBeTruthy();
+  expect(api.rentalOutflow).not.toHaveBeenCalled();
+});

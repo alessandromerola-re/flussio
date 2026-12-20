@@ -5,6 +5,7 @@ import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import AppIcon from '../components/AppIcon.jsx';
 import { PartyEditor, UnitEditor, partyName, unitLocation } from './RentalForms.jsx';
 import { balances } from '../utils/rentalBalances.js';
+import { cashHistory } from '../utils/rentalReview.js';
 import { monthLabel } from '../utils/rentalReceipts.js';
 import { ManagerOverview, PartyProfile } from './RentalOverview.jsx';
 import { matches } from '../utils/rentalLocations.js';
@@ -17,6 +18,7 @@ import RentalSettlements from './RentalSettlements.jsx';
 import { OperationDialog, OutflowForm } from './RentalOutflows.jsx';
 import '../styles/rentalReceipts.css';
 import '../styles/rentalSettlements.css';
+import '../styles/rentalOverview.css';
 
 const sections = ['register', 'units', 'parties', 'contracts', 'receipts', 'cash', 'statements'];
 
@@ -69,7 +71,9 @@ function RentalList({ registry, isUnits, search, filter, open, label }) {
 export default function RentalsPage() {
   const { t } = useTranslation();
   const label = key => t('rentals.' + key);
-  const writable = useCompanyCapabilities().can('properties', 'write');
+  const { can } = useCompanyCapabilities();
+  const writable = can('properties', 'write');
+  const canPost = writable && can('finance','write') && can('property_links','write');
   const [registry, setRegistry] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -88,7 +92,7 @@ export default function RentalsPage() {
   const [owner,setOwner] = useState('');
   const [shortcut,setShortcut] = useState('');
   const [personId,setPersonId] = useState(null);
-  const [wide,setWide] = useState(true);
+  const [wide,setWide] = useState(()=>window.matchMedia?.('(min-width: 961px) and (max-width: 1250px)').matches ?? false);
   const positions = useMemo(()=>registry ? balances(registry) : [],[registry]);
   const person = registry?.parties.find(p=>p.id===personId);
   function recorded(data) {
@@ -96,21 +100,26 @@ export default function RentalsPage() {
     setOutflow(null);
     setReceipt(null);
     setMessage('outSaved');
-    setOperation(data.outflows.find(f=>f.id===data.outflow_id));
+    inspect(data.outflows.find(f=>f.id===data.outflow_id),data);
   }
-  function inspect(entry) {
+  function inspect(entry, state=registry) {
     setReceipt(null);
-    setOperation(entry);
+    setOperation(cashHistory([entry],state.receipts,state.operators)[0] || entry);
   }
   const financial = tab === 'receipts' || tab === 'cash';
   const showSettlements = tab==='statements' && registry?.can_adjust_month && registry?.owner_due;
-  const canCollect = writable && registry?.can_collect && registry.contracts?.some(c=>c.tenant_id);
+  const collectible = positions.filter(p=>!p.review).map(p=>p.contract);
+  const canCollect = canPost && registry?.can_collect && collectible.length>0;
   const isUnits = tab !== 'parties';
   const showList = tab === 'parties' || tab === 'units';
   useEffect(() => {
     let current = true;
     setLoadError(false);
-    api.getRentals().then(data => { if (current) setRegistry(data); })
+    api.getRentals().then(data => {
+      if (!current) return;
+      if (data.today) setYear(Number(data.today.slice(0,4)));
+      setRegistry(data);
+    })
       .catch(() => { if (current) setLoadError(true); });
     return () => { current = false; };
   }, [attempt]);
@@ -131,7 +140,6 @@ export default function RentalsPage() {
   function saved(data) {
     setRegistry(data);
     setEditor(null);
-    if (showList) switchTab(tab);
     setMessage(isUnits && !person ? 'unitSaved' : 'partySaved');
   }
   function openContract(item, month) {
@@ -139,11 +147,10 @@ export default function RentalsPage() {
     setContractEditor({ item, month });
   }
   function contractSaved(data, month) {
-    setPersonId(null);
     setRegistry(data);
     setContractEditor(null);
-    if (month) setYear(Number(month.slice(0,4)));
-    switchTab('register');
+    if (!person && month) setYear(Number(month.slice(0,4)));
+    if (!contractEditor.item.id) switchTab('register');
     setMessage('contractSaved');
   }
   function collected(data) {
@@ -195,9 +202,9 @@ export default function RentalsPage() {
           <button aria-pressed={!owners} onClick={()=>setOwners(false)}>{label('forecast')}</button>
           <button aria-pressed={owners} onClick={()=>setOwners(true)}>{label('ownerPayouts')}</button>
         </div>}
-        {showSettlements && owners ? <RentalSettlements {...{registry,label,writable,inspect,owner,setOwner}} editUnit={show}
+        {showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner}} writable={canPost} editUnit={show}
           showMissing={shortcut==='missingShares'} open={setReceipt} saved={recorded}/> :
-        financial ? <RentalReceipts key={tab} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,writable,inspect }} open={setReceipt}
+        financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect }} writable={canPost} open={setReceipt}
           spend={()=>setOutflow({kind:'expense'})}
           saved={(data,msg='operatorSaved')=>{setRegistry(data);setMessage(msg);}} /> : showList ? <div className="rent-panel">
           <div className="rent-tools">
@@ -214,12 +221,12 @@ export default function RentalsPage() {
           positions, collect, owner, setOwner }} profile={setPersonId} openReceipt={setReceipt} open={show} />}
         {person && <PartyProfile {...{person,registry,positions,label,openContract,collect}}
           close={()=>setPersonId(null)} edit={writable ? ()=>show(person) : null} openReceipt={setReceipt}/>}
-        {payment && <RentalPayment initial={payment} {...{ registry,label }} close={()=>setPayment(null)} saved={collected} />}
+        {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,collectible }} close={()=>setPayment(null)} saved={collected} />}
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
-        {receipt && <ReceiptDialog {...{receipt,label,registry,inspect}} writable={writable && !operation && !owners}
+        {receipt && <ReceiptDialog {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners}
           choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}
-        {outflow && <OutflowForm {...outflow} {...{registry,label}} close={()=>setOutflow(null)} saved={recorded} />}
-        {contractEditor && <RentalContractEditor collect={canCollect ? ()=>{
+        {outflow && canPost && <OutflowForm {...outflow} {...{registry,label}} close={()=>setOutflow(null)} saved={recorded} />}
+        {contractEditor && <RentalContractEditor collect={canCollect && collectible.some(c=>c.id===contractEditor.item.id) ? ()=>{
           setPayment({ contract:contractEditor.item,month:contractEditor.month });
           setContractEditor(null);
         } : null} item={contractEditor.item} selectedMonth={contractEditor.month}
