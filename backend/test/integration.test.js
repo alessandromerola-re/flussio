@@ -9,7 +9,7 @@ import app from '../src/app.js';
 import { runMigrations } from '../src/db/migrate.js';
 
 const { Client } = pg;
-const rootDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const rootDir = path.resolve(import.meta.dirname, '../..');
 
 let server;
 let baseUrl;
