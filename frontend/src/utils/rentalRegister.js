@@ -3,6 +3,15 @@ import { keyOf, matches } from './rentalLocations.js';
 export const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 export const monthKey = (year, month) => year + '-' + String(month).padStart(2, '0');
 
+export function sharesAt(unit,month) {
+  if (!unit.ownership?.length) return unit.shares || [];
+  let latest;
+  for (const p of unit.ownership) {
+    if (p.month<=month && (!latest || latest.month<p.month)) latest=p;
+  }
+  return latest?.shares || [];
+}
+
 export function monthlyPlan(contract, year) {
   const start = (contract?.first_due || contract?.start_date)?.slice(0, 7);
   const end = contract?.end_date?.slice(0, 7);
@@ -38,8 +47,6 @@ export function registerRows(registry, year, filters, partyName) {
     byProperty.set(contract.property_id, rows);
   }
   const parties = new Map(registry.parties.map(p => [p.id, p]));
-  const sharesAt = (unit,month) => unit.ownership?.length
-    ? unit.ownership.find(p=>p.month<=month)?.shares || [] : unit.shares;
   const includesOwner = (u,i) => sharesAt(u,monthKey(year,i+1)).some(s=>s.party_id===Number(filters.owner));
   const units = registry.units.filter(u =>
     (!filters.park || keyOf(u.complex) === filters.park) &&
@@ -50,7 +57,7 @@ export function registerRows(registry, year, filters, partyName) {
     sort(a.unit_number, b.unit_number) || sort(a.name, b.name));
   return units.flatMap(unit => {
     const ownerIds = new Set(MONTHS.flatMap(m=>sharesAt(unit,monthKey(year,m)).map(s=>s.party_id)));
-    const owners = [...ownerIds].map(id=>partyName(parties.get(id)));
+    const owners = [...ownerIds].filter(id=>parties.has(id)).map(id=>partyName(parties.get(id)));
     const contracts = (byProperty.get(unit.property_id) || []).map(contract => ({
       contract, months: monthlyPlan(contract, year),
     })).filter(r => r.months.some(v => v !== undefined) || !r.contract.start_date ||
@@ -67,6 +74,6 @@ export function registerRows(registry, year, filters, partyName) {
           (contract.end_date && contract.start_date > contract.end_date));
         const total = incomplete || !contract ? null : months.reduce((sum, value) => sum + (value ?? 0), 0);
         return { unit, contract, months, total, conflict, owners };
-      });
+      }).filter(row=>!filters.owner || !row.contract || row.months.some(v=>v!==undefined) || row.total===null);
   });
 }

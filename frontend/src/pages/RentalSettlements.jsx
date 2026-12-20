@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Operations, ShareLines, useOutflow } from './RentalOutflows.jsx';
 import { partyName } from './RentalForms.jsx';
-import { euro, totalCents } from '../utils/rentalReceipts.js';
+import { balance, dayLabel, euro, periods, totalCents } from '../utils/rentalReceipts.js';
+import { ownerStatement } from '../utils/rentalReview.js';
 import Modal from '../components/Modal.jsx';
 
-function Payout({group,registry,label,open,close,saved}) {
+function Payout({group,registry,label,open,close,saved,writable}) {
   const [picked,setPicked] = useState([]);
   const [note,setNote] = useState('');
   const [review,setReview] = useState(false);
@@ -19,13 +20,13 @@ function Payout({group,registry,label,open,close,saved}) {
       <strong>{group.owner}</strong>
       <span>{group.account} · {label('remaining')} {euro(totalCents(group.rows))}</span>
     </div>
-    {!review && <button className="rent-text" onClick={()=>setPicked(picked.length===group.rows.length ? [] : group.rows.map(r=>r.receipt_id))}>
+    {writable && !review && <button className="rent-text" onClick={()=>setPicked(picked.length===group.rows.length ? [] : group.rows.map(r=>r.receipt_id))}>
       {label(picked.length===group.rows.length?'clearMonths':'allReceipts')}</button>}
     {(review?rows:group.rows).map(row=>{
       const r=registry.receipts.find(x=>x.id===row.receipt_id);
       return <div key={r.id} className="rent-op-slip">
         <div className="rent-line">
-          {!review && <input type="checkbox" aria-label={r.code} checked={picked.includes(r.id)}
+          {writable && !review && <input type="checkbox" aria-label={r.code} checked={picked.includes(r.id)}
             onChange={e=>setPicked(e.target.checked ? [...picked,r.id] : picked.filter(id=>id!==r.id))} />}
           <button type="button" className="rent-text" onClick={()=>open(r)}>
             {r.snapshot.unit} · {r.snapshot.tenant} · {r.code}
@@ -35,56 +36,83 @@ function Payout({group,registry,label,open,close,saved}) {
         <ShareLines lines={row.lines} label={label}/>
       </div>;
     })}
-    {review ? <><p>{note}</p><p className="rent-warning">{label('payoutReview')}</p></> :
-      <label>{label('optionalNote')}<input maxLength={300} value={note} onChange={e=>setNote(e.target.value)}/></label>}
-    <div className="payment-total">{label('net')}<strong>{euro(cents)}</strong></div>
+    {writable && (review ? <><p>{note}</p><p className="rent-warning">{label('payoutReview')}</p></> :
+      <label>{label('optionalNote')}<input maxLength={300} value={note} onChange={e=>setNote(e.target.value)}/></label>)}
+    {writable && <div className="payment-total">{label('net')}<strong>{euro(cents)}</strong></div>}
     {(error || rows.length>500) && <p role="alert" className="rent-warning">{label(error || 'tooManyPayouts')}</p>}
     <div className="modal-actions">
       <button className="ghost" disabled={busy} onClick={review && !error ? ()=>setReview(false) : close}>
         {label(review && !error?'backPayment':'close')}</button>
-      <button key={String(review)} className="rent-primary" disabled={busy || !cents || !!error || rows.length>500 || cents>999999999999}
-        onClick={review ? post : ()=>setReview(true)}>{label(review?'confirm_payout':'continuePayment')} · {euro(cents)}</button>
+      {writable && <button key={String(review)} className="rent-primary" disabled={busy || !cents || !!error || rows.length>500 || cents>999999999999}
+        onClick={review ? post : ()=>setReview(true)}>{label(review?'confirm_payout':'continuePayment')} · {euro(cents)}</button>}
     </div>
   </Modal>;
 }
 
-export default function RentalSettlements({registry,label,open,inspect,saved,writable}) {
+export default function RentalSettlements({registry,label,open,inspect,saved,writable,owner,setOwner,editUnit,showMissing}) {
   const [selected,setSelected] = useState(null);
   const [query,setQuery] = useState('');
   const groups = new Map();
   const accounts = new Map(registry.payment_accounts.map(a=>[a.id,a.name]));
-  const owners = new Map(registry.parties.map(p=>[p.id,partyName(p)]));
-  for (const row of registry.owner_due || []) {
+  const owners = new Map(registry.parties.filter(p=>p.role!=='tenant').map(p=>[p.id,partyName(p)])
+    .sort((a,b)=>a[1].localeCompare(b[1],'it')));
+  const matchesOwner = id => (owners.get(id) || '').toLowerCase().includes(query.trim().toLowerCase());
+  const {due,history,costsOnly,gross,expenses,paid,net} = ownerStatement(registry,owner,matchesOwner);
+  for (const row of due) {
     const key=row.owner_id+'-'+row.account_id;
     if (!groups.has(key)) groups.set(key,{key,owner_id:row.owner_id,owner:owners.get(row.owner_id),
       account:accounts.get(row.account_id) || label('RENTAL_ACCOUNT'),rows:[]});
     groups.get(key).rows.push(row);
   }
-  const matches = text => text.toLowerCase().includes(query.trim().toLowerCase());
   const pending = registry.receipts.filter(r=>r.missing_shares);
-  const history = registry.outflows.filter(f=>f.kind==='payout' && matches(f.owner_name));
+  const period = label('throughToday')+' '+dayLabel(registry.today);
   return <>
-    <p className="rent-note">{label('allocationHint')}</p>
-    {!!pending.length && <details className="rent-panel cash-settings">
-      <summary>{label('unassigned')} · {euro(totalCents(pending.map(r=>({cents:r.balance_cents}))))}</summary>
-      <p>{label('setOwnership')}</p>
-      {pending.map(r=><button key={r.id} className="payment-option" onClick={()=>open(r)}>
-        {r.snapshot.unit} · {r.code} · {euro(r.balance_cents)}</button>)}
-    </details>}
     <div className="rent-panel">
       <div className="rent-tools">
-        <input type="search" aria-label={label('findOwner')} placeholder={label('findOwner')} value={query} onChange={e=>setQuery(e.target.value)} />
-        <strong>{label('toPay')} · {euro(totalCents((registry.owner_due || []).filter(r=>matches(owners.get(r.owner_id)))))}</strong>
+        <input type="search" aria-label={label('findOwner')} placeholder={label('findOwner')} value={query}
+          onChange={e=>{setQuery(e.target.value); setOwner('');}}/>
+        <select aria-label={label('allOwners')} value={owner} onChange={e=>{setOwner(e.target.value); setQuery('');}}>
+          <option value="">{label('allOwners')}</option>
+          {[...owners].filter(([id])=>matchesOwner(id)).map(([id,name])=><option key={id} value={id}>{name} · #{id}</option>)}
+        </select>
+        <strong>{period}</strong>
       </div>
-      {![...groups.values()].some(g=>matches(g.owner)) && <div className="rent-empty">{label('noPayouts')}</div>}
-      {[...groups.values()].filter(g=>matches(g.owner)).map(g=><button type="button" key={g.key} className="payment-option"
-        disabled={!writable} onClick={()=>setSelected(g)}>
+      <div className="rent-metrics">
+        {[[ 'collectedShare', gross ],[ 'costs',expenses ],[ 'paidOut',paid ],[ 'toPay',net ]].map(([key,cents])=>
+          <div key={key}><span>{label(key)}</span><strong>{euro(cents)}</strong></div>)}
+      </div>
+    </div>
+    <p className="rent-note">{label('allocationHint')}</p>
+    {!!pending.length && <details className="rent-panel cash-settings" open={showMissing}>
+      <summary>{label('unassigned')} · {dayLabel(registry.today)} · {euro(pending.reduce((n,r)=>n+balance(r),0))}</summary>
+      <p>{label('setOwnership')}</p>
+      {pending.map(r=>{
+        const unit = registry.units.find(u=>u.property_id===r.snapshot.property_id);
+        return <div key={r.id} className="rent-line rent-op-slip">
+          <button className="rent-text" onClick={()=>open(r)}>{r.snapshot.unit} · {r.code} · {euro(balance(r))}
+            <small>{r.snapshot.tenant} · {label('competence')} {periods(r.snapshot.lines)}</small></button>
+          {unit && <button className="ghost" onClick={()=>editUnit(unit)}>{label(writable?'editShares':'openProperty')}</button>}
+        </div>;
+      })}
+    </details>}
+    <div className="rent-panel">
+      {!groups.size && <div className="rent-empty">{label('noPayouts')}</div>}
+      {[...groups.values()].map(g=><button type="button" key={g.key} className="payment-option"
+        onClick={()=>setSelected(g)}>
         <strong>{g.owner} · {euro(totalCents(g.rows))} ›</strong>
         <small>{g.account} · {g.rows.length} {label(g.rows.length===1?'receipt':'receipts')}</small>
       </button>)}
     </div>
+    {costsOnly.map(row=>{
+      const r=registry.receipts.find(x=>x.id===row.receipt_id);
+      return <details className="rent-panel cash-settings" key={row.owner_id+'-'+r.id}>
+        <summary>{owners.get(row.owner_id)} · {r.snapshot.unit} · {label('costs')} · {euro(row.lines.reduce((n,l)=>n+l.expense,0))}</summary>
+        <button className="rent-text" onClick={()=>open(r)}>{r.code}</button>
+        <ShareLines lines={row.lines} label={label}/>
+      </details>;
+    })}
     <Operations rows={history} {...{label,inspect}} />
-    {selected && <Payout group={selected} {...{registry,label,open}} close={()=>setSelected(null)}
+    {selected && <Payout group={selected} {...{registry,label,open,writable}} close={()=>setSelected(null)}
       saved={data=>{setSelected(null);saved(data);}} />}
   </>;
 }

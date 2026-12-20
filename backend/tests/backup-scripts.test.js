@@ -9,7 +9,7 @@ import { gzipSync } from 'node:zlib';
 const scripts = path.resolve(import.meta.dirname, '../../deploy/production');
 async function fixture(work) {
   const dir = await mkdtemp(path.join(tmpdir(), 'flussio-backup-test-'));
-  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, FLUSSIO_COMPOSE_FILE: path.join(dir, 'compose.yml'), TEST_LOG: path.join(dir, 'calls.log') };
+  const env = { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, FLUSSIO_COMPOSE_FILE: path.join(dir, 'compose.yml'), TEST_LOG: path.join(dir, 'calls.log') };
   await writeFile(env.FLUSSIO_COMPOSE_FILE, 'services: {}');
   await writeFile(path.join(dir, 'docker-compose'), `#!/usr/bin/env bash
 set -eu

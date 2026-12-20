@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { cashHistory, cashTotals, receiptTotals, searchReceipts } from '../utils/rentalReview.js';
 import { createPortal } from 'react-dom';
 import { api } from '../services/api.js';
 import RentalHandovers from './RentalHandovers.jsx';
 import Modal from '../components/Modal.jsx';
-import { matches } from '../utils/rentalLocations.js';
 import { Operations, ReceiptActions } from './RentalOutflows.jsx';
 import { amountInWords, balance, eligibleCash, dayLabel, euro, monthLabel, periods } from '../utils/rentalReceipts.js';
 
@@ -26,7 +27,8 @@ function PrintedCopy({ receipt, archive, label }) {
 }
 
 export function ReceiptDialog({ receipt, label, close, registry, writable, choose, inspect }) {
-  const linked = (registry?.outflows || []).filter(f=>f.items.some(i=>i.receipt_id===receipt.id));
+  const linked = (registry?.outflows || []).filter(f=>(registry.can_adjust_month || f.actor_id===registry.operator_id)
+    && f.items.some(i=>i.receipt_id===receipt.id));
   const { snapshot:s } = receipt;
   return <>
     <Modal isOpen title={label('receipt')} className="rent-modal" onClose={close}>
@@ -34,11 +36,12 @@ export function ReceiptDialog({ receipt, label, close, registry, writable, choos
       <div className="lease-title">
         <strong>{s.tenant} · {s.unit}</strong>
         <span>{s.location}</span>
-        <span>{dayLabel(receipt.issued_on)} · {label('method_'+receipt.method)} · {s.account}</span>
+        <span>{label('collectedOn')} {dayLabel(receipt.issued_on)} · {label('method_'+receipt.method)} · {s.account}</span>
       </div>
       {receipt.reversed && <p className="rent-warning">{label('reversed')}</p>}
       {receipt.kind==='deposit' && <p>{label('held')} · {euro(balance(receipt))}</p>}
-      <div className="payment-lines">{s.lines.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>
+      {s.lines.length>0 && <div className="payment-lines"><b>{label('competence')}</b>
+        {s.lines.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>}
       <div className="payment-total">{label('total')} <strong>{euro(receipt.cents)}</strong></div>
       <p className="rent-note">{receipt.operator_name} · {label('internalNumber')} {receipt.internal_number}
         {' · '}{label('movement')} #{receipt.movement_id}</p>
@@ -82,12 +85,14 @@ function Operator({ operator, label, saved }) {
   </form>;
 }
 
-function ReceiptList({ rows,label,open,cash=false }) {
-  const [filter,setFilter] = useState('');
-  const visible = rows.filter(r=>!filter || (filter==='reversed' ? r.reversed : !r.reversed && (r.kind || 'rent')===filter));
-  const [search,setSearch] = useState('');
-  const filtered = visible.filter(r=>matches(search,[r.code,r.operator_name,r.snapshot.tenant,r.snapshot.unit,
-    r.snapshot.location,dayLabel(r.issued_on),...r.snapshot.lines.map(l=>monthLabel(l.month))]));
+function ReceiptList({ rows,label,open,cash=false,heldOnly=false,search,setSearch }) {
+  const { i18n } = useTranslation();
+  const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
+  const [filter,setFilter] = useState(heldOnly?'held':'');
+  const visible = rows.filter(r=>!filter || (filter==='held' ? r.kind==='deposit' && !r.reversed && balance(r)>0 :
+    filter==='reversed' ? r.reversed : !r.reversed && (r.kind || 'rent')===filter));
+  const { filtered, competence } = searchReceipts(visible,search,locale);
+  const totals = receiptTotals(filtered);
   return <div className="rent-panel">
     <div className="rent-tools">
       <input type="search" aria-label={label('search')} placeholder={label('searchReceipts')}
@@ -96,43 +101,61 @@ function ReceiptList({ rows,label,open,cash=false }) {
         <option value="">{label('allDocuments')}</option>
         <option value="rent">{label('rentKind')}</option>
         <option value="deposit">{label('security')}</option>
+        <option value="held">{label('heldDeposits')}</option>
         <option value="reversed">{label('reversed')}</option>
       </select>}
-      <strong>{filtered.length} · {euro(filtered.reduce((sum,r)=>sum+(cash?balance(r):r.reversed?0:r.cents),0))}</strong>
+      {cash && <strong>{filtered.length} · {euro(filtered.reduce((sum,r)=>sum+balance(r),0))}</strong>}
     </div>
+    {!cash && <div className="rent-register-note">
+      <strong>{label('validDocs')} · {totals.count} · {euro(totals.valid)}</strong>
+      {filtered.length>totals.count && <span>{label('voidDocs')} · {filtered.length-totals.count} · {euro(totals.voided)}</span>}
+      {filtered.some(r=>r.kind==='deposit') && <span>{label('heldDeposits')} · {euro(totals.held)}</span>}
+      {competence!=null && <strong>{label('competence')} · {search} · {euro(competence)}</strong>}
+    </div>}
     {!filtered.length && <div className="rent-empty">{label('noReceipts')}</div>}
     {filtered.map(r=><button className="receipt-row" type="button" key={r.id} onClick={()=>open(r)}>
-      <span><b>{r.code}</b><small>{dayLabel(r.issued_on)} · {label('method_'+r.method)}</small></span>
-      <span><b>{r.snapshot.tenant}</b><small>{r.snapshot.unit} · {r.kind==='deposit'?label('security'):periods(r.snapshot.lines)}</small></span>
+      <span><b>{r.code}</b><small>{label('collectedOn')} {dayLabel(r.issued_on)} · {label('method_'+r.method)}</small></span>
+      <span><b>{r.snapshot.tenant}</b><small>{r.snapshot.unit} · {r.kind==='deposit'?label('security'):label('competence')+' '+periods(r.snapshot.lines)}</small></span>
       <span>{r.operator_name}<small>{label('movement')} #{r.movement_id}</small></span>
       <strong>{r.reversed ? label('reversed') : euro(cash?balance(r):r.cents)} ›
+        {r.reversed && <small>{label('gross')} {euro(r.cents)}</small>}
+        {cash && r.pending && <small>{label('reserved')}</small>}
+        {cash && !!r.expenses && <small>{label('costs')} {euro(r.expenses)}</small>}
         {cash && r.cents!==balance(r) && <small>{label('gross')} {euro(r.cents)}</small>}
         {!cash && r.kind==='deposit' && !r.reversed && <small>{label('held')} {euro(balance(r))}</small>}</strong>
     </button>)}
   </div>;
 }
 
-export default function RentalReceipts({ registry, label, tab, open, writable, saved, spend, inspect }) {
+export default function RentalReceipts({ registry, label, tab, open, writable, saved, spend, inspect, heldOnly }) {
   const { operators=[],operator_id,receipts=[],manage_cash } = registry;
   const [selected,setSelected] = useState(operator_id);
-  const history=(registry.outflows || []).filter(f=>manage_cash || f.actor_id===operator_id);
+  const [search,setSearch] = useState('');
+  const movement = /^#?(\d+)$/.exec(search.trim());
+  const history=(registry.outflows || []).filter(f=>registry.can_adjust_month || f.actor_id===operator_id);
+  const matching = entries => movement ? entries.filter(f=>String(f.movement_id)===movement[1]) : entries;
   if (tab==='receipts') return <>
-    <ReceiptList rows={receipts} {...{label,open}} />
-    <Operations rows={history} {...{label,inspect}}/>
+    <ReceiptList rows={receipts} heldOnly={heldOnly} {...{label,open,search,setSearch}} />
+    <Operations rows={matching(history)} expanded={!!movement} {...{label,inspect}}/>
   </>;
+  const cashLog = cashHistory(history, receipts, operators);
   const handed = new Map((registry.handovers || []).filter(h=>h.status==='received').map(h=>[h.id,h.resolved_by]));
   const holder = r=>r.holder_id ?? handed.get(r.handover_id) ?? r.operator_id;
-  const cash = receipts.filter(r=>r.method==='cash' && balance(r)>0 && (manage_cash || holder(r)===operator_id));
+  const cash = receipts.filter(r=>r.method==='cash' && !r.reversed && balance(r)>0 && (manage_cash || holder(r)===operator_id));
+  const totals = cashTotals(cash);
   const names = new Map(operators.filter(o=>o.enabled || o.id===operator_id).map(o=>[o.id,o.name]));
   for (const r of cash) if (!names.has(r.operator_id)) names.set(r.operator_id,r.operator_name);
   for (const r of cash) if (!names.has(holder(r))) names.set(holder(r),label('operator')+' #'+holder(r));
+  for (const f of cashLog) if (!names.has(f.till)) names.set(f.till, f.tillName);
   const owners = manage_cash ? [...names] : [...names].filter(([id])=>id===operator_id);
   const filtered = cash.filter(r=>holder(r)===selected);
   return <>
-    {manage_cash && writable && <details className="rent-panel cash-settings">
-      <summary>{label('manageOperators')}</summary>
-      {operators.map(o=><Operator key={o.id} operator={o} {...{label,saved}} />)}
-    </details>}
+    <div className="rent-panel rent-register-note">
+      <strong>{label('cashInCare')} · {euro(totals.total)}</strong>
+      <span>{label('reserved')} · {euro(totals.reserved)}</span>
+      <strong>{label('remaining')} · {euro(totals.available)}</strong>
+    </div>
+    <RentalHandovers {...{registry,label,writable,open}} saved={data=>saved(data,'batchSaved')} />
     <div className="rent-line"><p className="rent-note">{label('cashHint')}</p>
       {writable && selected===operator_id && registry.can_collect && cash.some(r=>r.kind!=='deposit' && eligibleCash(r,registry)) &&
         <button className="ghost" onClick={spend}>{label('do_expense')}</button>}
@@ -140,16 +163,21 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
     <div className="cash-cards">
       {owners.map(([id,name])=>{
         const entries=cash.filter(r=>holder(r)===id);
-        return <button type="button" key={id} onClick={()=>setSelected(id)} aria-pressed={id===selected}>
+        const {total,reserved,available}=cashTotals(entries);
+        return <button type="button" key={id} onClick={()=>{setSelected(id);setSearch('');}} aria-pressed={id===selected}>
           <span>{id===operator_id ? label('myCash')+' · ' : ''}{name}</span>
-          <strong>{euro(entries.reduce((sum,r)=>sum+balance(r),0))}</strong>
+          <strong>{euro(total)}</strong>
           <small>{label(entries.length===1?'receipt':'receipts')} · {entries.length}</small>
+          {reserved>0 && <small>{label('reserved')} · {euro(reserved)} · {label('remaining')} · {euro(available)}</small>}
           {entries.some(r=>r.kind==='deposit') && <small>{label('ofDeposits')} · {euro(entries.filter(r=>r.kind==='deposit').reduce((s,r)=>s+balance(r),0))}</small>}
         </button>;
       })}
     </div>
-    <RentalHandovers {...{registry,label,writable,open}} saved={data=>saved(data,'batchSaved')} />
-    {names.has(selected) && <ReceiptList cash key={selected} rows={filtered} {...{label,open}} />}
-    <Operations rows={history.filter(f=>f.actor_id===selected)} {...{label,inspect}}/>
+    {names.has(selected) && <ReceiptList cash key={selected} rows={filtered} {...{label,open,search,setSearch}} />}
+    <Operations rows={matching(cashLog.filter(f=>f.till===selected))} expanded={!!movement} {...{label,inspect}}/>
+    {manage_cash && writable && <details className="rent-panel cash-settings">
+      <summary>{label('manageOperators')}</summary>
+      {operators.map(o=><Operator key={o.id} operator={o} {...{label,saved}} />)}
+    </details>}
   </>;
 }

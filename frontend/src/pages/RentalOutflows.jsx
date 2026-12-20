@@ -107,6 +107,7 @@ function OperationCopy({entry,registry,label,open}) {
           <p>{r.kind==='deposit'?label('security'):periods(item.lines)} · {euro(item.cents)}</p>}
       </div>;
     })}
+    {entry.till && (!payout || open) && <p>{label('cashHolder')} · {entry.tillName} #{entry.till}</p>}
     {entry.reason && <p>{entry.reason}</p>}
     <div className="payment-total">{label('total')} <strong>{euro(entry.cents)}</strong></div>
     <p>{label('operator')} · {entry.actor_name} #{entry.actor_id} · {new Date(entry.created_at).toLocaleTimeString('it-IT',{timeZone:'Europe/Rome'})}</p>
@@ -116,7 +117,7 @@ function OperationCopy({entry,registry,label,open}) {
 
 export function ShareLines({lines,label}) {
   return <div className="rent-share-lines">
-    <div><small>{label('competence')}</small><small>{label('gross')}</small><small>{label('costs')}</small><small>{label('net')}</small></div>
+    <div><small>{label('monthShare')}</small><small>{label('gross')}</small><small>{label('costs')}</small><small>{label('net')}</small></div>
     {lines.map(l=><div key={l.month}>
       <span>{monthLabel(l.month)} · {Number(l.share)}%</span>
       <span>{euro(l.gross)}</span><span>{euro(l.expense)}</span><b>{euro(l.cents)}</b>
@@ -139,13 +140,13 @@ export function OperationDialog({entry,registry,label,open,close}) {
   </>;
 }
 
-export function Operations({rows,label,inspect}) {
+export function Operations({rows,label,inspect,expanded=false}) {
   if (!rows.length) return null;
-  return <details className="rent-panel cash-settings">
+  return <details className="rent-panel cash-settings" open={expanded}>
     <summary>{label('outHistory')} · {rows.length}</summary>
     {rows.map(f=><button type="button" key={f.id} className="payment-option" onClick={()=>inspect(f)}>
       <strong>{label('op_'+f.kind)} · {euro(f.cents)} {f.owner_name && ' · '+f.owner_name}</strong>
-      <small>{dayLabel(f.issued_on)} · {f.reason || f.code} · {f.actor_name} · {label('movement')} #{f.movement_id}</small>
+      <small>{dayLabel(f.issued_on)} · {f.reason || f.code} · {f.till && label('cashHolder')+' '+f.tillName+' · '}{label('operator')} {f.actor_name} · {label('movement')} #{f.movement_id}</small>
     </button>)}
   </details>;
 }

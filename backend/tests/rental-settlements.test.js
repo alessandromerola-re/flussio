@@ -185,3 +185,67 @@ test('allocation preserves the last cent even for large weights',async()=>{
   assert.deepEqual(apportion(1,[50,50]),[1,0]);
   assert.deepEqual(apportion(999999999999,[500000000000,499999999999]),[500000000000,499999999999]);
 });
+
+test('one manager reverses bank and cash for another operator without changing custody or leaking history',async()=>{
+  const before = [await balance(cash),await balance(bank)];
+  const receipts = [];
+  for (const [month,account] of [['2025-01',bank],['2025-02',cash]]) {
+    const r=(await collect([month],6000,account)).body.receipts[0];
+    receipts.push(r.id);
+    assert.equal((await out(debit('reverse',r,6000))).status,201);
+  }
+  const manager=await view();
+  const reversed=manager.outflows.filter(f=>f.items.some(i=>receipts.includes(i.receipt_id)));
+  assert.equal(reversed.length,2);
+  assert.ok(reversed.every(f=>f.actor_id===boss));
+  assert.ok(manager.receipts.filter(r=>receipts.includes(r.id)).every(r=>
+    r.reversed && r.balance_cents===0 && r.holder_id===operator));
+  assert.deepEqual([await balance(cash),await balance(bank)],before);
+  for (const actor of [operator,viewer]) {
+    const state=(await request('',null,actor)).body;
+    assert.ok(state.outflows.every(f=>f.actor_id===actor));
+    assert.deepEqual(state.owner_due,[]);
+    assert.equal(state.owner_expenses_only,undefined);
+  }
+});
+
+test('a partial net handover stays reserved on a bad count, moves once and preserves the original expense',async()=>{
+  const firstSlip=(await collect(['2025-03'],6000)).body.receipts[0];
+  const rest=(await collect(['2025-04'],6000)).body.receipts[0];
+  assert.equal((await out(debit('expense',firstSlip,500),operator)).status,201);
+  const count=async()=> (await query('SELECT count(*) FROM transactions WHERE company_id=$1',[company])).rows[0].count;
+  const before=await count();
+  const batch=(await prepare(firstSlip,5500)).body.handovers[0];
+  assert.equal((await receive(batch.id,6000)).body.error_code,'RENTAL_COUNT');
+  const slip=(state,id)=>state.receipts.find(r=>r.id===id);
+  const waiting=await view();
+  assert.ok(slip(waiting,firstSlip.id).pending);
+  assert.equal(slip(waiting,firstSlip.id).holder_id,operator);
+  assert.ok(!waiting.owner_due.some(row=>row.receipt_id===firstSlip.id));
+  assert.equal((await receive(batch.id,5500)).status,200);
+  assert.equal((await receive(batch.id,5500)).status,409);
+  const state=await view();
+  assert.equal(slip(state,firstSlip.id).holder_id,boss);
+  assert.equal(slip(state,firstSlip.id).balance_cents,5500);
+  assert.equal(slip(state,rest.id).holder_id,operator);
+  assert.equal(slip(state,rest.id).balance_cents,6000);
+  assert.equal(state.outflows.find(f=>f.items[0].receipt_id===firstSlip.id).actor_id,operator);
+  assert.equal(await count(),before);
+  assert.equal((await out(debit('expense',firstSlip,5500))).status,201);
+  const final=await view();
+  assert.ok(!final.owner_due.some(row=>row.receipt_id===firstSlip.id));
+  assert.equal(final.owner_expenses_only.find(row=>row.receipt_id===firstSlip.id).lines[0].expense,6000);
+});
+
+test('the server rejects 121 months and posts an entire 120-month range once',async()=>{
+  const months=Array.from({length:121},(_,i)=>
+    String(2027+Math.floor(i/12))+'-'+String(1+i%12).padStart(2,'0'));
+  const tooMany=await collect(months,121*6000,bank);
+  assert.equal(tooMany.status,400);
+  assert.equal(tooMany.body.error_code,'RENTAL_INVALID');
+  const accepted=await collect(months.slice(0,120),120*6000,bank);
+  assert.equal(accepted.status,201);
+  const r=accepted.body.receipts[0];
+  assert.equal(r.snapshot.lines.length,120);
+  assert.equal((await query('SELECT id FROM transactions WHERE rental_code=$1',[r.code])).rowCount,1);
+});

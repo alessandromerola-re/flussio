@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Arrears } from './RentalOverview.jsx';
+import { filterPositions, forecastLines } from '../utils/rentalBalances.js';
 import { MONTHS, monthKey, registerRows } from '../utils/rentalRegister.js';
-import { receiptIndex } from '../utils/rentalReceipts.js';
+import { receiptIndex, totalCents } from '../utils/rentalReceipts.js';
 import { keyOf, uniqueNames } from '../utils/rentalLocations.js';
 import { partyName, unitLocation } from './RentalForms.jsx';
 
@@ -20,7 +22,8 @@ function YearPicker({ year, update, label }) {
   </div>;
 }
 
-export default function RentalRegister({ registry, label, open, openContract, openReceipt, writable, tab, year, setYear, search, setSearch }) {
+export default function RentalRegister({ registry, label, open, openContract, openReceipt, writable, tab, year, setYear, search,
+  setSearch, positions, collect, profile, owner, setOwner }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
   const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
@@ -28,14 +31,23 @@ export default function RentalRegister({ registry, label, open, openContract, op
   const month = new Intl.DateTimeFormat(locale, { month: 'short' });
   const [park, setPark] = useState('');
   const [building, setBuilding] = useState('');
-  const [owner, setOwner] = useState('');
+  const [scope,setScope] = useState('year');
+  const [semester,setSemester] = useState('');
+  const [reference,setReference] = useState(Number(registry.today?.slice(5,7) || 1));
   const parks = uniqueNames(registry.units.map(u => u.complex));
   const buildings = uniqueNames(registry.units.filter(u => !park || keyOf(u.complex) === park).map(u => u.building));
   const owners = registry.parties.filter(p => p.role !== 'tenant').sort((a,b) => partyName(a).localeCompare(partyName(b), locale));
   const register = tab === 'register';
   const report = tab === 'statements';
-  const rows = registerRows(registry, year, { park, building, owner, search }, partyName)
-    .filter(row => register || row.contract);
+  const filters = { park, building, owner, search };
+  const filtered = filterPositions(positions,registry.parties,filters,partyName);
+  const review = new Set(positions.filter(p=>p.review).map(p=>p.contract.id));
+  const crossYear = tab==='contracts' && scope!=='year';
+  const rows = crossYear ? filtered.filter(p=>scope==='all' || (p.ended && p.lines.some(l=>!l.current)))
+    : registerRows(registry, year, filters, partyName).filter(row => register || row.contract);
+  const shares = report && owner ? rows.map(row=>forecastLines(row,year,owner)) : [];
+  const visibleMonth = m=>!semester || (semester==='first' ? m<=6 : m>6);
+  const selectedMonth = monthKey(year,reference);
   const paid = receiptIndex(registry.receipts);
   const valid = rows.filter(r => r.total != null);
   const total = valid.reduce((sum, r) => sum + r.total, 0);
@@ -46,12 +58,13 @@ export default function RentalRegister({ registry, label, open, openContract, op
     const receipt = paid.get(contract?.id+'/'+key);
     const special = contract?.prices?.find(p => p.month === key && p.kind === 'exception');
     const change = contract?.prices?.find(p => p.month === key && p.kind === 'rate');
-    const title = receipt ? label('paid')+' · '+receipt.code : special ? label('action_exception') : change ? label('action_rate') : label('contract');
+    const direct = collect && cents>0 && contract?.first_due && !review.has(contract.id);
+    const title = receipt ? label('paid')+' · '+receipt.code : direct ? label('collect') : special ? label('action_exception') : change ? label('action_rate') : label('contract');
     const value = cents === undefined ? '—' : cents === null ? '?' : decimal.format(cents / 100);
-    return <td key={key} className={cents == null ? '' : 'rent-planned'}>
-      {contract?.tenant_id && cents != null ? <button type="button" className={'lease-month' +
+    return <td key={key} title={cents===undefined ? label(contract ? 'outside' : 'notLinked') : undefined} className={cents == null ? '' : 'rent-planned'}>
+      {contract?.tenant_id && contract.first_due && cents != null ? <button type="button" className={'lease-month' +
         (receipt ? ' paid' : special ? ' special' : change ? ' increased' : '')}
-        onClick={() => receipt ? openReceipt(receipt) : openContract(contract,key)}
+        onClick={() => receipt ? openReceipt(receipt) : direct ? collect({contract, month:key}) : openContract(contract,key)}
         title={title} aria-label={[contract.tenant, period(key), euro.format(cents/100), title].join(' · ')}>
         {value}{receipt ? ' ✓' : special ? ' *' : change ? ' ↑' : ''}
       </button> : value}
@@ -59,7 +72,20 @@ export default function RentalRegister({ registry, label, open, openContract, op
   }
   return <div className="rent-panel rent-register">
     <div className="rent-tools">
-      <YearPicker {...{ year, label }} update={setYear} />
+      {tab==='contracts' && <select aria-label={label('contractScope')} value={scope} onChange={e=>setScope(e.target.value)}>
+        <option value="year">{label('selectedYear')}</option>
+        <option value="all">{label('allYears')}</option>
+        <option value="ended">{label('endedDue')}</option>
+      </select>}
+      {!crossYear && <YearPicker {...{ year, label }} update={setYear} />}
+      {register && <select aria-label={label('gridView')} value={semester} onChange={e=>setSemester(e.target.value)}>
+        <option value="">{label('annual')}</option>
+        <option value="first">{label('firstHalf')}</option>
+        <option value="second">{label('secondHalf')}</option>
+      </select>}
+      {!register && !crossYear && <select aria-label={label('referenceMonth')} value={reference} onChange={e=>setReference(Number(e.target.value))}>
+        {MONTHS.map(m=><option key={m} value={m}>{month.format(new Date(year,m-1,1))}</option>)}
+      </select>}
       <input type="search" aria-label={label('search')} placeholder={label('searchRegister')} value={search}
         onChange={e => setSearch(e.target.value)} />
       <button className="ghost" type="button" onClick={() => window.print()}>{label('print')}</button>
@@ -75,53 +101,77 @@ export default function RentalRegister({ registry, label, open, openContract, op
       </select>
       <select aria-label={label('allOwners')} value={owner} onChange={e => setOwner(e.target.value)}>
         <option value="">{label('allOwners')}</option>
-        {owners.map(p => <option key={p.id} value={p.id}>{partyName(p)}</option>)}
+        {owners.map(p => <option key={p.id} value={p.id}>{partyName(p)} · #{p.id}</option>)}
       </select>
       {(park || building || owner || search) && <button className="rent-text" type="button"
         onClick={() => { setPark(''); setBuilding(''); setOwner(''); setSearch(''); }}>{label('clearFilters')}</button>}
     </div>
+    {register && registry.today && positions.length>0 && <Arrears positions={filtered} today={registry.today}
+      {...{year,collect,profile,label,openContract}}/>}
     <div className="rent-register-note">
-      <strong>{label(tab)} · {year}</strong>
-      <span>{label(report ? 'forecastHint' : register ? 'registerHint' : 'contractsHint')}</span>
+      <strong>{label(tab)} · {crossYear ? label(scope==='all'?'allYears':'endedDue') : year}
+        {register && semester && ' · '+label(semester==='first'?'firstHalf':'secondHalf')}</strong>
+      <span>{label(report ? 'forecastHint' : register ? collect ? 'registerHint' : 'registerReadHint' : 'contractsHint')}</span>
       {register && paid.size>0 && <span className="rent-ok">✓ {label('paidHint')}</span>}
       {register && rows.some(r => r.contract?.prices?.length) && <span>{label('symbols')}</span>}
-      {owner && <span>{label('grossHint')}</span>}
-      {rows.some(r => r.contract && r.total == null) && <span className="rent-check">{label('checkAmounts')}</span>}
+      {owner && <span className="rent-owner-filter">{owners.filter(p=>p.id===Number(owner)).map(partyName)} · {label('grossHint')}</span>}
+      {crossYear && registry.today && <span>{label('arrearsHint')} · {period(registry.today)}</span>}
+      {!crossYear && rows.some(r => r.contract && r.total == null) && <span className="rent-check">{label('checkAmounts')}</span>}
     </div>
-    {!rows.length ? <div className="rent-empty" role="status">{label(search || park || building || owner ? 'noResults' :
+    {!rows.length ? <div className="rent-empty" role="status">{label(search || park || building || owner || crossYear ? 'noResults' :
       register ? 'noUnits' : !report && !hasUnits ? 'addUnitFirst' : 'noContracts')}</div> : <div className="rent-sheet" tabIndex={0} role="region" aria-label={label(tab)}>
       <table className={register ? 'annual-rents' : undefined}>
         <thead><tr>
           <th scope="col">{label('unit')}</th>
-          {register ? MONTHS.map(m => <th scope="col" key={m}>{month.format(new Date(year, m - 1, 1))}</th>) :
+          {register ? MONTHS.filter(visibleMonth).map(m => <th scope="col" key={m}>{month.format(new Date(year, m - 1, 1))}</th>) :
             <><th scope="col">{label('tenant')}</th><th scope="col">{label('period')}</th>
-              <th scope="col">{label('monthlyRent')}</th></>}
-          <th scope="col">{label('planned')}</th>
+              <th scope="col">{label(crossYear?'priceSchedule':'monthlyRent')} {!crossYear && period(selectedMonth)}</th></>}
+          <th scope="col">{label(crossYear?'allArrears':report?'fullRent':'planned')}</th>
+          {report && owner && <th scope="col">{label('forecastShare')}</th>}
         </tr></thead>
         <tbody>
-          {rows.map(({ unit, contract, months, total: amount, conflict }) => <tr key={unit.property_id + '-' + (contract?.id || 0)}>
+          {rows.map(({ unit, contract, months, total: amount, conflict, lines },index) => <tr key={unit.property_id + '-' + (contract?.id || 0)}>
             <th scope="row">
-              <button type="button" onClick={() => contract?.tenant_id ? openContract(contract) : open(unit)}>
+              <button type="button" onClick={() => contract?.tenant_id && contract.first_due ? openContract(contract) : open(unit)}>
                 <strong>{unit.name}</strong>
                 <small>{unitLocation(unit) || unit.external_id}</small>
-                {register && <span>{contract ? contract.tenant || label('unknownTenant') : label('notLinked')}</span>}
-                {contract?.tenant_id && <small className="lease-link">{label('openContract')}</small>}
-                {contract?.first_due && contract.first_due.slice(0,7) > contract.start_date.slice(0,7) &&
+                {register && !contract?.tenant_id && <span>{contract ? contract.tenant || label('unknownTenant') : label('notLinked')}</span>}
+                {search && !!contract?.plates?.length && <small>{contract.plates.join(', ')}</small>}
+                {contract?.tenant_id && contract.first_due && <small className="lease-link">{label('openContract')}</small>}
+                {contract?.first_due && contract.start_date && contract.first_due.slice(0,7) > contract.start_date.slice(0,7) &&
                   <small>{label('from_rate')} {period(contract.first_due)}</small>}
                 {conflict && <small className="rent-check">{label('overlap')}</small>}
               </button>
+              {register && contract?.tenant_id && <button className="lease-person" onClick={()=>profile(contract.tenant_id)}>{contract.tenant}</button>}
               {register && writable && !contract && unit.is_active !== false && <button className="lease-add"
                 type="button" onClick={() => openContract({ property_id:unit.property_id })}>＋ {label('newContract')}</button>}
             </th>
-            {register ? months.map((v, i) => monthCell(contract,v,i)) : <>
-              <td>{contract.tenant || label('unknownTenant')}</td>
+            {register ? months.map((v, i) => visibleMonth(i+1) && monthCell(contract,v,i)) : <>
+              <td>{contract.tenant_id ? <button className="lease-person" onClick={()=>profile(contract.tenant_id)}>{contract.tenant}</button> :
+                contract.tenant || label('unknownTenant')}</td>
               <td>{period(contract.start_date)} – {contract.end_date ? period(contract.end_date) : label('openEnded')}</td>
-              <td>{Array.from(new Set(months.filter(v => v != null))).map(v => euro.format(v / 100)).join(' / ') || '—'}</td>
+              <td className="rent-timeline">
+                {!crossYear && <b>{months[reference-1]==null ? '—' : euro.format(months[reference-1]/100)}</b>}
+                {crossYear && <small>{period(contract.first_due || contract.start_date)} · {contract.monthly_rent==null ? '—' : euro.format(Number(contract.monthly_rent))}</small>}
+                {contract.prices?.map(p=><small key={p.kind+p.month}>
+                  {label('from_'+p.kind)} {period(p.month)} · {euro.format(Number(p.amount))}
+                </small>)}
+              </td>
             </>}
-            <td><strong>{amount == null ? '—' : euro.format(amount / 100)}</strong></td>
+            <td><strong>{crossYear ? review.has(contract.id) ? label('toCheck') :
+              euro.format(lines.reduce((sum,l)=>sum+(l.current ? 0 : l.cents),0)/100) : amount == null ? '—' : euro.format(amount / 100)}</strong></td>
+            {report && owner && <td>{shares[index]==null ? label('toCheck') :
+              <details className="rent-forecast-lines">
+                <summary><strong>{euro.format(totalCents(shares[index])/100)}</strong></summary>
+                {shares[index].map(l=><small key={l.month}>
+                  {period(l.month)} · {euro.format(l.gross/100)} × {Number(l.share)}% · <b>{euro.format(l.cents/100)}</b>
+                </small>)}
+              </details>}</td>}
           </tr>)}
         </tbody>
-        {report && valid.length > 0 && <tfoot><tr><th colSpan={4}>{label('totalForecast')}</th><td>{euro.format(total / 100)}</td></tr></tfoot>}
+        {report && valid.length > 0 && <tfoot><tr><th colSpan={4}>{label('totalForecast')} · {year}</th><td>{euro.format(total / 100)}</td>
+          {owner && <td>{shares.some((v,i)=>v==null && rows[i].total!=null) ? label('toCheck') :
+            euro.format(shares.reduce((s,lines)=>s+totalCents(lines || []),0)/100)}</td>}</tr></tfoot>}
       </table>
     </div>}
   </div>;
