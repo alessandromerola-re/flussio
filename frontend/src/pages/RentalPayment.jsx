@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
+import { paymentRange } from '../utils/rentalReview.js';
+import { matches } from '../utils/rentalLocations.js';
 import { rentAt } from '../utils/rentalRegister.js';
 import { balance, centsOf, dayLabel, euro, monthLabel, oldestDue, periods, receiptIndex, requestKey, totalCents, yearOptions } from '../utils/rentalReceipts.js';
 
@@ -15,8 +17,10 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
   const last = Number(contract.end_date?.slice(0,4)) || Math.min(9999,Math.max(first,Number(today.slice(0,4))+5,Number(month?.slice(0,4)||0)));
   const [year,setYear] = useState(Number(current?.month.slice(0,4) || Math.min(last,Math.max(first,Number(today.slice(0,4))))));
   const [chosen,setChosen] = useState(current ? [current] : []);
+  const { range, gaps } = paymentRange(contract,index,oldest,chosen);
   const [account,setAccount] = useState(accounts.find(a=>a.type==='cash') || accounts[0]);
   const [confirm,setConfirm] = useState(false);
+  const [keepGaps,setKeepGaps] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [key] = useState(requestKey);
@@ -29,6 +33,8 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
   const invalid = deposit ? !cents || cents>limit : !chosen.length || chosen.length>120;
   const { i18n } = useTranslation();
   const monthName = new Intl.DateTimeFormat(i18n?.language === 'en' ? 'en-GB' : 'it-IT', { month: 'short' });
+  const fullName = new Intl.DateTimeFormat(i18n?.language === 'en' ? 'en-GB' : 'it-IT', {month:'long',year:'numeric'});
+  const describe = line => fullName.format(new Date(Number(line.month.slice(0,4)),Number(line.month.slice(5))-1,1));
   const selected = line => chosen.some(l=>l.month===line.month);
   function toggle(line) {
     setChosen(list=>selected(line) ? list.filter(l=>l.month!==line.month) :
@@ -36,7 +42,8 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
   }
   async function submit() {
     if (busy || !account || invalid) return;
-    if (!confirm) { setConfirm(true); return; }
+    if (!confirm) { setKeepGaps(false); setConfirm(true); return; }
+    if (!deposit && gaps.length && !keepGaps) return;
     setBusy(true);
     setError('');
     try {
@@ -55,6 +62,7 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
     <div className="lease-title">
       <strong>{contract.tenant}</strong>
       <span>{[unit.name,unit.complex,unit.building,unit.unit_number,unit.external_id].filter(Boolean).join(' · ')}</span>
+      {!!contract.plates?.length && <small>{label('plateShort')} · {contract.plates.join(', ')}</small>}
       {!confirm && chooseAgain && <button className="rent-text" onClick={chooseAgain}>{label('changeContract')}</button>}
     </div>
     {!confirm ? <>
@@ -73,10 +81,13 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
         <select aria-label={label('year')} value={year} onChange={e=>setYear(Number(e.target.value))}>
           {Array.from({ length:last-first+1 },(_,i)=><option key={i}>{first+i}</option>)}
         </select>
-        {oldest && <button className="rent-text" onClick={()=>{
+        {oldest && !selected(oldest) && <button className="rent-text" onClick={()=>{
           setYear(Number(oldest.month.slice(0,4)));
-          if (!selected(oldest)) toggle(oldest);
-        }}>{label('oldest')} · {monthLabel(oldest.month)}</button>}
+          toggle(oldest);
+        }}>{label('addMonth')} {describe(oldest)} · {euro(oldest.cents)}</button>}
+        {gaps.length > 0 && range.length<=120 && <button className="rent-text" onClick={()=>setChosen(range)}>
+          {label('selectRange')} {monthLabel(range[0].month)} – {monthLabel(range.at(-1).month)} · {euro(totalCents(range))}
+        </button>}
         <button className="rent-text" onClick={()=>setChosen([])}>{label('clearMonths')}</button>
       </div>
       <div className="payment-months">
@@ -101,6 +112,19 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
     </> : <>
       <p>{dayLabel(today)} · {label('method_'+account.type)} · {account.name}</p>
       {deposit ? <p>{label('depositSeparate')}</p> : <div className="payment-lines">{chosen.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>}
+      {!deposit && gaps.length>0 && <div role="alert" className="rent-gap">
+        <b>{label('stillOpen')} · {euro(totalCents(gaps))}</b>
+        <p>{gaps.length===1 ? describe(gaps[0]) : periods(gaps)}</p>
+        <div className="rent-line">
+          {range.length<=120 && <button className="ghost" disabled={busy || !!error} onClick={()=>{
+            setChosen(range);
+            setConfirm(false);
+          }}>{gaps.length===1 ? label('addMonth')+' '+describe(gaps[0]) : label('fillGaps')}</button>}
+          <button className="rent-text" disabled={busy || !!error} onClick={()=>setKeepGaps(true)}>
+            {keepGaps ? '✓ ' : ''}{label('keepSelection')}
+          </button>
+        </div>
+      </div>}
       <p className="rent-note">{label('confirmHint')}</p>
     </>}
     <div className="payment-total" aria-live="polite">
@@ -112,7 +136,7 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
       <button type="button" className="ghost" disabled={busy} onClick={confirm && !error ? ()=>setConfirm(false) : close}>
         {label(confirm && !error ? 'backPayment' : 'cancel')}</button>
       <button key={String(confirm)} type="button" className="rent-primary" onClick={submit}
-        disabled={busy || !account || invalid || cents>999999999999 || (!!error && error!=='verifyReceipt')}>
+        disabled={busy || !account || invalid || (confirm && !deposit && gaps.length>0 && !keepGaps) || cents>999999999999 || (!!error && error!=='verifyReceipt')}>
         {label(confirm ? 'confirmPayment' : 'continuePayment')} · {euro(cents)}
       </button>
     </div>
@@ -125,17 +149,17 @@ export default function RentalPayment({ registry, initial, label, close, saved }
   const unitFor = c=>registry.units.find(u=>u.property_id===c.property_id);
   if (contract) return <PaymentForm {...{ registry, contract, label, close, saved }}
     unit={unitFor(contract)} month={initial.month} chooseAgain={!initial.contract ? ()=>setContract(null) : null} />;
-  const matches = (registry.contracts || []).filter(c=>c.tenant_id && c.first_due)
-    .map(c=>({ c,unit:unitFor(c) })).filter(({c,unit})=>[c.tenant,unit.name,unit.complex,unit.external_id,...(c.plates||[])]
-      .join(' ').toLowerCase().includes(search.toLowerCase().trim()));
+  const results = (registry.contracts || []).filter(c=>c.tenant_id && c.first_due)
+    .map(c=>({ c,unit:unitFor(c) })).filter(({c,unit})=>matches(search,
+      [c.tenant,unit.name,unit.complex,unit.building,unit.unit_number,unit.external_id,...(c.plates||[])]));
   return <Modal isOpen title={label('collect')} className="rent-modal" onClose={close}>
     <h2>{label('collect')}</h2>
     <input className="payment-search" type="search" aria-label={label('search')} placeholder={label('findContract')}
       value={search} onChange={e=>setSearch(e.target.value)} />
-    {!matches.length && <p>{label('noResults')}</p>}
-    {matches.map(({c,unit})=><button type="button" className="payment-option" key={c.id} onClick={()=>setContract(c)}>
+    {!results.length && <p>{label('noResults')}</p>}
+    {results.map(({c,unit})=><button type="button" className="payment-option" key={c.id} onClick={()=>setContract(c)}>
       <strong>{c.tenant} · {unit.name}</strong>
-      <small>{[unit.complex,unit.external_id,dayLabel(c.start_date)+' – '+(c.end_date?dayLabel(c.end_date):label('openEnded'))].filter(Boolean).join(' · ')}</small>
+      <small>{[unit.complex,unit.external_id,...(c.plates||[]),dayLabel(c.start_date)+' – '+(c.end_date?dayLabel(c.end_date):label('openEnded'))].filter(Boolean).join(' · ')}</small>
     </button>)}
   </Modal>;
 }

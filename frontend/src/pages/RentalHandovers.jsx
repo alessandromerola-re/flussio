@@ -3,7 +3,7 @@ import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
 import { balance, euro, periods } from '../utils/rentalReceipts.js';
 
-function TransferDialog({ batch, receipts, label, open, close, saved, canReceive, canCancel }) {
+function TransferDialog({ batch, receipts, costs, label, open, close, saved, canReceive, canCancel }) {
   const [ids,setIds] = useState(batch?.receipt_ids || []);
   const [actual,setActual] = useState('');
   const [error,setError] = useState('');
@@ -40,7 +40,9 @@ function TransferDialog({ batch, receipts, label, open, close, saved, canReceive
           onChange={e=>setIds(e.target.checked ? [...ids,r.id] : ids.filter(id=>id!==r.id))} />}
         <button type="button" className="rent-text" onClick={()=>open(r)}>
           {r.snapshot.tenant} · {r.snapshot.unit}<small>{r.kind==='deposit'?label('security'):periods(r.snapshot.lines)} · {r.code}</small>
-          {net(r)<r.cents && <small>{label('gross')} {euro(r.cents)} · {label('costs')} {euro(r.cents-net(r))}</small>}</button>
+          {net(r)<r.cents && <small>{label('gross')} {euro(r.cents)} · {label('costs')} {euro(r.cents-net(r))} · {label('net')} {euro(net(r))}
+            {costs.filter(f=>f.items.some(i=>i.receipt_id===r.id) && (!batch || new Date(f.created_at)<=new Date(batch.prepared_at)))
+              .map(f=><small key={f.id}>{f.reason} · {euro(f.cents)}</small>)}</small>}</button>
         <b>{euro(net(r))}</b>
       </div>)}
     </div>
@@ -81,7 +83,7 @@ export default function RentalHandovers({ registry, writable, label, open, saved
     {log.filter((_,i)=>handovers[i].status==='pending')}
     {handovers.some(b=>b.status!=='pending') && <details><summary>{label('batchHistory')}</summary>
       {log.filter((_,i)=>handovers[i].status!=='pending')}</details>}
-    {dialog && <TransferDialog {...{label,open,saved}} batch={dialog.batch} close={()=>setDialog(null)}
+    {dialog && <TransferDialog {...{label,open,saved}} costs={(registry.outflows || []).filter(f=>f.kind==='expense')} batch={dialog.batch} close={()=>setDialog(null)}
       canReceive={writable && manager && dialog.batch?.sender_id!==operator_id}
       canCancel={writable && (manager || dialog.batch?.sender_id===operator_id)}
       receipts={dialog.batch ? receipts : available} />}

@@ -107,6 +107,7 @@ function OperationCopy({entry,registry,label,open}) {
           <p>{r.kind==='deposit'?label('security'):periods(item.lines)} · {euro(item.cents)}</p>}
       </div>;
     })}
+    {entry.till && <p>{label('cashHolder')} · {entry.tillName} #{entry.till}</p>}
     {entry.reason && <p>{entry.reason}</p>}
     <div className="payment-total">{label('total')} <strong>{euro(entry.cents)}</strong></div>
     <p>{label('operator')} · {entry.actor_name} #{entry.actor_id} · {new Date(entry.created_at).toLocaleTimeString('it-IT',{timeZone:'Europe/Rome'})}</p>
@@ -145,7 +146,7 @@ export function Operations({rows,label,inspect}) {
     <summary>{label('outHistory')} · {rows.length}</summary>
     {rows.map(f=><button type="button" key={f.id} className="payment-option" onClick={()=>inspect(f)}>
       <strong>{label('op_'+f.kind)} · {euro(f.cents)} {f.owner_name && ' · '+f.owner_name}</strong>
-      <small>{dayLabel(f.issued_on)} · {f.reason || f.code} · {f.actor_name} · {label('movement')} #{f.movement_id}</small>
+      <small>{dayLabel(f.issued_on)} · {f.reason || f.code} · {f.till && label('cashHolder')+' '+f.tillName+' · '}{label('operator')} {f.actor_name} · {label('movement')} #{f.movement_id}</small>
     </button>)}
   </details>;
 }

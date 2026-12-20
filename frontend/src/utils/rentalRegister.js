@@ -3,6 +3,9 @@ import { keyOf, matches } from './rentalLocations.js';
 export const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 export const monthKey = (year, month) => year + '-' + String(month).padStart(2, '0');
 
+export const sharesAt = (unit,month) => unit.ownership?.length
+  ? unit.ownership.find(p=>p.month<=month)?.shares || [] : unit.shares;
+
 export function monthlyPlan(contract, year) {
   const start = (contract?.first_due || contract?.start_date)?.slice(0, 7);
   const end = contract?.end_date?.slice(0, 7);
@@ -38,8 +41,6 @@ export function registerRows(registry, year, filters, partyName) {
     byProperty.set(contract.property_id, rows);
   }
   const parties = new Map(registry.parties.map(p => [p.id, p]));
-  const sharesAt = (unit,month) => unit.ownership?.length
-    ? unit.ownership.find(p=>p.month<=month)?.shares || [] : unit.shares;
   const includesOwner = (u,i) => sharesAt(u,monthKey(year,i+1)).some(s=>s.party_id===Number(filters.owner));
   const units = registry.units.filter(u =>
     (!filters.park || keyOf(u.complex) === filters.park) &&
