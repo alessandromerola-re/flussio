@@ -203,8 +203,8 @@ export default function RentalsPage() {
           <button aria-pressed={owners} onClick={()=>setOwners(true)}>{label('ownerPayouts')}</button>
         </div>}
         {showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner}} writable={canPost} editUnit={show}
-          showMissing={shortcut==='missingShares'} open={setReceipt} saved={recorded}/> :
-        financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect }} writable={canPost} open={setReceipt}
+          shortcut={shortcut} open={setReceipt} saved={recorded}/> :
+        financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut }} writable={canPost} open={setReceipt}
           spend={()=>setOutflow({kind:'expense'})}
           saved={(data,msg='operatorSaved')=>{setRegistry(data);setMessage(msg);}} /> : showList ? <div className="rent-panel">
           <div className="rent-tools">

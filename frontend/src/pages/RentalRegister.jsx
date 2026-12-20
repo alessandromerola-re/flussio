@@ -45,6 +45,9 @@ export default function RentalRegister({ registry, label, open, openContract, op
   const crossYear = tab==='contracts' && scope!=='year';
   const rows = crossYear ? filtered.filter(p=>scope==='all' || (p.ended && p.lines.some(l=>!l.current)))
     : registerRows(registry, year, filters, partyName).filter(row => register || row.contract);
+  const outsideYear = register && !rows.length && filtered.length>0;
+  const arrears = outsideYear ? filtered.flatMap(p=>p.lines.filter(l=>!l.current)) : [];
+  const oldest = arrears.reduce((first,l)=>!first || l.month<first ? l.month : first, '');
   const shares = report && owner ? rows.map(row=>forecastLines(row,year,owner)) : [];
   const visibleMonth = m=>!semester || (semester==='first' ? m<=6 : m>6);
   const selectedMonth = monthKey(year,reference);
@@ -118,7 +121,15 @@ export default function RentalRegister({ registry, label, open, openContract, op
       {crossYear && registry.today && <span>{label('arrearsHint')} · {period(registry.today)}</span>}
       {!crossYear && rows.some(r => r.contract && r.total == null) && <span className="rent-check">{label('checkAmounts')}</span>}
     </div>
-    {!rows.length ? <div className="rent-empty" role="status">{label(search || park || building || owner || crossYear ? 'noResults' :
+    {outsideYear ? <div className="rent-empty" role="status">
+      {label('noYearMatches')} {year}.
+      {oldest && <div>
+        {label('overdueMonths')} · {arrears.length}{' '}
+        <button type="button" className="rent-text" onClick={()=>setYear(Number(oldest.slice(0,4)))}>
+          {label('goToYear')} {oldest.slice(0,4)} ›
+        </button>
+      </div>}
+    </div> : !rows.length ? <div className="rent-empty" role="status">{label(search || park || building || owner || crossYear ? 'noResults' :
       register ? 'noUnits' : !report && !hasUnits ? 'addUnitFirst' : 'noContracts')}</div> : <div className="rent-sheet" tabIndex={0} role="region" aria-label={label(tab)}>
       <table className={register ? 'annual-rents' : undefined}>
         <thead><tr>

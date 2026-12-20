@@ -76,6 +76,21 @@ test('a 60% owner has two forecast months but only one paid out, costs are inclu
   assert.equal(split([half[0]],'4'),null);
 });
 
+test('owner totals reconcile by receipt, including multi-receipt payouts and fully expensed shares',()=>{
+  const item=(id,gross,expense)=>({receipt_id:id,cents:gross-expense,
+    lines:[{month:'2025-05',gross,expense,cents:gross-expense}]});
+  const posted={id:1,kind:'payout',owner_id:5,cents:7200,items:[item(1,3600,300),item(2,3900,0)]};
+  const state={owner_due:[{...item(3,2400,100),owner_id:5},{...item(3,3600,150),owner_id:4}],
+    owner_expenses_only:[{receipt_id:4,owner_id:5,lines:item(4,6000,6000).lines}],outflows:[posted]};
+  const view=ownerStatement(state,'5');
+  assert.deepEqual([view.gross,view.expenses,view.paid,view.net],[15900,6400,7200,2300]);
+  assert.deepEqual(view.items.map(r=>[r.receipt_id,r.owner_id,r.collectedShare,r.costs,r.paidOut,r.toPay]),[
+    [3,5,2400,100,0,2300],[1,5,3600,300,3300,0],[2,5,3900,0,3900,0],[4,5,6000,6000,0,0],
+  ]);
+  assert.equal(view.items[1].payout,posted);
+  assert.equal(ownerStatement(state,'',id=>id===4).net,3450);
+});
+
 test('a till is independent of the author and of subsequent custody, bank reversals never enter cash',()=>{
   const entries=[{...receipts[0],holder_id:9},{...receipts[1],method:'bank'},receipts[2]];
   const event=(id,kind,actor_id)=>({id,kind,actor_id,items:[{receipt_id:id}]});
