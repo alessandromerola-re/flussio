@@ -28,10 +28,21 @@ export function ownerStatement(registry, owner, matchesOwner = ()=>true) {
   const due = (registry.owner_due || []).filter(selected);
   const history = (registry.outflows || []).filter(f=>f.kind==='payout' && selected(f));
   const costsOnly = (registry.owner_expenses_only || []).filter(selected);
-  const items = [...due,...history.flatMap(f=>f.items),...costsOnly];
-  const lines = items.flatMap(item=>item.lines);
-  return { due, history, costsOnly, paid:totalCents(history), net:totalCents(due),
-    gross:lines.reduce((n,l)=>n+l.gross,0), expenses:lines.reduce((n,l)=>n+l.expense,0) };
+  // A payout can cover several receipts. Keep the amount of each item, not
+  // the whole payout, next to the frozen lines for that owner and receipt.
+  const settled = history.flatMap(payout=>payout.items.map(item=>({
+    ...item, owner_id:payout.owner_id, payout,
+  })));
+  const items = [...due,...settled,...costsOnly].map(item=>({
+    ...item,
+    collectedShare:item.lines.reduce((n,l)=>n+l.gross,0),
+    costs:item.lines.reduce((n,l)=>n+l.expense,0),
+    paidOut:item.payout ? item.cents : 0,
+    toPay:item.payout ? 0 : item.cents ?? 0,
+  }));
+  const sum = key => items.reduce((n,item)=>n+item[key],0);
+  return { due, history, costsOnly, items, paid:sum('paidOut'), net:sum('toPay'),
+    gross:sum('collectedShare'), expenses:sum('costs') };
 }
 
 // An exact month searches competence only. A complete day searches issue

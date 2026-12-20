@@ -613,6 +613,99 @@ it('allows exactly 120 selected instalments and blocks a 121st before review',as
   expect(api.collectRent).not.toHaveBeenCalled();
 });
 
+it('distinguishes matches in prior years from an empty search and takes the plate back to the oldest debt',async()=>{
+  api.getRentals.mockResolvedValueOnce({...finance,contracts:[{...lease,end_date:'2024-08-31'}]});
+  setup();
+  fill(await screen.findByRole('combobox',{name:'Anno'}),'2027');
+  const input=screen.getByRole('searchbox');
+  fill(input,'AA123BB');
+  expect(screen.getByRole('status').textContent).toMatch(/Nessun contratto per questi filtri nel 2027.*Mensilità arretrate · 3/);
+  expect(screen.queryByText(/Nessun risultato/)).toBeNull();
+  fireEvent.click(button(/Vai al 2024/));
+  expect(screen.getByLabelText('Anno').value).toBe('2024');
+  expect(input.value).toBe('AA123BB');
+  expect(screen.getByRole('table').textContent).toContain('Prova SRL');
+  fill(input,'NO-MATCH');
+  expect(screen.getByText('Nessun risultato per questi filtri')).toBeTruthy();
+  expect(screen.queryByText(/Vai al/)).toBeNull();
+});
+
+it('opens cash totals by current holder and reservation, retaining the breakdown after closing a receipt',async()=>{
+  const reserved={...slip,pending:true,balance_cents:11500,expenses:500,holder_id:6};
+  const deposit={...slip,id:15,code:'DEPOSIT',kind:'deposit',balance_cents:5000,snapshot:{...slip.snapshot,lines:[]}};
+  const excluded=[{...slip,id:16,method:'bank',code:'BANK'},{...slip,id:17,code:'VOID',reversed:true},
+    {...slip,id:18,code:'SPENT',balance_cents:0}];
+  api.getRentals.mockResolvedValueOnce({...adminFinance,receipts:[reserved,deposit,...excluded]});
+  setup();
+  fireEvent.click(await screen.findByText(/Controlli del responsabile/));
+  fireEvent.click(button(/Contanti in custodia.*165,00/));
+  const panel=name=>within(screen.getByRole('region',{name}));
+  const all=panel('Contanti in custodia');
+  expect(all.getAllByRole('button')).toHaveLength(3);
+  expect(all.getByRole('button',{name:/Prova SRL.*Box 12.*Leo Test.*06–07\/2024.*ABCD.*115,00/})).toBeTruthy();
+  fireEvent.click(button(/^Riservato per consegne.*115,00/));
+  const held=panel('Riservato per consegne');
+  expect(held.queryByText(/DEPOSIT/)).toBeNull();
+  fireEvent.click(held.getByRole('button',{name:/ABCD/}));
+  const dialog=within(screen.getByRole('dialog'));
+  expect(dialog.getByText(/Ricevuta · 2026-ABCD/)).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button',{name:'Chiudi'}));
+  expect(held.getByText(/ABCD/)).toBeTruthy();
+  fireEvent.click(button(/^Disponibile.*50,00/));
+  const available=panel('Disponibile');
+  expect(available.queryByText(/ABCD/)).toBeNull();
+  expect(available.getByRole('button',{name:/Ada Leone.*Cauzione.*DEPOSIT.*50,00/})).toBeTruthy();
+  fireEvent.click(available.getByRole('button',{name:'Chiudi'}));
+  expect(screen.queryByRole('region',{name:'Disponibile'})).toBeNull();
+  expect(api.saveHandover).not.toHaveBeenCalled();
+});
+
+it('keeps global cash details inside the operator scope and explains a zero balance',async()=>{
+  api.getRentals.mockResolvedValueOnce({...finance,manage_cash:false,receipts:[
+    slip,{...slip,id:10,code:'OTHER',operator_id:6,holder_id:6}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(button(/Contanti in custodia.*120,00/));
+  expect(screen.queryByText(/OTHER/)).toBeNull();
+  fireEvent.click(button(/Riservato per consegne.*0,00/));
+  expect(within(screen.getByRole('region',{name:'Riservato per consegne'})).getByText(/Nessuna ricevuta/)).toBeTruthy();
+});
+
+it('drills into owner totals, keeps the filter, opens the payout and links a fully spent receipt without paying it',async()=>{
+  const line=(gross,expense)=>({month:'2024-06',share:'50',gross,expense,cents:gross-expense});
+  const due={owner_id:2,receipt_id:9,account_id:1,cents:2800,lines:[line(3000,200)]};
+  const payout={...op,kind:'payout',owner_id:1,owner_name:'Test Ada',cents:2800,items:[
+    {receipt_id:9,cents:2800,lines:[line(3000,200)]}]};
+  const spent={...slip,id:11,code:'SPENT',balance_cents:0,expenses:6000,holder_id:6};
+  api.getRentals.mockResolvedValueOnce({...adminFinance,receipts:[slip,spent],outflows:[payout],owner_due:[due],
+    owner_expenses_only:[{owner_id:1,receipt_id:11,lines:[line(6000,6000)]}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Rendiconti'}));
+  fireEvent.click(button('Versamenti ai proprietari'));
+  fireEvent.click(button(/Incassato lordo.*120,00/));
+  const panel=name=>within(screen.getByRole('region',{name}));
+  expect(panel('Incassato lordo').getAllByRole('button',{name:/ABCD/})).toHaveLength(2);
+  fill(screen.getByLabelText('Tutti i proprietari'),'1');
+  expect(panel('Incassato lordo').getAllByRole('button',{name:/ABCD/})).toHaveLength(1);
+  expect(button(/Incassato lordo.*90,00/)).toBeTruthy();
+  fireEvent.click(button(/^Spese.*62,00/));
+  const costs=panel('Spese');
+  fireEvent.click(costs.getByRole('button',{name:/Test Ada #1.*06\/2024.*SPENT.*60,00/}));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Chiudi'}));
+  fireEvent.click(button(/Già versato.*28,00/));
+  const paid=panel('Già versato');
+  expect(paid.queryByText(/SPENT/)).toBeNull();
+  fireEvent.click(paid.getByRole('button',{name:/Rendiconto del versamento #44/}));
+  expect(button('Stampa rendiconto')).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Chiudi'}));
+  expect(screen.getByLabelText('Tutti i proprietari').value).toBe('1');
+  fireEvent.click(button(/Netto da versare.*0,00/));
+  expect(panel('Netto da versare').getByText(/Nessuna ricevuta/)).toBeTruthy();
+  fill(screen.getByLabelText('Tutti i proprietari'),'2');
+  expect(panel('Netto da versare').getByRole('button',{name:/Prova SRL #2.*28,00/})).toBeTruthy();
+  expect(api.rentalOutflow).not.toHaveBeenCalled();
+});
+
 it('links the manager checks to held deposits and the expanded unallocated list',async()=>{
   const deposit={...slip,id:15,kind:'deposit',code:'DEPOSIT',balance_cents:5000,snapshot:{...slip.snapshot,lines:[]}};
   const pending={...slip,missing_shares:true,snapshot:{...slip.snapshot,property_id:8}};

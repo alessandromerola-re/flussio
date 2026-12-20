@@ -24,6 +24,23 @@
 }
 .rent-metrics span { font-size: .82rem; }
 .rent-metrics strong { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.rent-cash-totals { padding-top: .85rem; }
+.rent-totals button { cursor: pointer; }
+.rent-totals button span::after { content: '⌄'; margin-left: .4rem; display: inline-block; }
+.rent-totals button[aria-expanded=true] span::after { transform: rotate(180deg); }
+.rent-total-items { max-height: 48vh; overflow-y: auto; margin-top: .4rem; }
+.rent-total-items > * { border-top: 1px solid var(--rent-line); }
+.rent-total-items details { display: inline-block; vertical-align: middle; margin-right: 1rem; border: 0; }
+.rent-total-items details[open] { display: block; margin-right: 0; }
+.rent-page .rent-total-receipt {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  width: 100%; padding: .8rem .35rem; background: transparent; text-align: left;
+  color: #233d60; cursor: pointer; border-radius: 0;
+}
+.rent-page .rent-total-receipt span { min-width: 0; }
+.rent-page .rent-total-receipt strong { color: var(--rent-blue); font-variant-numeric: tabular-nums; }
+.rent-page .rent-total-receipt:hover { background: #f5f8fe; }
+.rent-page .rent-total-receipt:focus-visible { outline: 2px solid var(--rent-blue); outline-offset: -2px; }
 .rent-metrics button:hover, .rent-metrics button[aria-expanded=true] {
   border-color: var(--rent-blue); background: #edf4ff; color: var(--rent-blue);
 }

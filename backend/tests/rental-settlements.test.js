@@ -237,6 +237,52 @@ test('a partial net handover stays reserved on a bad count, moves once and prese
   assert.equal(final.owner_expenses_only.find(row=>row.receipt_id===firstSlip.id).lines[0].expense,6000);
 });
 
+test('a fully spent receipt in another till reaches the owner statement without a handover or payout',async()=>{
+  const before=await balance(cash);
+  const receipt=(await collect(['2025-05'],6000)).body.receipts[0];
+  const match=row=>row.receipt_id===receipt.id;
+  assert.equal((await out(debit('expense',receipt,500),operator)).status,201);
+  const partial=await view();
+  assert.ok(!partial.owner_due.some(match));
+  assert.ok(!partial.owner_expenses_only.some(match));
+  assert.equal((await out(debit('expense',receipt,5500),operator)).status,201);
+  assert.equal((await prepare(receipt,0)).status,409);
+  const manager=await view();
+  const source=manager.receipts.find(r=>r.id===receipt.id);
+  assert.equal(source.holder_id,operator);
+  assert.equal(source.balance_cents,0);
+  assert.equal(source.expenses,6000);
+  assert.equal(await balance(cash),before);
+  assert.ok(!manager.owner_due.some(match));
+  const rows=manager.owner_expenses_only.filter(match);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].owner_id,second);
+  assert.deepEqual(rows[0].lines.map(l=>[l.month,l.gross,l.expense,l.cents]),[['2025-05',6000,6000,0]]);
+  for (const actor of [operator,viewer]) {
+    const state=(await request('',null,actor)).body;
+    assert.equal(state.owner_expenses_only,undefined);
+    assert.deepEqual(state.owner_due,[]);
+  }
+});
+
+test('fully spent cash without ownership remains identifiable until the correct shares are available',async()=>{
+  const {financialView}=await import('../src/services/rentalSettlements.js');
+  const statement=ownership=>financialView({
+    operator_id:boss,can_adjust_month:true,units:[{property_id:unit,ownership}],
+    receipts:[{id:7,kind:'rent',method:'cash',holder_id:operator,cents:6001,
+      snapshot:{property_id:unit,lines:[{month:'2025-01',cents:6001}]}}],
+    outflows:[{kind:'expense',items:[{receipt_id:7,cents:6001}]}],
+  });
+  const missing=statement([]);
+  assert.equal(missing.receipts[0].missing_shares,true);
+  assert.equal(missing.receipts[0].balance_cents,0);
+  assert.deepEqual(missing.owner_expenses_only,[]);
+  const assigned=statement([{month:'2025-01',shares:[{party_id:first,share:40},{party_id:second,share:60}]}]);
+  assert.deepEqual(assigned.owner_due,[]);
+  assert.deepEqual(assigned.owner_expenses_only.map(r=>[r.owner_id,r.lines[0].gross,r.lines[0].expense]),
+    [[first,2400,2400],[second,3601,3601]]);
+});
+
 test('the server rejects 121 months and posts an entire 120-month range once',async()=>{
   const months=Array.from({length:121},(_,i)=>
     String(2027+Math.floor(i/12))+'-'+String(1+i%12).padStart(2,'0'));

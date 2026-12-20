@@ -60,9 +60,12 @@ export function financialView(state) {
     r.settled = rows.some(x=>x.kind==='payout');
     if (r.reversed || r.pending || r.kind==='deposit' || !state.can_adjust_month) continue;
     if (!r.balance_cents && !r.expenses) continue;
-    if (r.method==='cash' && r.holder_id!==state.operator_id) continue;
+    // An operator who spent the entire receipt has nothing left to hand over.
+    // Report the costs, but never release another till's money for payment.
+    const spentInFull = r.balance_cents===0 && r.expenses===r.cents;
+    if (r.method==='cash' && r.holder_id!==state.operator_id && !spentInFull) continue;
     const split = splitReceipt(r,units.get(r.snapshot.property_id)?.ownership || [],r.expenses);
-    if (!split) { if (r.balance_cents) r.missing_shares=true; continue; }
+    if (!split) { if (r.balance_cents || spentInFull) r.missing_shares=true; continue; }
     for (const [owner_id,lines] of split) {
       if (rows.some(x=>x.owner===owner_id)) continue;
       const cents = lines.reduce((sum,l)=>sum+l.cents,0);

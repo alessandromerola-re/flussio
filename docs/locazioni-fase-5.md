@@ -42,6 +42,15 @@ Gli arretrati complessivi comprendono tutti i mesi conclusi prima di `registry.t
 3. Passare fra previsione e versamenti. Verificare che il proprietario selezionato resti lo stesso anche in caso di omonimia. La previsione riguarda l’anno visualizzato. I versamenti comprendono gli incassi ripartibili di tutti gli anni fino alla data aziendale, compresi quelli già versati nello storico. Le cauzioni sono escluse.
 4. Per una ricevuta con una mensilità priva di quote, aprire **Sospesi senza quote** dai controlli del responsabile. L’intero residuo rimane sospeso, separato dal filtro proprietario. Aprire la ricevuta e poi l’immobile identificato da `snapshot.property_id`, anche se nel frattempo è stato rinominato. Tornare all’elenco, completare le quote con la giusta decorrenza e verificare il riparto.
 
+## Fase 5.1 · Verifiche aggiuntive
+
+Usare scenari separati con dati di prova. Restano invariati lo schema 021 e le autorizzazioni.
+
+1. **Spesa integrale prima della consegna.** Con quote complete, incassare 60 € in contanti come operatore. Registrare 5 € e poi 55 € di spesa sulla stessa ricevuta. Dopo la prima spesa il residuo resta in cassa all’operatore. Dopo la seconda il responsabile vede 60 € lordi, 60 € di spese e 0 € netti nel rendiconto. Non ci sono consegne o versamenti da preparare per questa ricevuta. La prima nota conserva l’incasso e le due uscite originali. Ripetere con proprietà al 40% e 60%. Le due quote lorde e le relative spese valgono rispettivamente 24 € e 36 €. Se le quote mancano, verificare la voce «Spese da attribuire» con saldo zero fra i sospesi.
+2. **Cassa.** Riprendere la consegna da 55 € in attesa con altri 60 € disponibili. Aprire i tre totali. Le due ricevute compongono i 115 € in custodia. Solo la prima è nei 55 € riservati, solo la seconda nei 60 € disponibili. Controllare cassa di appartenenza, conduttore, immobile, mensilità e apertura della ricevuta. Chiudendo la ricevuta il dettaglio resta aperto. Come operatore verificare che siano elencati solo i contanti nella propria cassa.
+3. **Rendiconti.** Selezionare un proprietario e aprire i quattro totali. Controllare le singole quote per mese, le spese e il collegamento al documento originale. Un versamento che copre più ricevute va contato una sola volta. Da «Già versato» aprire anche il rendiconto stampabile. Cambiare proprietario e verificare che il dettaglio segua il filtro.
+4. **Registro.** Nel 2027 cercare per targa un contratto cessato nel 2026 con debiti dal 2024. Il messaggio distingue l’assenza di contratti per il 2027 dalle mensilità arretrate. «Vai al 2024» apre l’anno della prima rata insoluta mantenendo la targa. Una targa inesistente mostra «Nessun risultato per questi filtri».
+
 ## PC, tablet e stampa
 
 Controllare 1440×900, 1024×768 e 768×1024. Al primo accesso sono visibili dodici mesi. Provare entrambi i semestri e tornare alla vista annuale. La colonna del totale resta annuale. Su desktop il menu laterale si può nascondere e riaprire in Locazioni. Su tablet verticale si usa il menu mobile di Flussio. Uscendo da Locazioni la navigazione generale rimane invariata.

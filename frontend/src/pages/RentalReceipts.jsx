@@ -4,6 +4,7 @@ import { cashHistory, cashTotals, receiptTotals, searchReceipts } from '../utils
 import { createPortal } from 'react-dom';
 import { api } from '../services/api.js';
 import RentalHandovers from './RentalHandovers.jsx';
+import RentalTotals, { ReceiptAmount } from './RentalTotals.jsx';
 import Modal from '../components/Modal.jsx';
 import { Operations, ReceiptActions } from './RentalOutflows.jsx';
 import { amountInWords, balance, eligibleCash, dayLabel, euro, monthLabel, periods } from '../utils/rentalReceipts.js';
@@ -127,7 +128,7 @@ function ReceiptList({ rows,label,open,cash=false,heldOnly=false,search,setSearc
   </div>;
 }
 
-export default function RentalReceipts({ registry, label, tab, open, writable, saved, spend, inspect, heldOnly }) {
+export default function RentalReceipts({ registry, label, tab, open, writable, saved, spend, inspect, heldOnly, shortcut }) {
   const { operators=[],operator_id,receipts=[],manage_cash } = registry;
   const [selected,setSelected] = useState(operator_id);
   const [search,setSearch] = useState('');
@@ -150,10 +151,13 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
   const owners = manage_cash ? [...names] : [...names].filter(([id])=>id===operator_id);
   const filtered = cash.filter(r=>holder(r)===selected);
   return <>
-    <div className="rent-panel rent-register-note">
-      <strong>{label('cashInCare')} · {euro(totals.total)}</strong>
-      <span>{label('reserved')} · {euro(totals.reserved)}</span>
-      <strong>{label('remaining')} · {euro(totals.available)}</strong>
+    <div className="rent-panel rent-cash-totals">
+      <RentalTotals label={label} initial={shortcut==='pendingCash' ? 'reserved' : shortcut==='cashInCare' ? shortcut : null}
+        amounts={{cashInCare:totals.total, reserved:totals.reserved, remaining:totals.available}}>
+        {key=>cash.filter(r=>key==='cashInCare' || Boolean(r.pending)===(key==='reserved')).map(r=>
+          <ReceiptAmount key={r.id} receipt={r} cents={balance(r)} open={open} label={label}
+            caption={names.get(holder(r))+' · '+label(r.pending?'reserved':'remaining')}/>)}
+      </RentalTotals>
     </div>
     <RentalHandovers {...{registry,label,writable,open}} saved={data=>saved(data,'batchSaved')} />
     <div className="rent-line"><p className="rent-note">{label('cashHint')}</p>

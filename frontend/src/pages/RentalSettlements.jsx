@@ -3,6 +3,7 @@ import { Operations, ShareLines, useOutflow } from './RentalOutflows.jsx';
 import { partyName } from './RentalForms.jsx';
 import { balance, dayLabel, euro, periods, totalCents } from '../utils/rentalReceipts.js';
 import { ownerStatement } from '../utils/rentalReview.js';
+import RentalTotals, { ReceiptAmount } from './RentalTotals.jsx';
 import Modal from '../components/Modal.jsx';
 
 function Payout({group,registry,label,open,close,saved,writable}) {
@@ -49,7 +50,7 @@ function Payout({group,registry,label,open,close,saved,writable}) {
   </Modal>;
 }
 
-export default function RentalSettlements({registry,label,open,inspect,saved,writable,owner,setOwner,editUnit,showMissing}) {
+export default function RentalSettlements({registry,label,open,inspect,saved,writable,owner,setOwner,editUnit,shortcut}) {
   const [selected,setSelected] = useState(null);
   const [query,setQuery] = useState('');
   const groups = new Map();
@@ -57,7 +58,8 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
   const owners = new Map(registry.parties.filter(p=>p.role!=='tenant').map(p=>[p.id,partyName(p)])
     .sort((a,b)=>a[1].localeCompare(b[1],'it')));
   const matchesOwner = id => (owners.get(id) || '').toLowerCase().includes(query.trim().toLowerCase());
-  const {due,history,costsOnly,gross,expenses,paid,net} = ownerStatement(registry,owner,matchesOwner);
+  const {due,history,costsOnly,items,gross,expenses,paid,net} = ownerStatement(registry,owner,matchesOwner);
+  const receipts = new Map(registry.receipts.map(r=>[r.id,r]));
   for (const row of due) {
     const key=row.owner_id+'-'+row.account_id;
     if (!groups.has(key)) groups.set(key,{key,owner_id:row.owner_id,owner:owners.get(row.owner_id),
@@ -77,19 +79,35 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
         </select>
         <strong>{period}</strong>
       </div>
-      <div className="rent-metrics">
-        {[[ 'collectedShare', gross ],[ 'costs',expenses ],[ 'paidOut',paid ],[ 'toPay',net ]].map(([key,cents])=>
-          <div key={key}><span>{label(key)}</span><strong>{euro(cents)}</strong></div>)}
-      </div>
+      <RentalTotals label={label} initial={shortcut==='toPay' ? shortcut : null}
+        amounts={{collectedShare:gross, costs:expenses, paidOut:paid, toPay:net}}>
+        {key=>items.filter(item=>item[key]>0).map(item=>{
+          const r=receipts.get(item.receipt_id);
+          const ownerName=item.payout?.owner_name || owners.get(item.owner_id);
+          const lines=item.lines.filter(line=>line[key==='costs'?'expense':key==='collectedShare'?'gross':'cents']>0);
+          return <div key={item.owner_id+'-'+r.id}>
+            <ReceiptAmount receipt={r} lines={lines} caption={ownerName+' #'+item.owner_id}
+              cents={item[key]} open={open} label={label}/>
+            <details>
+              <summary>{label('monthShare')}</summary>
+              <ShareLines lines={lines} label={label}/>
+            </details>
+            {item.payout && <button type="button" className="rent-text" onClick={()=>inspect(item.payout)}>
+              {label('op_payout')} #{item.payout.movement_id}
+            </button>}
+          </div>;
+        })}
+      </RentalTotals>
     </div>
     <p className="rent-note">{label('allocationHint')}</p>
-    {!!pending.length && <details className="rent-panel cash-settings" open={showMissing}>
+    {!!pending.length && <details className="rent-panel cash-settings" open={shortcut==='missingShares'}>
       <summary>{label('unassigned')} · {dayLabel(registry.today)} · {euro(pending.reduce((n,r)=>n+balance(r),0))}</summary>
       <p>{label('setOwnership')}</p>
       {pending.map(r=>{
         const unit = registry.units.find(u=>u.property_id===r.snapshot.property_id);
         return <div key={r.id} className="rent-line rent-op-slip">
           <button className="rent-text" onClick={()=>open(r)}>{r.snapshot.unit} · {r.code} · {euro(balance(r))}
+            {balance(r)===0 && r.expenses>0 && <small>{label('unassignedCosts')} · {euro(r.expenses)}</small>}
             <small>{r.snapshot.tenant} · {label('competence')} {periods(r.snapshot.lines)}</small></button>
           {unit && <button className="ghost" onClick={()=>editUnit(unit)}>{label(writable?'editShares':'openProperty')}</button>}
         </div>;
@@ -104,7 +122,7 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
       </button>)}
     </div>
     {costsOnly.map(row=>{
-      const r=registry.receipts.find(x=>x.id===row.receipt_id);
+      const r=receipts.get(row.receipt_id);
       return <details className="rent-panel cash-settings" key={row.owner_id+'-'+r.id}>
         <summary>{owners.get(row.owner_id)} · {r.snapshot.unit} · {label('costs')} · {euro(row.lines.reduce((n,l)=>n+l.expense,0))}</summary>
         <button className="rent-text" onClick={()=>open(r)}>{r.code}</button>
