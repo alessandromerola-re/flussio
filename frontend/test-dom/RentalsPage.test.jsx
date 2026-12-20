@@ -9,7 +9,7 @@ import itLabels from '../src/i18n/it.json';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => itLabels[key] || key }) }));
 vi.mock('../src/services/api.js', () => ({ api: {
-  getRentals: vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
+  getRentals: vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
 } }));
 const parties = [
   { id: 1, kind: 'person', role: 'owner', first_name: 'Ada', last_name: 'Test' },
@@ -338,4 +338,106 @@ it('requires an independent count before moving custody to the recipient',async(
   expect(api.saveHandover).toHaveBeenCalledWith(3,{action:'received',cents:12000});
   expect(button(/La mia cassa.*120/)).toBeTruthy();
   expect(screen.getByRole('button',{name:/^Leo Test 0,00.*Ricevute · 0$/,pressed:false})).toBeTruthy();
+});
+
+const adminFinance={...finance,can_adjust_month:true,owner_due:[],outflows:[],receipts:[slip]};
+const op={id:1,code:'U-2026-PROVA',actor_id:5,actor_name:'Ada Leone',reason:'Nota',created_at:'2026-12-20T08:12:34Z',
+  issued_on:'2026-12-20',movement_id:44,account_id:1,cents:12000,items:[{receipt_id:9,cents:12000,lines:slip.snapshot.lines}]};
+
+it('uses Italian month labels and collects a deposit separately with two print copies',async()=>{
+  api.getRentals.mockResolvedValueOnce({...adminFinance,receipts:[]});
+  const deposit={...slip,kind:'deposit',snapshot:{...slip.snapshot,lines:[]}};
+  api.collectRent.mockResolvedValueOnce({...adminFinance,receipt_id:9,receipts:[deposit]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Registra incasso'}));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/Prova SRL/}));
+  expect(button(/^06\/2024/).textContent).toMatch(/giu/i);
+  fireEvent.click(button('Cauzione'));
+  fill(screen.getByLabelText('Cauzione da incassare (€)'),'121');
+  expect(button(/Riepilogo · 121/).disabled).toBe(true);
+  fill(screen.getByLabelText('Cauzione da incassare (€)'),'120,00');
+  fireEvent.click(button(/Riepilogo · 120/));
+  fireEvent.click(button(/Conferma incasso · 120/));
+  await screen.findByText(/Ricevuta · 2026-ABCD/,{selector:'.rent-modal h2'});
+  expect(api.collectRent).toHaveBeenCalledWith(expect.objectContaining({kind:'deposit',months:[],cents:12000}));
+  const copies=document.querySelectorAll('.rent-copy');
+  expect(copies).toHaveLength(2);
+  expect(copies[0].textContent).toContain('Deposito cauzionale');
+  expect(copies[0].textContent).not.toContain('Canone di locazione');
+  fireEvent.click(button('Restituisci cauzione'));
+  fill(screen.getByLabelText('Importo (€)'),'40,50');
+  fireEvent.click(button(/Riepilogo · 40,50/));
+  expect(button(/Conferma restituzione/)).toBeTruthy();
+});
+
+it('requires a reason to reverse a whole receipt and reopens its months without reprinting it',async()=>{
+  api.getRentals.mockResolvedValueOnce(adminFinance);
+  api.rentalOutflow.mockResolvedValueOnce({...adminFinance,outflows:[{...op,kind:'reverse'}],outflow_id:1,
+    receipts:[{...slip,reversed:true,balance_cents:0}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Ricevute'}));
+  fireEvent.click(button(/2026-ABCD/));
+  fireEvent.click(button('Storna ricevuta'));
+  expect(button(/Riepilogo · 120/).disabled).toBe(true);
+  fill(screen.getByLabelText('Causale obbligatoria'),'Mese errato');
+  fireEvent.click(button(/Riepilogo · 120/));
+  expect(api.rentalOutflow).not.toHaveBeenCalled();
+  fireEvent.click(button(/Conferma storno/));
+  await screen.findByText('Uscita registrata in prima nota.');
+  expect(api.rentalOutflow).toHaveBeenCalledWith(expect.objectContaining({receipt_id:9,kind:'reverse',reason:'Mese errato',cents:12000}));
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button(/2026-ABCD/));
+  expect(screen.queryByText('Stampa due copie A4')).toBeNull();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Registro'));
+  fill(screen.getByRole('combobox',{name:'Anno'}),'2024');
+  expect(button(/^Prova SRL · 06\/2024/).getAttribute('aria-label')).not.toContain('Pagato');
+});
+
+it('shows net cash for the operator and sends a net handover without owner controls',async()=>{
+  const cost={...op,kind:'expense',cents:500,items:[{...op.items[0],cents:500}]};
+  const r={...finance,manage_cash:false,can_adjust_month:false,receipts:[slip]};
+  api.getRentals.mockResolvedValueOnce(r);
+  api.rentalOutflow.mockResolvedValueOnce({...r,outflow_id:1,outflows:[cost],receipts:[{...slip,balance_cents:11500,expenses:500}]});
+  api.saveHandover.mockResolvedValueOnce({...r,receipts:[{...slip,handover_id:7,balance_cents:11500}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(button('Registra spesa'));
+  fill(screen.getByRole('combobox',{name:/Incasso di riferimento/}),'9');
+  fill(screen.getByLabelText('Importo (€)'),'5,00');
+  fill(screen.getByLabelText('Causale obbligatoria'),'Duplicato chiave');
+  fireEvent.click(button(/Riepilogo · 5,00/));
+  fireEvent.click(button(/Conferma spesa/));
+  await screen.findByText('Uscita registrata in prima nota.');
+  fireEvent.click(button('Chiudi'));
+  expect(button(/La mia cassa.*115/)).toBeTruthy();
+  fireEvent.click(button('Prepara consegna'));
+  const box=within(screen.getByRole('dialog'));
+  fireEvent.click(box.getByRole('checkbox',{name:slip.code}));
+  expect(box.getByText('1 Ricevuta')).toBeTruthy();
+  fireEvent.click(box.getByRole('button',{name:'Prepara consegna'}));
+  await screen.findByText('Consegna aggiornata.');
+  expect(api.saveHandover).toHaveBeenCalledWith(undefined,{receipt_ids:[9],cents:11500});
+  fireEvent.click(button('Rendiconti'));
+  expect(screen.queryByText('Versamenti ai proprietari')).toBeNull();
+});
+
+it('selects one owner share and produces a reprintable statement with no other owner details',async()=>{
+  const lines=[{month:'2024-06',share:'50.0000',gross:3000,expense:200,cents:2800}];
+  const due={owner_id:1,receipt_id:9,account_id:1,cents:2800,lines};
+  const payout={...op,kind:'payout',owner_id:1,owner_name:'Test Ada',cents:2800,items:[due]};
+  api.getRentals.mockResolvedValueOnce({...adminFinance,owner_due:[due]});
+  api.rentalOutflow.mockResolvedValueOnce({...adminFinance,outflow_id:1,outflows:[payout],receipts:[{...slip,balance_cents:2800}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Rendiconti'}));
+  fireEvent.click(button('Versamenti ai proprietari'));
+  fireEvent.click(button(/Test Ada · 28/));
+  fireEvent.click(screen.getByRole('checkbox',{name:slip.code}));
+  fireEvent.click(button(/Riepilogo · 28/));
+  fireEvent.click(button(/Confermo il versamento/));
+  await screen.findByText('Uscita registrata in prima nota.');
+  expect(api.rentalOutflow).toHaveBeenCalledWith(expect.objectContaining({kind:'payout',owner_id:1,cents:2800,selections:[{receipt_id:9,lines}]}));
+  expect(button('Stampa rendiconto')).toBeTruthy();
+  const sheet=document.querySelector('.rent-print-sheet');
+  for(const text of ['Test Ada','30,00','2,00','28,00','06/2024','2026-ABCD'])expect(sheet.textContent).toContain(text);
 });

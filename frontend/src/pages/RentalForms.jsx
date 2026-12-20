@@ -160,6 +160,18 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
       <RentalLocationFields units={registry.units}
         {...{ item, values, field, patch, label, writable, link, manualName, setManualName, editShared, setEditShared }} />
       <Ownership {...{ label, owners, change, writable }} shares={values.shares} addParty={() => setCreating(true)} />
+      {(editing || values.shares.length>0) && <div className="rent-wide">
+        {field('shares_from',{type:'month',min:'1900-01'})}
+        <small className="rent-note">{label('ownershipHelp')}</small>
+        {!!item.ownership?.length && <details className="rent-cadastre"><summary>{label('shareHistory')}</summary>
+          {item.ownership.map(p=><p key={p.month}>
+            <b>{p.month==='1900-01' ? label('openingShares') : p.month.slice(5)+'/'+p.month.slice(0,4)}</b> ·{' '}
+            {p.shares.map(s=>{const party=registry.parties.find(a=>a.id===s.party_id);
+              return (party ? partyName(party) : '#'+s.party_id)+' '+Number(s.share)+'%';
+            }).join(', ') || label('ownerPending')}
+          </p>)}
+        </details>}
+      </div>}
       <details className="rent-wide rent-cadastre" open={Boolean(item.cadastral_code || item.sheet)}>
         <summary>{label('cadastre')}</summary>
         <div className="rent-fields">

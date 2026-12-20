@@ -10,7 +10,10 @@ import RentalContractEditor from './RentalContractEditor.jsx';
 import RentalPayment from './RentalPayment.jsx';
 import RentalReceipts, { ReceiptDialog } from './RentalReceipts.jsx';
 import '../styles/rentals.css';
+import RentalSettlements from './RentalSettlements.jsx';
+import { OperationDialog, OutflowForm } from './RentalOutflows.jsx';
 import '../styles/rentalReceipts.css';
+import '../styles/rentalSettlements.css';
 
 const sections = ['register', 'units', 'parties', 'contracts', 'receipts', 'cash', 'statements'];
 
@@ -72,7 +75,22 @@ export default function RentalsPage() {
   const [message, setMessage] = useState('');
   const [payment,setPayment] = useState(null);
   const [receipt,setReceipt] = useState(null);
+  const [outflow,setOutflow] = useState(null);
+  const [operation,setOperation] = useState(null);
+  const [owners,setOwners] = useState(false);
+  function recorded(data) {
+    setRegistry(data);
+    setOutflow(null);
+    setReceipt(null);
+    setMessage('outSaved');
+    setOperation(data.outflows.find(f=>f.id===data.outflow_id));
+  }
+  function inspect(entry) {
+    setReceipt(null);
+    setOperation(entry);
+  }
   const financial = tab === 'receipts' || tab === 'cash';
+  const showSettlements = tab==='statements' && registry?.can_adjust_month && registry?.owner_due;
   const canCollect = writable && registry?.can_collect && registry.contracts?.some(c=>c.tenant_id);
   const isUnits = tab !== 'parties';
   const showList = tab === 'parties' || tab === 'units';
@@ -86,6 +104,7 @@ export default function RentalsPage() {
 
   function switchTab(next) {
     setTab(next);
+    setOwners(false);
     setFilter('');
     setSearch('');
     setMessage('');
@@ -148,7 +167,13 @@ export default function RentalsPage() {
         </div>
         {!writable && <p className="rent-note">{label('readOnly')}</p>}
         {message && <p role="status" className="rent-saved">{label(message)}</p>}
-        {financial ? <RentalReceipts key={tab} {...{ registry,label,tab,writable }} open={setReceipt}
+        {showSettlements && <div className="rent-tabs rent-payment-kind">
+          <button aria-pressed={!owners} onClick={()=>setOwners(false)}>{label('forecast')}</button>
+          <button aria-pressed={owners} onClick={()=>setOwners(true)}>{label('ownerPayouts')}</button>
+        </div>}
+        {showSettlements && owners ? <RentalSettlements {...{registry,label,writable,inspect}} open={setReceipt} saved={recorded}/> :
+        financial ? <RentalReceipts key={tab} {...{ registry,label,tab,writable,inspect }} open={setReceipt}
+          spend={()=>setOutflow({kind:'expense'})}
           saved={(data,msg='operatorSaved')=>{setRegistry(data);setMessage(msg);}} /> : showList ? <div className="rent-panel">
           <div className="rent-tools">
             <input type="search" value={search} aria-label={label('search')} placeholder={label(isUnits ? 'searchUnits' : 'searchParties')}
@@ -162,7 +187,10 @@ export default function RentalsPage() {
           <RentalList {...{ registry, isUnits, search, filter, label }} open={show} />
         </div> : <RentalRegister {...{ registry, label, tab, year, setYear, search, setSearch, openContract, writable }} openReceipt={setReceipt} open={show} />}
         {payment && <RentalPayment initial={payment} {...{ registry,label }} close={()=>setPayment(null)} saved={collected} />}
-        {receipt && <ReceiptDialog {...{receipt,label}} close={()=>setReceipt(null)} />}
+        {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
+        {receipt && <ReceiptDialog {...{receipt,label,registry,inspect}} writable={writable && !operation && !owners}
+          choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}
+        {outflow && <OutflowForm {...outflow} {...{registry,label}} close={()=>setOutflow(null)} saved={recorded} />}
         {contractEditor && <RentalContractEditor collect={canCollect ? ()=>{
           setPayment({ contract:contractEditor.item,month:contractEditor.month });
           setContractEditor(null);

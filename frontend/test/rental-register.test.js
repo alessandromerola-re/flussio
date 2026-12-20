@@ -27,6 +27,18 @@ test('whole months, no rounding drift, open terms and unknown amounts', () => {
   assert.ok(monthlyPlan({ ...contract, end_date: null }, 2027).every(m => m === 6005));
 });
 
+test('owner filter follows historical shares instead of today’s owner',()=>{
+  const units=[{name:'Box',property_id:1,shares:[{party_id:2}],ownership:[
+    {month:'2025-07',shares:[{party_id:2}]},{month:'1900-01',shares:[{party_id:1}]}]}];
+  const parties=[{id:1},{id:2}];
+  const contracts=[{property_id:1,start_date:'2024-01-01',monthly_rent:'50'}];
+  const rows=(year,owner)=>registerRows({units,parties,contracts},year,{owner},p=>String(p.id));
+  assert.equal(rows(2024,'1')[0].total,60000);
+  assert.equal(rows(2024,'2').length,0);
+  assert.equal(rows(2025,'2')[0].total,30000);
+  assert.equal(rows(2025,'1')[0].months[6],undefined);
+});
+
 test('conflicts stay excluded even if search hides the other tenant', () => {
   const unit = { name: 'Box 2', property_id: 4, building: 'A4', complex: 'Centro', shares: [{ party_id: 5 }] };
   const contract = { start_date: '2027-01-01', property_id: 4, monthly_rent: '63.72' };

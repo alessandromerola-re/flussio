@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
-import { euro, periods, totalCents } from '../utils/rentalReceipts.js';
+import { balance, euro, periods } from '../utils/rentalReceipts.js';
 
 function TransferDialog({ batch, receipts, label, open, close, saved, canReceive, canCancel }) {
   const [ids,setIds] = useState(batch?.receipt_ids || []);
@@ -9,7 +9,8 @@ function TransferDialog({ batch, receipts, label, open, close, saved, canReceive
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const items = batch ? receipts.filter(r=>ids.includes(r.id)) : receipts;
-  const total = totalCents(items.filter(r=>ids.includes(r.id)));
+  const net = r=>batch?.net_lines?.[r.id] ?? balance(r);
+  const total = batch ? batch.cents : items.filter(r=>ids.includes(r.id)).reduce((sum,r)=>sum+net(r),0);
   const counted = /^\d{1,10}([.,]\d{1,2})?$/.test(actual) ? Math.round(Number(actual.replace(',','.'))*100) : null;
   const title = batch ? label('handover')+' #'+batch.id : label('prepare');
   const pending = batch?.status==='pending';
@@ -38,11 +39,12 @@ function TransferDialog({ batch, receipts, label, open, close, saved, canReceive
         {!batch && <input type="checkbox" aria-label={r.code} checked={ids.includes(r.id)} disabled={busy}
           onChange={e=>setIds(e.target.checked ? [...ids,r.id] : ids.filter(id=>id!==r.id))} />}
         <button type="button" className="rent-text" onClick={()=>open(r)}>
-          {r.snapshot.tenant} · {r.snapshot.unit}<small>{periods(r.snapshot.lines)} · {r.code}</small></button>
-        <b>{euro(r.cents)}</b>
+          {r.snapshot.tenant} · {r.snapshot.unit}<small>{r.kind==='deposit'?label('security'):periods(r.snapshot.lines)} · {r.code}</small>
+          {net(r)<r.cents && <small>{label('gross')} {euro(r.cents)} · {label('costs')} {euro(r.cents-net(r))}</small>}</button>
+        <b>{euro(net(r))}</b>
       </div>)}
     </div>
-    <div className="payment-total">{ids.length} {label('receipts')} <strong>{euro(total)}</strong></div>
+    <div className="payment-total">{ids.length} {label(ids.length===1?'receipt':'receipts')} <strong>{euro(total)}</strong></div>
     {pending && canReceive && <>
       <label>{label('counted')}<input value={actual} inputMode="decimal" disabled={busy}
         onChange={e=>setActual(e.target.value)} /></label>
@@ -63,14 +65,14 @@ function TransferDialog({ batch, receipts, label, open, close, saved, canReceive
 export default function RentalHandovers({ registry, writable, label, open, saved }) {
   const [dialog,setDialog] = useState(null);
   const { receipts=[],handovers=[],operator_id,can_adjust_month:manager,can_collect } = registry;
-  const available = receipts.filter(r=>r.method==='cash' && r.operator_id===operator_id && !r.handover_id);
+  const available = receipts.filter(r=>r.method==='cash' && r.operator_id===operator_id && !r.handover_id && balance(r)>0 && !r.settled);
   const prepare = writable && !manager && can_collect && available.length>0;
   if (!prepare && !handovers.length) return null;
   const log = handovers.map(batch=>{
     const first = receipts.find(r=>r.id===batch.receipt_ids[0]);
     return <button className="payment-option" key={batch.id} onClick={()=>setDialog({batch})}>
       <strong>{first?.operator_name} · {euro(batch.cents)} · {label('batch_'+batch.status)}</strong>
-      <small>{label('handover')} #{batch.id} · {new Date(batch.prepared_at).toLocaleDateString('it-IT')} · {batch.receipt_ids.length} {label('receipts')}</small>
+      <small>{label('handover')} #{batch.id} · {new Date(batch.prepared_at).toLocaleDateString('it-IT')} · {batch.receipt_ids.length} {label(batch.receipt_ids.length===1?'receipt':'receipts')}</small>
     </button>;
   });
   return <section className="rent-panel cash-settings">

@@ -1,0 +1,26 @@
+.rent-payment-kind { display:flex; flex-wrap:wrap; gap:.3rem; margin:.8rem 0 1rem; }
+.rent-payment-kind button { font-size:.94rem; min-height:44px; }
+.rent-op-actions { display:flex; gap:.65rem; flex-wrap:wrap; align-items:center; margin-top:.8rem; }
+.rent-op-actions .rent-danger { background:transparent; color:#aa3026; font-weight:650; }
+.rent-op-slip { border-top:1px solid #dfe6ef; margin-block:.85rem; padding:.75rem 0; break-inside:avoid; }
+.rent-op-slip .rent-text { text-align:left; overflow-wrap:anywhere; padding:.4rem 0; min-width:0; }
+.rent-op-slip .rent-line .rent-text { flex:1; }
+.rent-op-slip input[type=checkbox] { width:1.3rem; height:1.3rem; accent-color:#2159db; }
+.rent-share-lines { display:grid; gap:.45rem; margin-block:.6rem; font-variant-numeric:tabular-nums; }
+.rent-share-lines > div { display:grid; grid-template-columns:1.4fr repeat(3,minmax(0,1fr)); gap:.4rem; text-align:right; overflow-wrap:anywhere; }
+.rent-share-lines > div > :first-child { text-align:left; }
+.rent-share-lines small { font-weight:600; color:#435979; }
+.rent-operation-copy { overflow-wrap:anywhere; }
+.rent-operation-copy .lease-title { margin-bottom:.8rem; }
+.rent-modal .lease-title label { gap:.4rem; }
+.rent-page .rent-line > .rent-note { flex:1; }
+@media (max-width:550px) {
+  .rent-share-lines { font-size:.8rem; }
+  .rent-page .rent-op-slip .rent-line { flex-wrap:wrap; }
+}
+@media print {
+  .rent-operation-copy { padding:4mm; }
+  .rent-operation-copy .payment-total { display:flex; justify-content:space-between; padding:4mm 0; border-top:1px solid #354969; }
+  .rent-operation-copy .rent-share-lines { font-size:10pt; }
+  .rent-operation-copy .lease-title { padding:0; }
+}

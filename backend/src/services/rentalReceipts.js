@@ -52,7 +52,7 @@ export async function protectPaidMonths(db, company, contract) {
   if (result.rowCount) fail('RENTAL_PAID_LOCKED',409);
 }
 
-async function newCode(db, year) {
+export async function newCode(db, year) {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   for (let attempt=0; attempt<4; attempt++) {
     const code = year + '-' + Array.from({length:10}, () => alphabet[randomInt(alphabet.length)]).join('');
@@ -61,63 +61,82 @@ async function newCode(db, year) {
   fail('RENTAL_RETRY',409);
 }
 
+// Count outstanding deposits independently from the rent schedule.
+export async function heldDeposit(db, company, contract) {
+  const { rows:[row] } = await db.query(`SELECT COALESCE(sum(r.amount - COALESCE((
+    SELECT sum(i.amount) FROM rental_outflow_items i
+    WHERE i.company_id=r.company_id AND i.receipt_id=r.id),0)),0)*100 AS cents
+    FROM rental_receipts r WHERE r.company_id=$1 AND r.contract_id=$2 AND kind='deposit'`,[company,contract]);
+  return Number(row.cents);
+}
+
 function normalize(body) {
+  const kind = body?.kind ?? 'rent';
+  if (!['rent','deposit'].includes(kind)) fail('RENTAL_INVALID');
   if (!body || !['cash','bank'].includes(body.method) ||
       typeof body.request_key !== 'string' || !/^[0-9a-f]{32}$/.test(body.request_key) ||
-      !Array.isArray(body.months) || !body.months.length || body.months.length>120 ||
+      !Array.isArray(body.months) || (kind==='deposit' ? body.months.length!==0 : !body.months.length) || body.months.length>120 ||
       !Number.isSafeInteger(body.cents) || body.cents<=0 || body.cents>999999999999) fail('RENTAL_INVALID');
   const months = body.months.map(m => {
     if (typeof m !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(m) || m<'1900-01') fail('RENTAL_PERIOD');
     return m;
   }).sort();
   if (new Set(months).size!==months.length) fail('RENTAL_INVALID');
-  return { contract:identifier(body.contract_id), account:identifier(body.account_id),
+  return { kind, contract:identifier(body.contract_id), account:identifier(body.account_id),
     method:body.method, key:body.request_key, months };
 }
 
-async function postMovement(db, company, userId, account, date, code, lease, amount, months) {
+export async function postMovement(db, company, userId, account, date, code, lease, amount, months,
+  categoryName='Canoni di locazione', type='income') {
   const category = await db.query(`SELECT id FROM categories WHERE company_id=$1 AND is_active
-    AND direction='income' AND name='Canoni di locazione' ORDER BY id LIMIT 1 FOR SHARE`, [company]);
+    AND direction=$2 AND name=$3 ORDER BY id LIMIT 1 FOR SHARE`, [company,type,categoryName]);
   const categoryId = category.rows[0]?.id ?? (await db.query(`INSERT INTO categories(company_id,name,direction)
-    VALUES ($1,'Canoni di locazione','income') RETURNING id`,[company])).rows[0].id;
-  const description = ['Locazioni',code,lease.tenant,lease.unit,months.join(', ')].join(' · ');
+    VALUES ($1,$2,$3) RETURNING id`,[company,categoryName,type])).rows[0].id;
+  const description = ['Locazioni',code,lease.tenant,lease.unit,months.join(', ')].filter(Boolean).join(' · ');
   const { rows:[movement] } = await db.query(`INSERT INTO transactions
     (company_id,date,type,amount_total,description,property_id,category_id,rental_code)
-    VALUES ($1,$2,'income',$3,$4,$5,$6,$7) RETURNING id`,
-  [company,date,amount,description,lease.property_id,categoryId,code]);
+    VALUES ($1,$2,$8,$3,$4,$5,$6,$7) RETURNING id`,
+  [company,date,amount,description,lease.property_id,categoryId,code,type]);
   await db.query(`INSERT INTO transaction_accounts(transaction_id,account_id,direction,amount)
-    VALUES ($1,$2,'in',$3)`,[movement.id,account,amount]);
-  await db.query('UPDATE accounts SET balance=balance+$3 WHERE company_id=$1 AND id=$2',[company,account,amount]);
+    VALUES ($1,$2,$4,$3)`,[movement.id,account,amount,type==='income'?'in':'out']);
+  await db.query('UPDATE accounts SET balance=balance+$3 WHERE company_id=$1 AND id=$2',[company,account,type==='income'?amount:'-'+amount]);
   await writeAuditLog({client:db,companyId:company,userId,entityType:'movements',entityId:movement.id,
-    action:'create',meta:{type:'income',rental_code:code}});
+    action:'create',meta:{type,rental_code:code}});
   return movement.id;
 }
 
 // Caller holds the exclusive company lock until the movement, receipt and audit commit together.
 export async function collect(db, company, user, body) {
-  const {contract,account,method,key,months} = normalize(body);
+  const {contract,account,method,key,months,kind} = normalize(body);
   const actor = (await operators(db,company,user)).operators.find(o => o.id===Number(user.user_id));
   if (!actor?.enabled) fail('RENTAL_NO_COLLECTION',403);
-  const {rows:[existing]} = await db.query(`SELECT id,operator_id,contract_id,account_id,method,
+  const {rows:[existing]} = await db.query(`SELECT id,kind,operator_id,contract_id,account_id,method,
     amount*100 AS cents,snapshot FROM rental_receipts WHERE company_id=$1 AND request_key=$2`,[company,key]);
   if (existing) {
-    if (existing.operator_id!==actor.id || existing.contract_id!==contract || existing.account_id!==account ||
+    if (existing.kind!==kind || existing.operator_id!==actor.id || existing.contract_id!==contract || existing.account_id!==account ||
         existing.method!==method || Number(existing.cents)!==body.cents ||
         existing.snapshot.lines.map(l=>l.month).join()!==months.join()) fail('RENTAL_STALE',409);
     return { id:existing.id, replay:true };
   }
-  const {rows:[lease]} = await db.query(`SELECT r.revision,r.property_id,p.name AS unit,p.external_id,
+  const {rows:[lease]} = await db.query(`SELECT r.revision,r.property_id,(c.deposit*100)::bigint AS deposit_limit,p.name AS unit,p.external_id,
     concat_ws(' · ',ru.complex,ru.building,ru.unit_number,p.address) AS location,
     COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) AS tenant,
     (SELECT string_agg(COALESCE(w.business_name,concat_ws(' ',w.last_name,w.first_name)),', ' ORDER BY w.id)
-      FROM rental_shares s JOIN rental_parties w ON w.company_id=s.company_id AND w.id=s.party_id
-      WHERE s.company_id=r.company_id AND s.property_id=r.property_id) AS owners,
+      FROM rental_parties w WHERE w.company_id=r.company_id AND w.id IN (
+        SELECT (s->>'party_id')::int FROM unnest($3::date[]) AS m(value)
+        CROSS JOIN LATERAL (SELECT h.shares FROM rental_ownership h
+          WHERE h.company_id=r.company_id AND h.property_id=r.property_id
+            AND h.valid_from<=COALESCE(m.value,(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date)
+          ORDER BY h.valid_from DESC LIMIT 1) active
+        CROSS JOIN LATERAL jsonb_array_elements(active.shares) AS s
+      )) AS owners,
     co.name AS company,(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date::text AS today
-    FROM rental_terms r JOIN rental_parties a ON a.company_id=r.company_id AND a.id=r.tenant_id
+    FROM rental_terms r JOIN contracts c ON c.company_id=r.company_id AND c.id=r.contract_id
+    JOIN rental_parties a ON a.company_id=r.company_id AND a.id=r.tenant_id
     JOIN properties p ON p.company_id=r.company_id AND p.id=r.property_id
     JOIN rental_units ru ON ru.company_id=r.company_id AND ru.property_id=r.property_id
     JOIN companies co ON co.id=r.company_id
-    WHERE r.company_id=$1 AND r.contract_id=$2 FOR UPDATE OF r`,[company,contract]);
+    WHERE r.company_id=$1 AND r.contract_id=$2 FOR UPDATE OF r`,[company,contract,months.length ? months.map(m=>m+'-01') : [null]]);
   if (!lease) fail('NOT_FOUND',404);
   if (lease.revision!==body.revision) fail('RENTAL_STALE',409);
   const {rows:lines} = await db.query(`SELECT to_char(m.month,'YYYY-MM') AS month,
@@ -131,27 +150,31 @@ export async function collect(db, company, user, body) {
   if (lines.length!==months.length) fail('RENTAL_PERIOD');
   if (lines.some(l=>l.receipt_id)) fail('RENTAL_ALREADY_PAID',409);
   const items = lines.map(l=>({ month:l.month,cents:Number(l.cents) }));
-  if (items.some(l=>!l.cents) || items.reduce((sum,l)=>sum+l.cents,0)!==body.cents) fail('RENTAL_STALE',409);
+  if (kind==='deposit') {
+    if (await heldDeposit(db,company,contract) + body.cents > Number(lease.deposit_limit)) fail('RENTAL_DEPOSIT_LIMIT',409);
+  } else if (items.some(l=>!l.cents) || items.reduce((sum,l)=>sum+l.cents,0)!==body.cents) fail('RENTAL_STALE',409);
+  delete lease.deposit_limit;
   const {rows:[target]} = await db.query(`SELECT name FROM accounts WHERE company_id=$1 AND id=$2
     AND type=$3 AND is_active FOR UPDATE`,[company,account,method]);
   if (!target) fail('RENTAL_ACCOUNT',409);
   const year = Number(lease.today.slice(0,4));
   const code = await newCode(db,year);
   const amount = (body.cents / 100).toFixed(2);
-  const movement = await postMovement(db,company,actor.id,account,lease.today,code,lease,amount,months);
+  const movement = await postMovement(db,company,actor.id,account,lease.today,code,lease,amount,
+    kind==='deposit'?['Cauzione']:months,kind==='deposit'?'Cauzioni ricevute':'Canoni di locazione');
   const counter = await db.query(`INSERT INTO rental_counters(company_id,year,last_number) VALUES ($1,$2,1)
     ON CONFLICT(company_id,year) DO UPDATE SET last_number=rental_counters.last_number+1 RETURNING last_number`,
   [company,year]);
   const snapshot = { ...lease, lines:items, account:target.name };
   const {rows:[receipt]} = await db.query(`INSERT INTO rental_receipts
     (company_id,contract_id,operator_id,operator_name,issued_on,issue_year,internal_number,code,
-     request_key,method,account_id,movement_id,amount,snapshot)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-  [company,contract,actor.id,actor.name,lease.today,year,counter.rows[0].last_number,code,key,method,account,movement,amount,snapshot]);
+     request_key,method,account_id,movement_id,amount,snapshot,kind)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+  [company,contract,actor.id,actor.name,lease.today,year,counter.rows[0].last_number,code,key,method,account,movement,amount,snapshot,kind]);
   await db.query(`INSERT INTO rental_paid_months(company_id,contract_id,receipt_id,month,amount)
     SELECT $1,$2,$3,(x.month || '-01')::date,x.cents/100.0 FROM jsonb_to_recordset($4::jsonb) x(month text,cents bigint)`,
   [company,contract,receipt.id,JSON.stringify(items)]);
   await writeAuditLog({client:db,companyId:company,userId:actor.id,entityType:'rental_receipt',entityId:receipt.id,
-    action:'rental.collect',meta:{code,contract,months,amount,method,movement}});
+    action:'rental.collect',meta:{code,contract,months,amount,method,movement,kind}});
   return receipt;
 }

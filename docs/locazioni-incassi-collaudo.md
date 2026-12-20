@@ -22,4 +22,4 @@ La migrazione 020 estende il database esistente. Aggiornare insieme backend e fr
 
 L’incasso copre mensilità intere di un contratto alla volta, anche su più anni, con un massimo di 120 mesi per ricevuta. La data di registrazione è quella corrente in Italia. Il documento viene ricostruito dai dati salvati all’emissione. Prima dell’uso effettivo verificare intestazione, modalità di emissione e bollo con il consulente.
 
-Le registrazioni collegate sono protette dalle modifiche e cancellazioni ordinarie in prima nota. Non è ancora disponibile lo storno di una ricevuta emessa. Riscossione e restituzione delle cauzioni, spese di cassa e riparto ai proprietari sono separati da questo flusso. Il rendiconto annuale continua a rappresentare i canoni previsti.
+Le registrazioni collegate sono protette dalle modifiche e cancellazioni ordinarie in prima nota. Per storni, cauzioni, spese e versamenti ai proprietari seguire la [prova della fase 4](locazioni-fase-4.md). Il rendiconto annuale dei canoni previsti rimane separato dalle somme incassate e versate.
