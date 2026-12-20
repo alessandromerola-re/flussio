@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
 import { rentAt } from '../utils/rentalRegister.js';
-import { dayLabel, euro, monthLabel, oldestDue, periods, receiptIndex, requestKey, totalCents, yearOptions } from '../utils/rentalReceipts.js';
+import { balance, centsOf, dayLabel, euro, monthLabel, oldestDue, periods, receiptIndex, requestKey, totalCents, yearOptions } from '../utils/rentalReceipts.js';
 
 function PaymentForm({ registry, contract, month, unit, label, close, saved, chooseAgain }) {
   const { today, payment_accounts:accounts } = registry;
@@ -19,21 +20,28 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [key] = useState(requestKey);
-  const cents = totalCents(chosen);
-  const monthName = new Intl.DateTimeFormat(document.documentElement.lang==='en'?'en':'it',{month:'short'});
+  const [deposit,setDeposit] = useState(false);
+  const held = (registry.receipts || []).filter(r=>r.contract_id===contract.id && r.kind==='deposit')
+    .reduce((sum,r)=>sum+balance(r),0);
+  const limit = Math.max(0, Math.round(Number(contract.deposit || 0)*100)-held);
+  const [amount,setAmount] = useState((limit/100).toFixed(2).replace('.',','));
+  const cents = deposit ? centsOf(amount) : totalCents(chosen);
+  const invalid = deposit ? !cents || cents>limit : !chosen.length || chosen.length>120;
+  const { i18n } = useTranslation();
+  const monthName = new Intl.DateTimeFormat(i18n?.language === 'en' ? 'en-GB' : 'it-IT', { month: 'short' });
   const selected = line => chosen.some(l=>l.month===line.month);
   function toggle(line) {
     setChosen(list=>selected(line) ? list.filter(l=>l.month!==line.month) :
       [...list,line].sort((a,b)=>a.month.localeCompare(b.month)));
   }
   async function submit() {
-    if (busy || !account || !chosen.length) return;
+    if (busy || !account || invalid) return;
     if (!confirm) { setConfirm(true); return; }
     setBusy(true);
     setError('');
     try {
       const result = await api.collectRent({ contract_id:contract.id,revision:contract.revision,
-        months:chosen.map(l=>l.month),cents,method:account.type,account_id:account.id,request_key:key });
+        ...(deposit ? {kind:'deposit',months:[]} : {months:chosen.map(l=>l.month)}),cents,method:account.type,account_id:account.id,request_key:key });
       saved(result);
     } catch (reason) {
       setError(reason.code?.startsWith('RENTAL_') ? reason.code : 'verifyReceipt');
@@ -50,6 +58,17 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
       {!confirm && chooseAgain && <button className="rent-text" onClick={chooseAgain}>{label('changeContract')}</button>}
     </div>
     {!confirm ? <>
+      {Number(contract.deposit)>0 && <div className="rent-tabs rent-payment-kind">
+        <button type="button" aria-pressed={!deposit} onClick={()=>setDeposit(false)}>{label('rentKind')}</button>
+        <button type="button" aria-pressed={deposit} onClick={()=>setDeposit(true)}>{label('security')}</button>
+      </div>}
+      {deposit ? <div className="lease-title">
+        <span>{label('held')} · {euro(held)} / {euro(held+limit)}</span>
+        <label>{label('collectDeposit')}<input inputMode="decimal" value={amount} disabled={!limit}
+          onChange={e=>setAmount(e.target.value)} /></label>
+        <small>{label('depositLimit')} · {euro(limit)}</small>
+        {invalid && <span role="alert">{label('RENTAL_DEPOSIT_LIMIT')}</span>}
+      </div> : <>
       <div className="rent-line payment-year">
         <select aria-label={label('year')} value={year} onChange={e=>setYear(Number(e.target.value))}>
           {Array.from({ length:last-first+1 },(_,i)=><option key={i}>{first+i}</option>)}
@@ -68,6 +87,7 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
           <strong>{line.paid ? label('paid') : line.cents==null ? '—' : euro(line.cents)}</strong>
         </button>)}
       </div>
+      </>}
       <div className="rent-fields payment-method">
         <label>{label('method')}<select value={account?.type || ''} onChange={e=>setAccount(accounts.find(a=>a.type===e.target.value))}>
           {['cash','bank'].filter(type=>accounts.some(a=>a.type===type)).map(type=>
@@ -80,19 +100,19 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
       {!account && <p role="alert">{label('RENTAL_ACCOUNT')}</p>}
     </> : <>
       <p>{dayLabel(today)} · {label('method_'+account.type)} · {account.name}</p>
-      <div className="payment-lines">{chosen.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>
+      {deposit ? <p>{label('depositSeparate')}</p> : <div className="payment-lines">{chosen.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>}
       <p className="rent-note">{label('confirmHint')}</p>
     </>}
     <div className="payment-total" aria-live="polite">
-      <span>{chosen.length} {label('periods')}<small>{periods(chosen)}</small></span><strong>{euro(cents)}</strong>
+      {deposit ? <span>{label('security')}</span> : <span>{chosen.length} {label('periods')}<small>{periods(chosen)}</small></span>}<strong>{euro(cents)}</strong>
     </div>
-    {chosen.length>120 && <p role="alert">{label('tooManyMonths')}</p>}
+    {!deposit && chosen.length>120 && <p role="alert">{label('tooManyMonths')}</p>}
     {error && <p role="alert" className="rent-warning">{label(error)}</p>}
     <div className="modal-actions">
       <button type="button" className="ghost" disabled={busy} onClick={confirm && !error ? ()=>setConfirm(false) : close}>
         {label(confirm && !error ? 'backPayment' : 'cancel')}</button>
       <button key={String(confirm)} type="button" className="rent-primary" onClick={submit}
-        disabled={busy || !account || !chosen.length || chosen.length>120 || cents>999999999999 || (!!error && error!=='verifyReceipt')}>
+        disabled={busy || !account || invalid || cents>999999999999 || (!!error && error!=='verifyReceipt')}>
         {label(confirm ? 'confirmPayment' : 'continuePayment')} · {euro(cents)}
       </button>
     </div>

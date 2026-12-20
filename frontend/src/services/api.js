@@ -256,6 +256,7 @@ export const api = {
   saveHandover: (id,payload) => request('/rentals/handovers'+(id ? '/'+id : ''), {
     method:id ? 'PUT' : 'POST',body:JSON.stringify(payload),
   }),
+  rentalOutflow: payload => request('/rentals/outflows', { method:'POST', body:JSON.stringify(payload) }),
   collectRent: payload => request('/rentals/receipts', { method:'POST', body:JSON.stringify(payload) }),
   saveRentalOperator: (id,payload) => request('/rentals/operators/'+id, { method:'PUT', body:JSON.stringify(payload) }),
   saveRentalContract: (id, payload) => request(id ? '/rentals/contracts/' + id : '/rentals/contracts', {

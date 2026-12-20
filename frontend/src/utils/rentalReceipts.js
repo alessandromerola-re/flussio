@@ -5,9 +5,16 @@ export const monthLabel = key => key.slice(5,7)+'/'+key.slice(0,4);
 export const dayLabel = date => date.split('-').reverse().join('/');
 export const totalCents = lines => lines.reduce((sum,line)=>sum+line.cents,0);
 
+export const balance = r => r.balance_cents ?? r.cents;
+export const centsOf = text => /^\d{1,10}([.,]\d{1,2})?$/.test(text)
+  ? Math.round(Number(text.replace(',','.'))*100) : 0;
+export const eligibleCash = (r, registry) => r.method==='cash' && !r.pending && !r.settled &&
+  !r.reversed && balance(r)>0 && (r.holder_id ?? r.operator_id)===registry.operator_id;
+
 export function receiptIndex(receipts = []) {
   const index = new Map();
   for (const receipt of receipts) {
+    if (receipt.reversed || receipt.kind==='deposit') continue;
     for (const line of receipt.snapshot.lines) index.set(receipt.contract_id + '/' + line.month,receipt);
   }
   return index;

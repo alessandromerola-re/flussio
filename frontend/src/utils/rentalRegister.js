@@ -38,15 +38,19 @@ export function registerRows(registry, year, filters, partyName) {
     byProperty.set(contract.property_id, rows);
   }
   const parties = new Map(registry.parties.map(p => [p.id, p]));
+  const sharesAt = (unit,month) => unit.ownership?.length
+    ? unit.ownership.find(p=>p.month<=month)?.shares || [] : unit.shares;
+  const includesOwner = (u,i) => sharesAt(u,monthKey(year,i+1)).some(s=>s.party_id===Number(filters.owner));
   const units = registry.units.filter(u =>
     (!filters.park || keyOf(u.complex) === filters.park) &&
     (!filters.building || keyOf(u.building) === filters.building) &&
-    (!filters.owner || u.shares.some(s => s.party_id === Number(filters.owner))));
+    (!filters.owner || MONTHS.some((_,i)=>includesOwner(u,i))));
   const sort = (a, b) => String(a || '').localeCompare(String(b || ''), 'it', { numeric: true, sensitivity: 'base' });
   units.sort((a, b) => sort(a.complex, b.complex) || sort(a.building, b.building) ||
     sort(a.unit_number, b.unit_number) || sort(a.name, b.name));
   return units.flatMap(unit => {
-    const owners = unit.shares.map(s => partyName(parties.get(s.party_id)));
+    const ownerIds = new Set(MONTHS.flatMap(m=>sharesAt(unit,monthKey(year,m)).map(s=>s.party_id)));
+    const owners = [...ownerIds].map(id=>partyName(parties.get(id)));
     const contracts = (byProperty.get(unit.property_id) || []).map(contract => ({
       contract, months: monthlyPlan(contract, year),
     })).filter(r => r.months.some(v => v !== undefined) || !r.contract.start_date ||
@@ -57,6 +61,7 @@ export function registerRows(registry, year, filters, partyName) {
     return contracts.filter(({ contract }) => matches(filters.search || '', [unit.name, unit.external_id,
       unit.complex, unit.building, unit.unit_number, unit.address, unit.municipality, ...owners, contract?.tenant, ...(contract?.plates || [])]))
       .map(({ contract, months }) => {
+        if (filters.owner) months = months.map((v,i)=>includesOwner(unit,i) ? v : undefined);
         const conflict = months.some((v, i) => v !== undefined && collisions[i]);
         const incomplete = Boolean(contract) && (conflict || months.includes(null) || !contract.start_date ||
           (contract.end_date && contract.start_date > contract.end_date));

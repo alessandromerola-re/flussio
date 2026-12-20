@@ -4,6 +4,8 @@ import { moduleWriteRoute, requireModuleRead, sendModuleError } from '../modules
 import { writeAuditLog } from '../services/audit.js';
 import { fail, identifier, newProperty, normalizeParty, normalizeUnit } from '../services/rentalRegistry.js';
 
+import { financialView, disburse } from '../services/rentalSettlements.js';
+import { saveOwnership } from '../services/rentalOwnership.js';
 import { handover } from '../services/rentalHandovers.js';
 import { collect, operators, operatorNameSql, saveOperator } from '../services/rentalReceipts.js';
 import { canAdjust, saveContract } from '../services/rentalContracts.js';
@@ -19,7 +21,7 @@ async function registry(db, company, user) {
       (SELECT name FROM companies WHERE id=$1) AS company_name,
       (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date::text AS today,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'sender_id',sender_id,'status',status,
-        'receipt_ids',receipt_ids,'prepared_at',prepared_at,'resolved_by',resolved_by,
+        'receipt_ids',receipt_ids,'net_lines',net_lines,'prepared_at',prepared_at,'resolved_by',resolved_by,
         'resolved_name',(SELECT ${operatorNameSql} FROM users u LEFT JOIN rental_operators o
           ON o.user_id=u.id AND o.company_id=$1 WHERE u.id=resolved_by),
         'resolved_at',resolved_at,'cents',(amount*100)::bigint) ORDER BY id DESC)
@@ -27,10 +29,20 @@ async function registry(db, company, user) {
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'name',name,'type',type) ORDER BY name,id)
         FROM accounts WHERE company_id=$1 AND is_active AND type IN ('cash','bank')),'[]'::jsonb) AS payment_accounts,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
-        'id',id,'contract_id',contract_id,'code',code,'issued_on',issued_on,
+        'id',id,'contract_id',contract_id,'code',code,'issued_on',issued_on,'kind',kind,'account_id',account_id,
+        'holder_id',COALESCE((SELECT h.resolved_by FROM rental_handovers h WHERE h.id=r.handover_id AND h.status='received'),operator_id),
+        'pending',EXISTS(SELECT 1 FROM rental_handovers h WHERE h.id=r.handover_id AND h.status='pending'),
         'internal_number',internal_number,'operator_id',operator_id,'operator_name',operator_name,
         'handover_id',handover_id,'method',method,'movement_id',movement_id,'cents',(amount*100)::bigint,'snapshot',snapshot)
-        ORDER BY id DESC) FROM rental_receipts WHERE company_id=$1),'[]'::jsonb) AS receipts,
+        ORDER BY id DESC) FROM rental_receipts r WHERE company_id=$1),'[]'::jsonb) AS receipts,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id',f.id,'kind',f.kind,'actor_id',f.actor_id,'actor_name',f.actor_name,'owner_id',f.owner_id,
+        'owner_name',f.owner_name,'code',f.code,'issued_on',f.issued_on,'created_at',f.created_at,
+        'cents',(f.amount*100)::bigint,'account_id',f.account_id,'movement_id',f.movement_id,'reason',f.reason,
+        'items',(SELECT jsonb_agg(jsonb_build_object('receipt_id',i.receipt_id,'cents',(i.amount*100)::bigint,
+          'lines',i.detail) ORDER BY i.receipt_id) FROM rental_outflow_items i
+          WHERE i.company_id=$1 AND i.outflow_id=f.id)) ORDER BY f.id DESC)
+        FROM rental_outflows f WHERE f.company_id=$1),'[]'::jsonb) AS outflows,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
         'id',c.id,'property_id',c.property_id,'tenant',CASE WHEN r.tenant_id IS NULL THEN t.name ELSE
           COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) END,
@@ -57,6 +69,9 @@ async function registry(db, company, user) {
         FROM rental_parties a WHERE a.company_id=$1), '[]'::jsonb) AS parties,
       COALESCE((SELECT jsonb_agg(to_jsonb(u) || jsonb_build_object(
         'name',p.name,'address',p.address,'external_id',p.external_id,'is_active',p.is_active,
+        'ownership',COALESCE((SELECT jsonb_agg(jsonb_build_object('month',to_char(h.valid_from,'YYYY-MM'),
+            'shares',h.shares) ORDER BY h.valid_from DESC) FROM rental_ownership h
+          WHERE h.company_id=u.company_id AND h.property_id=u.property_id),'[]'::jsonb),
         'shares', COALESCE((SELECT jsonb_agg(jsonb_build_object(
             'party_id',s.party_id,'share',s.share::text) ORDER BY s.party_id)
           FROM rental_shares s WHERE s.company_id=u.company_id AND s.property_id=u.property_id),'[]'::jsonb)
@@ -69,7 +84,7 @@ async function registry(db, company, user) {
           AND NOT EXISTS (SELECT 1 FROM rental_units u WHERE u.company_id=$1 AND u.property_id=p.id)
         ), '[]'::jsonb) AS available
   `, [company,user.user_id,!!user.is_super_admin]);
-  return { ...result.rows[0], ...await operators(db,company,user), can_adjust_month: await canAdjust(db, user) };
+  return financialView({ ...result.rows[0], ...await operators(db,company,user), can_adjust_month: await canAdjust(db, user) });
 }
 
 router.get('/', requireModuleRead(capabilities), async (req, res) => {
@@ -132,7 +147,9 @@ async function saveParty(db, company, id, body) {
   const result = await persist(db, company, id, body.revision, 'rental_parties', 'id', party);
   // Serialize with the owner eligibility check performed by saveUnit.
   if (id && party.role === 'tenant') {
-    const shares = await db.query('SELECT 1 FROM rental_shares WHERE company_id=$1 AND party_id=$2 LIMIT 1', [company,id]);
+    const shares = await db.query(`SELECT 1 FROM rental_ownership h
+      WHERE h.company_id=$1 AND h.shares @> jsonb_build_array(jsonb_build_object('party_id',$2::int))
+      LIMIT 1`,[company,id]);
     if (shares.rowCount) fail('RENTAL_OWNER_IN_USE', 409);
   }
   if (id && party.role === 'owner') {
@@ -188,6 +205,7 @@ async function saveUnit(db, company, id, body) {
   }
   if (changed.length) result.meta.changed.push(...changed);
   result.meta.shares = { before: before.rows, after: shares };
+  result.meta.shares.from = await saveOwnership(db,company,property,before.rows,shares,body.shares_from);
   return { entityType: 'rental_unit', ...result };
 }
 
@@ -202,6 +220,11 @@ router.post('/receipts', moduleWriteRoute(['properties','property_links','financ
   const receipt = await collect(db,req.companyId,req.user,req.body);
   return { status:receipt.replay ? 200 : 201, body:{ receipt_id:receipt.id, ...await registry(db,req.companyId,req.user) } };
 }, 'write', true));
+router.post('/outflows', moduleWriteRoute(['properties','property_links','finance'], async (req, db) => {
+  const snapshot = await registry(db,req.companyId,req.user);
+  const op = await disburse(db,req.companyId,req.body,snapshot);
+  return { status:op.replay ? 200 : 201, body:{ outflow_id:op.id, ...await registry(db,req.companyId,req.user) } };
+},'write',true));
 const changeCustody = moduleWriteRoute(['properties','finance'], async (req,db) => {
   const id = req.params.id === undefined ? null : identifier(req.params.id);
   await handover(db,req.companyId,req.user,id,req.body);

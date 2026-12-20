@@ -1,0 +1,187 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import app from '../src/app.js';
+import { close, query, resetDb, seedLegacyModules } from './_db.js';
+
+let server, base, company, other, operator, viewer, admin, outsider;
+
+async function request(path = '', data, actor = operator, method = data ? 'POST' : 'GET', target = company) {
+  const token = jwt.sign({ user_id: actor, default_company_id: target }, process.env.JWT_SECRET);
+  const response = await fetch(base + path, { method, headers: { Authorization: 'Bearer ' + token,
+    'X-Company-Id': String(target), 'Content-Type': 'application/json' },
+  body: data ? JSON.stringify(data) : undefined });
+  return { status: response.status, body: response.status===204 ? null : await response.json() };
+}
+
+test.before(async () => {
+  process.env.JWT_SECRET ||= 'test_rental_registry';
+  await resetDb({ modules: true });
+  [company, other] = (await query("INSERT INTO companies(name) VALUES ('Test A'),('Test B') RETURNING id")).rows.map(r => r.id);
+  for (const id of [company, other]) await seedLegacyModules(id);
+  [operator, viewer, admin, outsider] = (await query(`INSERT INTO users(company_id,email,password_hash,role)
+    VALUES ($1,'operator@local.example','x','operatore'),($1,'viewer@local.example','x','viewer'),
+    ($1,'admin@local.example','x','admin'),($2,'other@local.example','x','admin') RETURNING id`,
+  [company, other])).rows.map(r => r.id);
+  server = app.listen(0);
+  await new Promise(resolve => server.once('listening', resolve));
+  base = 'http://127.0.0.1:' + server.address().port + '/api/rentals';
+});
+test.after(async () => {
+  if (server) await new Promise(resolve => server.close(resolve));
+  await close();
+});
+
+const nonce = () => randomBytes(16).toString('hex');
+
+let boss, lease, unit, cash, bank, first, second;
+const debit = (kind,r,cents,extra={})=>({kind,receipt_id:r.id,cents,reason:'Prova',request_key:nonce(),...extra});
+const out = (data,actor=boss)=>request('/outflows',data,actor);
+const receive = (id,cents)=>request('/handovers/'+id,{action:'received',cents},boss,'PUT');
+const prepare = (r,cents)=>request('/handovers',{receipt_ids:[r.id],cents});
+const collect = (months,cents,account=cash,actor=operator)=>request('/receipts',{
+  contract_id:lease,revision:1,method:account===cash?'cash':'bank',account_id:account,months,cents,
+  kind:months.length?'rent':'deposit',request_key:nonce()},actor);
+const view = async()=> (await request('',null,boss)).body;
+const balance = async id=>Number((await query('SELECT balance FROM accounts WHERE id=$1',[id])).rows[0].balance);
+const payout = (owner_id,rows)=>({kind:'payout',owner_id,request_key:nonce(),selections:rows.map(({receipt_id,lines})=>({receipt_id,lines})),
+  cents:rows.reduce((s,x)=>s+x.cents,0)});
+
+test('set up a 60 EUR lease and a change of ownership effective in July', async()=>{
+  boss = (await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
+    VALUES ($1,'manager@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
+  [cash,bank]=(await query(`INSERT INTO accounts(company_id,name,type) VALUES
+    ($1,'Cash','cash'),($1,'Bank','bank') RETURNING id`,[company])).rows.map(a=>a.id);
+  const party = async(role,last_name)=>(await request('/parties',{role,kind:'person',first_name:'Demo',last_name})).body.saved_id;
+  first=await party('owner','A');
+  second=await party('owner','B');
+  const tenant_id=await party('tenant','C');
+  unit=(await request('/units',{name:'Box 4',kind:'garage',shares:[{party_id:first,share:'100'}]})).body.saved_id;
+  const u=await request('/units/'+unit,{revision:1,kind:'garage',shares_from:'2024-07',
+    shares:[{party_id:first,share:40},{party_id:second,share:60}]},boss,'PUT');
+  assert.equal(u.status,200,JSON.stringify(u.body));
+  assert.equal(u.body.units[0].ownership.length,2);
+  lease=(await request('/contracts',{property_id:unit,tenant_id,start_date:'2024-06-01',first_due:'2024-06',
+    monthly_rent:'60',deposit:'120'})).body.saved_id;
+  assert.equal((await request('/operators/'+operator,{enabled:true,name:'Prova'},boss,'PUT')).status,200);
+});
+
+test('deposits never pay rent or become owner funds, return only from custody and within balance',async()=>{
+  const dep=await collect([],12000);
+  assert.equal(dep.status,201,JSON.stringify(dep.body));
+  const r=dep.body.receipts[0];
+  assert.equal(r.kind,'deposit');
+  assert.equal((await collect([],1)).status,409);
+  assert.equal((await query('SELECT * FROM rental_paid_months')).rowCount,0);
+  assert.equal((await request('/contracts/'+lease,{action:'details',revision:1,deposit:'10',reason:'Test'},boss,'PUT')).status,409);
+  assert.equal((await out(debit('refund',r,100))).status,409);
+  assert.equal((await out(debit('expense',r,100),operator)).status,409);
+  const pending=await prepare(r,12000);
+  assert.equal((await receive(pending.body.handovers[0].id,12000)).status,200);
+  assert.deepEqual((await view()).owner_due,[]);
+  assert.equal((await out(debit('refund',r,500),operator)).status,403);
+  const refund=debit('refund',r,7500);
+  const attempts=await Promise.all([out(refund),out(refund)]);
+  assert.deepEqual(attempts.map(x=>x.status).sort(),[200,201]);
+  assert.equal((await out({...refund,cents:1})).status,409);
+  assert.equal((await out(debit('refund',r,4501))).status,409);
+  assert.equal((await out(debit('reverse',r,12000))).status,409);
+  assert.equal((await out(debit('refund',r,4500))).status,201);
+  assert.equal(await balance(cash),0);
+});
+
+test('costs reduce custody and gross rent exactly once, payout follows the month and freezes each share',async()=>{
+  const pay=await collect(['2024-06','2024-07'],12000);
+  const r=pay.body.receipts[0];
+  assert.equal((await out(debit('expense',r,1))).status,409);
+  assert.equal((await out(debit('expense',r,1000,{reason:' '}),operator)).status,400);
+  const fee=await out(debit('expense',r,1000),operator);
+  assert.equal(fee.status,201,JSON.stringify(fee.body));
+  assert.equal(fee.body.receipts[0].balance_cents,11000);
+  assert.equal((await prepare(r,12000)).status,409);
+  assert.equal((await view()).owner_due.length,0);
+  const hand=(await prepare(r,11000)).body.handovers[0];
+  assert.equal(hand.net_lines[r.id],11000);
+  assert.equal((await out(debit('expense',r,100),operator)).status,409);
+  assert.equal((await receive(hand.id,11000)).status,200);
+  const rows=(await view()).owner_due;
+  assert.deepEqual(rows.map(x=>[x.owner_id,x.cents]),[[first,7700],[second,3300]]);
+  const a=payout(first,[rows[0]]);
+  assert.equal((await out(a,operator)).status,403);
+  assert.equal((await out({...a,cents:999})).status,409);
+  assert.equal((await out({...a,selections:[{receipt_id:r.id,lines:[]}]})).status,409);
+  const done=await out(a);
+  assert.equal(done.status,201);
+  assert.equal(done.body.outflows[0].items[0].lines[1].expense,200);
+  assert.equal((await out({...a,request_key:nonce()})).status,409);
+  assert.equal((await out(debit('expense',r,1))).status,409);
+  assert.equal((await request('/units/'+unit,{revision:2,kind:'garage',shares_from:'2024-07',
+    shares:[{party_id:first,share:100}]},boss,'PUT')).status,409);
+  assert.equal((await out(payout(second,[rows[1]]))).status,201);
+  assert.equal(await balance(cash),0);
+  assert.equal((await view()).owner_due.length,0);
+  assert.equal((await query("SELECT * FROM transactions WHERE rental_code IS NULL")).rowCount,0);
+});
+
+test('reversals are compensating entries, keep the old document and open the original months once',async()=>{
+  const r=(await collect(['2024-08'],6000,bank)).body.receipts[0];
+  const undo=debit('reverse',r,6000);
+  assert.equal((await out(undo,viewer)).status,403);
+  assert.equal((await out(undo,operator)).status,403);
+  assert.equal((await request('/outflows',undo,boss,'POST',other)).status,404);
+  assert.equal((await out({...undo,reason:''})).status,400);
+  assert.equal((await out({...undo,cents:5999})).status,409);
+  const both=await Promise.all([out(undo),out({...undo,request_key:nonce()})]);
+  assert.deepEqual(both.map(x=>x.status).sort(),[201,409]);
+  assert.equal(await balance(bank),0);
+  const again=await collect(['2024-08'],6000,bank);
+  assert.equal(again.status,201);
+  assert.equal(again.body.receipts.find(x=>x.id===r.id).reversed,true);
+  assert.notEqual(again.body.receipts[0].code,r.code);
+  assert.equal((await query("SELECT * FROM audit_log WHERE action='rental.reverse'")).rowCount,1);
+  assert.equal((await query('SELECT * FROM transactions WHERE id=$1',[r.movement_id])).rowCount,1);
+});
+
+test('multiple bank receipts settle only once and the operator cannot see the manager payout history',async()=>{
+  const pay=await collect(['2024-09'],6000,bank);
+  assert.equal(pay.status,201);
+  const due=(await view()).owner_due.filter(x=>x.owner_id===second);
+  assert.equal(due.length,2);
+  const batch=payout(second,due);
+  assert.equal((await out({...batch,selections:[batch.selections[0],batch.selections[0]]})).status,400);
+  const posted=await out(batch);
+  assert.equal(posted.status,201);
+  assert.equal(posted.body.outflows[0].items.length,2);
+  assert.equal(posted.body.outflows[0].cents,7200);
+  assert.equal((await out(batch)).status,200);
+  assert.equal((await out({...batch,request_key:nonce()})).status,409);
+  assert.equal(await balance(bank),48);
+  const scoped=(await request()).body;
+  assert.ok(scoped.outflows.length>0 && scoped.outflows.every(o=>o.actor_id===operator));
+  assert.deepEqual(scoped.owner_due,[]);
+  assert.equal(scoped.receipts[0].balance_cents,2400);
+  assert.equal((await out(payout(first,posted.body.owner_due))).status,201);
+  assert.equal(await balance(bank),0);
+});
+
+test('missing historical shares block payment until the gap is filled without changing later owners',async()=>{
+  const setShares=(revision,shares_from,shares)=>request('/units/'+unit,
+    {revision,kind:'garage',shares_from,shares},boss,'PUT');
+  assert.equal((await setShares(2,'2024-10',[])).status,200);
+  assert.equal((await setShares(3,'2024-11',[{party_id:second,share:100}])).status,200);
+  assert.equal((await collect(['2024-10','2024-11'],12000,bank)).status,201);
+  const before=await view();
+  assert.equal(before.receipts[0].missing_shares,true);
+  assert.deepEqual(before.owner_due,[]);
+  const corrected=await setShares(4,'2024-10',[{party_id:first,share:100}]);
+  assert.equal(corrected.status,200);
+  assert.equal(corrected.body.units[0].shares[0].party_id,second);
+  assert.deepEqual(corrected.body.owner_due.map(x=>[x.owner_id,x.cents]),[[first,6000],[second,6000]]);
+});
+
+test('allocation preserves the last cent even for large weights',async()=>{
+  const { apportion }=await import('../src/services/rentalSettlements.js');
+  assert.deepEqual(apportion(1,[50,50]),[1,0]);
+  assert.deepEqual(apportion(999999999999,[500000000000,499999999999]),[500000000000,499999999999]);
+});
