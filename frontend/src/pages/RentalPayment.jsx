@@ -95,9 +95,9 @@ function PaymentForm({ registry, contract, month, unit, label, close, saved, cho
       <div className="payment-months">
         {yearOptions(contract,year,index).map((line,i)=><button type="button" key={line.month}
           aria-pressed={selected(line)} disabled={!line.available} onClick={()=>toggle(line)}
-          aria-label={monthLabel(line.month)+' · '+(line.paid ? label('paid') : line.cents==null?'—':euro(line.cents))}>
+          aria-label={monthLabel(line.month)+' · '+(line.mark ? label(line.mark) : line.paid ? label('paid') : line.cents==null?'—':euro(line.cents))}>
           <span>{monthName.format(new Date(year,i,1))} {selected(line) && '✓'}</span>
-          <strong>{line.paid ? label('paid') : line.cents==null ? '—' : euro(line.cents)}</strong>
+          <strong>{line.mark ? label(line.mark) : line.paid ? label('paid') : line.cents==null ? '—' : euro(line.cents)}</strong>
         </button>)}
       </div>
       </>}

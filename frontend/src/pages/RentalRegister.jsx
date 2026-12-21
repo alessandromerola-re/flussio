@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { openingMark } from '../utils/rentalOpening.js';
 import { Arrears } from './RentalOverview.jsx';
 import { filterPositions, forecastLines } from '../utils/rentalBalances.js';
 import { MONTHS, monthKey, registerRows } from '../utils/rentalRegister.js';
@@ -22,7 +23,7 @@ function YearPicker({ year, update, label }) {
   </div>;
 }
 
-export default function RentalRegister({ registry, label, open, openContract, openReceipt, writable, tab, year, setYear, search,
+export default function RentalRegister({ registry, label, open, openContract, openReceipt, openSource, writable, tab, year, setYear, search,
   setSearch, positions, collect, profile, owner, setOwner }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
@@ -59,6 +60,17 @@ export default function RentalRegister({ registry, label, open, openContract, op
   function monthCell(contract, cents, index) {
     const key = monthKey(year, index+1);
     const receipt = paid.get(contract?.id+'/'+key);
+    const mark = !receipt && cents>0 && openingMark(contract,key);
+    if (mark) {
+      const covered = mark==='openingPaid' || mark==='openingAdvance';
+      return <td key={key} className="rent-planned">
+        <button type="button" className={'lease-month '+(covered?'paid':'opening-check')}
+          title={label(mark)} aria-label={[contract.tenant,period(key),euro.format(cents/100),label(mark)].join(' · ')}
+          onClick={()=>openSource({contract,month:key,mark,cents})}>
+          {decimal.format(cents/100)} {covered ? mark==='openingPaid'?'P':'A' : '?'}
+        </button>
+      </td>;
+    }
     const special = contract?.prices?.find(p => p.month === key && p.kind === 'exception');
     const change = contract?.prices?.find(p => p.month === key && p.kind === 'rate');
     const direct = collect && cents>0 && contract?.first_due && !review.has(contract.id);
@@ -116,6 +128,8 @@ export default function RentalRegister({ registry, label, open, openContract, op
         {register && semester && ' · '+label(semester==='first'?'firstHalf':'secondHalf')}</strong>
       <span>{label(report ? 'forecastHint' : register ? collect ? 'registerHint' : 'registerReadHint' : 'contractsHint')}</span>
       {register && paid.size>0 && <span className="rent-ok">✓ {label('paidHint')}</span>}
+      {register && rows.some(r=>r.contract?.opening && r.contract.opening.status!=='cancelled') &&
+        <span>{label('openingLegend')}</span>}
       {register && rows.some(r => r.contract?.prices?.length) && <span>{label('symbols')}</span>}
       {owner && <span className="rent-owner-filter">{owners.filter(p=>p.id===Number(owner)).map(partyName)} · {label('grossHint')}</span>}
       {crossYear && registry.today && <span>{label('arrearsHint')} · {period(registry.today)}</span>}

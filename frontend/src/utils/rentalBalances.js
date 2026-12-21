@@ -1,3 +1,4 @@
+import { openingMark } from './rentalOpening.js';
 import { matches, keyOf } from './rentalLocations.js';
 import { monthKey, monthlyPlan, sharesAt } from './rentalRegister.js';
 import { receiptIndex, totalCents } from './rentalReceipts.js';
@@ -35,7 +36,7 @@ export function balances(registry) {
           position.review = true;
           position.reason ||= 'RENTAL_AMOUNT';
         }
-        if (cents>0 && !paid.has(contract.id+'/'+month)) {
+        if (cents>0 && !paid.has(contract.id+'/'+month) && !openingMark(contract,month)) {
           position.lines.push({ month, cents, current:month===cutoff });
         }
       });

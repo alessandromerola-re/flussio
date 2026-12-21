@@ -9,7 +9,7 @@ import itLabels from '../src/i18n/it.json';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => itLabels[key] || key }) }));
 vi.mock('../src/services/api.js', () => ({ api: {
-  getRentals: vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
+  getRentals: vi.fn(), saveRentalOpening:vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
 } }));
 const parties = [
   { id: 1, kind: 'person', role: 'owner', first_name: 'Ada', last_name: 'Test' },
@@ -721,4 +721,115 @@ it('links the manager checks to held deposits and the expanded unallocated list'
   expect(screen.getByText(/Sospesi senza attribuzione/).parentElement.open).toBe(true);
   expect(button('Modifica quote')).toBeTruthy();
   expect(api.rentalOutflow).not.toHaveBeenCalled();
+});
+
+const openingState=(status,entries,extra={})=>({...finance,company_id:7,can_adjust_month:true,
+  contracts:[{...lease,opening:status ? {cutoff:'2027-01',entries,status,version:1,contract_revision:1} : null}],...extra});
+const paper={state:'paid',source:'Quaderno pag. 8',cents:6000};
+const openInitial=async()=>{
+  fireEvent.click(await screen.findByRole('button',{name:'Situazione iniziale'}));
+  fireEvent.click(button(/Prova SRL.*Box 12/));
+  return within(screen.getByRole('dialog',{name:'Situazione iniziale'}));
+};
+
+it('saves a paper range with an exception and an advance across years as a draft',async()=>{
+  const state=openingState(null,{}, {can_adjust_month:false});
+  api.getRentals.mockResolvedValueOnce(state);
+  api.saveRentalOpening.mockResolvedValueOnce(state);
+  setup();
+  const dialog=await openInitial();
+  expect(dialog.getByLabelText('Anno').value).toBe('2024');
+  fireEvent.click(button('Seleziona mesi da classificare'));
+  fireEvent.click(dialog.getByRole('button',{name:/^giu .*Da classificare/i}));
+  fill(dialog.getByLabelText('Riferimento o motivo'),paper.source);
+  fireEvent.click(button('Pagato su carta'));
+  fill(dialog.getByLabelText('Anno'),'2027');
+  fireEvent.click(dialog.getByRole('button',{name:/^gen .*Ordinario/i}));
+  expect(button('Da incassare').disabled).toBe(true);
+  fireEvent.click(button('Pagato in anticipo'));
+  expect(screen.queryByRole('button',{name:'Verifica e conferma'})).toBeNull();
+  fireEvent.click(button('Salva bozza'));
+  await screen.findByText(/Bozza salvata/);
+  const [id,payload]=api.saveRentalOpening.mock.calls[0];
+  expect(id).toBe(21);
+  expect(payload).toMatchObject({company_id:7,revision:1,version:0,action:'draft',cutoff:'2027-01'});
+  expect(Object.keys(payload.entries)).toHaveLength(31);
+  expect(payload.entries['2024-06']).toBeUndefined();
+  expect(payload.entries['2027-01']).toEqual(paper);
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('previews the complete draft before activation and follows paper references from the register',async()=>{
+  const entries={'2026-11':paper,'2026-12':{...paper,state:'review'},'2027-01':paper};
+  const initial=openingState('draft',entries);
+  initial.contracts[0].first_due='2026-11-01';
+  api.getRentals.mockResolvedValueOnce(initial);
+  api.saveRentalOpening.mockResolvedValueOnce({...initial,contracts:[{...initial.contracts[0],
+    opening:{...initial.contracts[0].opening,status:'confirmed',version:2}}]});
+  setup();
+  await openInitial();
+  fireEvent.click(button('Verifica e conferma'));
+  expect(api.saveRentalOpening).not.toHaveBeenCalled();
+  fireEvent.click(button('Conferma situazione iniziale'));
+  await screen.findByText(/Situazione iniziale confermata/);
+  fireEvent.click(button('Registro'));
+  fireEvent.click(button(/11\/2026 .*Pagato su carta/));
+  expect(within(screen.getByRole('dialog')).getByText(paper.source)).toBeTruthy();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Registra incasso'));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/Prova SRL/}));
+  expect(button(/^11\/2026/).disabled).toBe(true);
+  expect(button(/^12\/2026/).disabled).toBe(true);
+  fill(within(screen.getByRole('dialog')).getByLabelText('Anno'),'2027');
+  expect(button(/^01\/2027/).disabled).toBe(true);
+  expect(button(/^02\/2027/).disabled).toBe(false);
+});
+
+it('keeps the opening schedule read-only for a viewer even with manager data',async()=>{
+  api.getRentals.mockResolvedValueOnce(openingState('draft',{'2026-12':paper}));
+  setup({role:'viewer'});
+  const dialog=await openInitial();
+  expect(dialog.queryByText(/Salva bozza|Annulla bozza|Verifica e conferma/)).toBeNull();
+  expect(dialog.queryByLabelText('Riferimento o motivo')).toBeNull();
+});
+
+it('opens a protected draft directly from the new lease dialog',async()=>{
+  api.getRentals.mockResolvedValueOnce({...registry,company_id:7,today:'2026-12-21'});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Contratti'}));
+  fireEvent.click(button('Nuovo contratto'));
+  const modal=within(screen.getByRole('dialog'));
+  const input=k=>modal.getByLabelText(itLabels['rentals.'+k]);
+  fill(input('tenant'),'2');
+  fill(input('start_date'),'2022-05-10');
+  fill(input('first_due'),'2024-06');
+  fill(input('rentEuro'),'60');
+  fireEvent.click(input('openingFromBook'));
+  expect(input('openingCutoff').value).toBe('2027-01');
+  api.saveRentalContract.mockResolvedValueOnce({...openingState('draft',{}),saved_id:21});
+  fireEvent.click(modal.getByRole('button',{name:'Salva'}));
+  const draft=within(await screen.findByRole('dialog',{name:'Situazione iniziale'}));
+  expect(draft.getByLabelText('Anno').value).toBe('2024');
+  expect(api.saveRentalContract.mock.calls[0][1].opening).toMatchObject({cutoff:'2027-01',company_id:7});
+  expect(draft.getByRole('button',{name:'Verifica e conferma'}).disabled).toBe(true);
+});
+
+it('requires a reason to correct confirmed months and shows both values before submitting',async()=>{
+  const state=openingState('confirmed',{'2026-12':paper});
+  state.contracts[0].first_due='2026-12-01';
+  api.getRentals.mockResolvedValueOnce(state);
+  api.saveRentalOpening.mockResolvedValueOnce(state);
+  setup();
+  const dialog=await openInitial();
+  fireEvent.click(dialog.getByRole('button',{name:/^dic .*Pagato su carta/i}));
+  fill(dialog.getByLabelText('Riferimento o motivo'),'Pagina 8, da incassare');
+  fireEvent.click(button('Da incassare'));
+  fireEvent.click(button('Verifica e conferma'));
+  expect(button('Conferma rettifica').disabled).toBe(true);
+  expect(dialog.getByText(/Quaderno pag. 8.*→.*Pagina 8, da incassare/)).toBeTruthy();
+  fill(dialog.getByLabelText('Motivo della modifica'),'Riga sbagliata');
+  fireEvent.click(button('Conferma rettifica'));
+  await waitFor(()=>expect(api.saveRentalOpening).toHaveBeenCalledWith(21,expect.objectContaining({
+    reason:'Riga sbagliata',action:'correct',version:1,
+  })));
 });

@@ -1,3 +1,4 @@
+import { openingMark } from './rentalOpening.js';
 import { monthKey, monthlyPlan } from './rentalRegister.js';
 
 export const euro = cents => (cents/100).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
@@ -24,7 +25,8 @@ export function yearOptions(contract, year, index) {
   return monthlyPlan(contract,year).map((cents,i) => {
     const month = monthKey(year,i+1);
     const paid = index.has(contract.id+'/'+month);
-    return { month,cents,paid,available:!paid && cents>0 };
+    const mark = !paid && cents>0 && openingMark(contract,month);
+    return { month,cents,paid,available:!paid && !mark && cents>0,...(mark ? {mark} : {}) };
   });
 }
 

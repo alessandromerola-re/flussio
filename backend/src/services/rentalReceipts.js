@@ -39,7 +39,7 @@ export async function saveOperator(db, company, id, body, user) {
 }
 
 // Single source of truth for receipts and future contract changes. Never trust a client total.
-const priceAt = `COALESCE((SELECT f.amount FROM rental_prices f
+export const priceAt = `COALESCE((SELECT f.amount FROM rental_prices f
   WHERE f.company_id=c.company_id AND f.contract_id=c.id AND
     ((f.kind='exception' AND f.month=m.month) OR (f.kind='rate' AND f.month<=m.month))
   ORDER BY (f.kind='exception') DESC,f.month DESC LIMIT 1),c.monthly_rent)`;
@@ -140,15 +140,20 @@ export async function collect(db, company, user, body) {
   if (!lease) fail('NOT_FOUND',404);
   if (lease.revision!==body.revision) fail('RENTAL_STALE',409);
   const {rows:lines} = await db.query(`SELECT to_char(m.month,'YYYY-MM') AS month,
-      (${priceAt} * 100)::bigint::text AS cents,paid.receipt_id
+      (${priceAt} * 100)::bigint::text AS cents,paid.month AS covered,
+      v.status,v.cutoff > m.month AS historical,v.entries->to_char(m.month,'YYYY-MM')->>'state' AS mark
     FROM unnest($3::date[]) AS m(month)
     JOIN rental_terms r ON r.company_id=$1 AND r.contract_id=$2
     JOIN contracts c ON c.company_id=r.company_id AND c.id=r.contract_id
+    LEFT JOIN LATERAL (SELECT status,cutoff,entries FROM rental_openings
+      WHERE company_id=r.company_id AND contract_id=r.contract_id ORDER BY version DESC LIMIT 1) v ON true
     LEFT JOIN rental_paid_months paid ON paid.company_id=r.company_id AND paid.contract_id=r.contract_id AND paid.month=m.month
     WHERE m.month>=r.first_due AND (c.end_date IS NULL OR m.month<=c.end_date) ORDER BY m.month`,
   [company,contract,months.map(m=>m+'-01')]);
   if (lines.length!==months.length) fail('RENTAL_PERIOD');
-  if (lines.some(l=>l.receipt_id)) fail('RENTAL_ALREADY_PAID',409);
+  if (lines.some(l=>l.covered)) fail('RENTAL_ALREADY_PAID',409);
+  if (lines.some(l=>l.status==='draft' ? l.historical || l.mark :
+      l.status==='confirmed' && l.historical && l.mark!=='due')) fail('RENTAL_OPENING_BLOCKED',409);
   const items = lines.map(l=>({ month:l.month,cents:Number(l.cents) }));
   if (kind==='deposit') {
     if (await heldDeposit(db,company,contract) + body.cents > Number(lease.deposit_limit)) fail('RENTAL_DEPOSIT_LIMIT',409);
