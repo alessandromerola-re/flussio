@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import { Editor, PartyEditor, partyName, unitLocation, useForm } from './RentalForms.jsx';
+import { requestKey } from '../utils/rentalReceipts.js';
 import { rentAt } from '../utils/rentalRegister.js';
 
 const decimal = n => String(n ?? '').replace('.', ',');
@@ -64,6 +65,8 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
   const euro = value => new Intl.NumberFormat(locale, { style:'currency', currency:'EUR' }).format(Number(value));
   const editing = Boolean(item.id);
+  const [fromBook,setFromBook]=useState(false);
+  const [cutoff,setCutoff]=useState('2027-01');
   const [adding, setAdding] = useState(false);
   const [action, setAction] = useState(editing ? '' : 'create');
   const [remove, setRemove] = useState(false);
@@ -98,6 +101,7 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
     const payload = editing ? { action, revision: item.revision, reason, ...changes } :
       { property_id, tenant_id, start_date, end_date: end_date || null, first_due: first_due || start_date.slice(0,7),
         monthly_rent, ...items };
+    if (!editing && fromBook) payload.opening={company_id:registry.company_id,cutoff,request_key:requestKey()};
     const result = await api.saveRentalContract(item.id, payload);
     saved(result, editing ? (price ? month : null) : payload.first_due);
   };
@@ -126,6 +130,15 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
         {field('monthly_rent', { ...amountField, required:true, caption:'rentEuro', placeholder:'60,00' })}
         {field('first_due', { type:'month', min:values.start_date.slice(0,7) || '1900-01', max:values.end_date.slice(0,7) || '9999-12' })}
         <p className="rent-wide rent-note">{label('openingHint')}</p>
+        <label className="rent-wide opening-from-book">
+          <input type="checkbox" checked={fromBook} onChange={event=>setFromBook(event.target.checked)}/>
+          {label('openingFromBook')}
+        </label>
+        {fromBook && <>
+          <label>{label('openingCutoff')}<input required type="month" min="1900-01" max="9999-12"
+            value={cutoff} onChange={event=>setCutoff(event.target.value)}/></label>
+          <p className="rent-note">{label('openingDraftHint')}</p>
+        </>}
         <details className="rent-wide rent-cadastre">
           <summary>{label('leaseExtras')}</summary>
           <div className="rent-fields"><Equipment {...{ field,label }} /></div>

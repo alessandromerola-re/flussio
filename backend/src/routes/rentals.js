@@ -8,6 +8,7 @@ import { financialView, disburse } from '../services/rentalSettlements.js';
 import { saveOwnership } from '../services/rentalOwnership.js';
 import { handover } from '../services/rentalHandovers.js';
 import { collect, operators, operatorNameSql, saveOperator } from '../services/rentalReceipts.js';
+import { saveOpening } from '../services/rentalOpenings.js';
 import { canAdjust, saveContract } from '../services/rentalContracts.js';
 
 const router = express.Router();
@@ -18,6 +19,7 @@ const capabilities = ['properties'];
 async function registry(db, company, user) {
   const result = await db.query(`
     SELECT
+      $1::int AS company_id,
       (SELECT name FROM companies WHERE id=$1) AS company_name,
       (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date::text AS today,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'sender_id',sender_id,'status',status,
@@ -47,6 +49,15 @@ async function registry(db, company, user) {
         'id',c.id,'property_id',c.property_id,'tenant',CASE WHEN r.tenant_id IS NULL THEN t.name ELSE
           COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) END,
         'tenant_id',r.tenant_id,'first_due',r.first_due,'revision',r.revision,
+        'opening',(SELECT jsonb_build_object('version',v.version,'status',v.status,
+          'cutoff',to_char(v.cutoff,'YYYY-MM'),'entries',v.entries,'contract_revision',v.contract_revision,
+          'history',(SELECT jsonb_agg(jsonb_build_object('action',h.action,'operator_name',${operatorNameSql},
+            'at',h.created_at,'meta',h.meta) ORDER BY h.id DESC) FROM audit_log h
+            LEFT JOIN users u ON u.id=h.user_id
+            LEFT JOIN rental_operators o ON o.company_id=h.company_id AND o.user_id=h.user_id
+            WHERE h.company_id=v.company_id AND h.entity_type='rental_opening' AND h.entity_id=v.contract_id::text))
+          FROM rental_openings v WHERE v.company_id=r.company_id AND v.contract_id=r.contract_id
+          ORDER BY v.version DESC LIMIT 1),
         'deposit',c.deposit::text,'plates',r.plates,'keys_given',r.keys_given,'remotes_given',r.remotes_given,
         'prices',COALESCE((SELECT jsonb_agg(jsonb_build_object('month',to_char(f.month,'YYYY-MM'),
           'kind',f.kind,'amount',f.amount::text) ORDER BY f.month,f.kind)
@@ -213,9 +224,23 @@ router.post('/parties', save(saveParty));
 router.put('/parties/:id', save(saveParty));
 router.post('/units', save(saveUnit));
 router.put('/units/:id', save(saveUnit));
-router.post('/contracts', save(saveContract));
+router.post('/contracts', save(async (db,company,id,body,user)=>{
+  const event=await saveContract(db,company,id,body,user);
+  // A lease brought over from paper can start on hold in this same transaction.
+  if (body.opening) {
+    await saveOpening(db,company,event.entityId,{
+      action:'draft',company_id:body.opening.company_id,request_key:body.opening.request_key,
+      cutoff:body.opening.cutoff,entries:{},receipts:{},version:0,revision:1,
+    },user);
+  }
+  return event;
+}));
 router.put('/contracts/:id', save(saveContract));
 router.put('/operators/:id', save(saveOperator));
+router.post('/contracts/:id/opening', moduleWriteRoute(capabilities, async (req, db) => {
+  const result = await saveOpening(db,req.companyId,identifier(req.params.id),req.body,req.user);
+  return {body:{...result,...await registry(db,req.companyId,req.user)}};
+},'write',true));
 router.post('/receipts', moduleWriteRoute(['properties','property_links','finance'], async (req, db) => {
   const receipt = await collect(db,req.companyId,req.user,req.body);
   return { status:receipt.replay ? 200 : 201, body:{ receipt_id:receipt.id, ...await registry(db,req.companyId,req.user) } };

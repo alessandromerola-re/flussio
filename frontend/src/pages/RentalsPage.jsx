@@ -9,6 +9,7 @@ import { cashHistory } from '../utils/rentalReview.js';
 import { monthLabel } from '../utils/rentalReceipts.js';
 import { ManagerOverview, PartyProfile } from './RentalOverview.jsx';
 import { matches } from '../utils/rentalLocations.js';
+import RentalOpening, { OpeningSource } from './RentalOpening.jsx';
 import RentalRegister from './RentalRegister.jsx';
 import RentalContractEditor from './RentalContractEditor.jsx';
 import RentalPayment from './RentalPayment.jsx';
@@ -20,7 +21,7 @@ import '../styles/rentalReceipts.css';
 import '../styles/rentalSettlements.css';
 import '../styles/rentalOverview.css';
 
-const sections = ['register', 'units', 'parties', 'contracts', 'receipts', 'cash', 'statements'];
+const sections = ['register', 'units', 'parties', 'contracts', 'receipts', 'cash', 'statements', 'opening'];
 
 function RentalList({ registry, isUnits, search, filter, open, label }) {
   const { parties, units } = registry;
@@ -85,6 +86,7 @@ export default function RentalsPage() {
   const [contractEditor, setContractEditor] = useState(null);
   const [message, setMessage] = useState('');
   const [payment,setPayment] = useState(null);
+  const [source,setSource] = useState(null);
   const [receipt,setReceipt] = useState(null);
   const [outflow,setOutflow] = useState(null);
   const [operation,setOperation] = useState(null);
@@ -150,6 +152,11 @@ export default function RentalsPage() {
     setRegistry(data);
     setContractEditor(null);
     if (!person && month) setYear(Number(month.slice(0,4)));
+    if (!contractEditor.item.id && data.contracts?.some(c=>c.id===data.saved_id && c.opening?.status==='draft')) {
+      switchTab('opening',data.saved_id);
+      setMessage('openingSaved');
+      return;
+    }
     if (!contractEditor.item.id) switchTab('register');
     setMessage('contractSaved');
   }
@@ -202,7 +209,8 @@ export default function RentalsPage() {
           <button aria-pressed={!owners} onClick={()=>setOwners(false)}>{label('forecast')}</button>
           <button aria-pressed={owners} onClick={()=>setOwners(true)}>{label('ownerPayouts')}</button>
         </div>}
-        {showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner}} writable={canPost} editUnit={show}
+        {tab==='opening' ? <RentalOpening initial={shortcut} {...{registry,label,writable,positions,search,setSearch,setRegistry}} openReceipt={setReceipt} /> :
+        showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner}} writable={canPost} editUnit={show}
           shortcut={shortcut} open={setReceipt} saved={recorded}/> :
         financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut }} writable={canPost} open={setReceipt}
           spend={()=>setOutflow({kind:'expense'})}
@@ -218,7 +226,8 @@ export default function RentalsPage() {
           </div>
           <RentalList {...{ registry, isUnits, search, filter, label }} open={isUnits ? show : p=>setPersonId(p.id)} />
         </div> : <RentalRegister {...{ registry, label, tab, year, setYear, search, setSearch, openContract, writable,
-          positions, collect, owner, setOwner }} profile={setPersonId} openReceipt={setReceipt} open={show} />}
+          positions, collect, owner, setOwner }} profile={setPersonId} openReceipt={setReceipt} openSource={setSource} open={show} />}
+        {source && <OpeningSource {...{source,label}} close={()=>setSource(null)}/>}
         {person && <PartyProfile {...{person,registry,positions,label,openContract,collect}}
           close={()=>setPersonId(null)} edit={writable ? ()=>show(person) : null} openReceipt={setReceipt}/>}
         {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,collectible }} close={()=>setPayment(null)} saved={collected} />}

@@ -1,0 +1,29 @@
+.rent-page .rent-modal.opening-sheet { width: min(840px,100%); }
+.opening-row, .opening-sheet { overflow-wrap: anywhere; }
+.rent-panel:has(.opening-row) > .rent-note { margin: 1rem; }
+.opening-tools { display:flex; flex-wrap:wrap; align-items:end; gap:.6rem; margin:.8rem 0; }
+.opening-sheet label { display:grid; gap:.35rem; min-width:0; color:#344963; font-size:.9rem; font-weight:600; }
+.opening-sheet :is(input,select) { width:100%; min-width:0; }
+.opening-tools label { flex:1 1 9rem; }
+.opening-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.45rem; }
+.opening-grid .opening-cell { display:grid; align-content:center; min-height:4rem; padding:.45rem; background:#fff;
+  color:#263754; border:1px solid #ccd7e6; border-radius:9px; gap:.25rem; font-variant-numeric:tabular-nums; }
+.opening-grid .opening-cell span { font-size:.8rem; }
+.opening-grid .opening-cell:disabled { opacity:1; cursor:default; }
+.opening-grid .outside { background:#f4f6fa; color:#63718a; border-color:transparent; }
+.opening-grid :is(.openingPaid,.openingAdvance,.openingReceipt) { background:#ecfaf3; color:#126146; }
+.opening-grid .openingDue { background:#fff1ec; color:#913920; }
+.opening-grid .toCheck, .rent-sheet button.opening-check { background:#fff6d8; color:#805316; }
+.opening-grid .opening-cell[aria-pressed=true] { border-color:#245be3; background:#e9f1ff; color:#163fa0; box-shadow:inset 0 0 0 1px #245be3; }
+.opening-edit { margin-block:.85rem; padding:.85rem; border-radius:10px; background:#f4f7fc; }
+.opening-edit .rent-line { flex-wrap:wrap; margin-bottom:.6rem; }
+.opening-edit small, .opening-log p, .opening-summary p { color:#52657d; }
+.opening-summary details, .opening-log { padding-block:.55rem; border-bottom:1px solid #e1e6f0; }
+.opening-sheet summary { cursor:pointer; padding:.25rem 0; }
+.opening-log details { margin-left:.7rem; }
+.opening-sheet .modal-actions { flex-wrap:wrap; gap:.5rem; }
+@media (max-width:760px) { .opening-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:500px) { .opening-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.rent-fields .opening-from-book { display:flex; flex-direction:row; align-items:center; gap:.6rem; }
+.rent-fields .opening-from-book input { width:1.15rem; min-height:1.15rem; accent-color:#245be3; }
+.opening-controls { margin:0; padding:0; min-width:0; border:0; }
