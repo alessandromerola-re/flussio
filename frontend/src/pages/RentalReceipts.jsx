@@ -7,7 +7,7 @@ import RentalHandovers from './RentalHandovers.jsx';
 import RentalTotals, { ReceiptAmount } from './RentalTotals.jsx';
 import Modal from '../components/Modal.jsx';
 import { Operations, ReceiptActions } from './RentalOutflows.jsx';
-import { amountInWords, balance, eligibleCash, dayLabel, euro, monthLabel, periods } from '../utils/rentalReceipts.js';
+import { amountInWords, balance, eligibleCash, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
 
 function PrintedCopy({ receipt, archive, label }) {
   const { snapshot:s, code, issued_on, cents, method, internal_number, operator_name } = receipt;
@@ -46,6 +46,11 @@ export function ReceiptDialog({ receipt, label, close, registry, writable, choos
       <div className="payment-total">{label('total')} <strong>{euro(receipt.cents)}</strong></div>
       <p className="rent-note">{receipt.operator_name} · {receipt.carry ? s.source : label('internalNumber')+' '+receipt.internal_number}
         {' · '}{receipt.movement_id ? label('movement')+' #'+receipt.movement_id : label('carryBalance')}</p>
+      {!!s.skipped?.length && <div className="rent-gap">
+        <b>{label('keptPrior')} · {euro(totalCents(s.skipped))}</b>
+        <p>{periods(s.skipped)}</p>
+        <small>{receipt.operator_name} · {new Date(s.acknowledged_at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})}</small>
+      </div>}
       {linked.map(f=><button type="button" className="payment-option" key={f.id} onClick={()=>inspect(f)}>
         <strong>{label('op_'+f.kind)} · {euro(f.items.find(i=>i.receipt_id===receipt.id).cents)}</strong>
         <small>{dayLabel(f.issued_on)} · {f.owner_name || f.reason} · {label('movement')} #{f.movement_id}</small>

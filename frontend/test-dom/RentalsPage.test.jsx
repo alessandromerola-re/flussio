@@ -527,6 +527,77 @@ it('selects one owner share and produces a reprintable statement with no other o
   for(const text of ['Test Ada','30,00','2,00','28,00','06/2024','2026-ABCD'])expect(sheet.textContent).toContain(text);
 });
 
+function newYearState() {
+  const entries={};
+  for(let i=0;i<24;i++) {
+    const month=new Date(Date.UTC(2025,i,1)).toISOString().slice(0,7);
+    entries[month]={state:'paid',source:'Quaderno',cents:6000};
+  }
+  entries['2025-02'].state='due';
+  entries['2026-10']={state:'due',source:'Registro',cents:7000};
+  entries['2026-11'].state='review';
+  const c={...lease,first_due:'2025-01-01',opening:{status:'confirmed',cutoff:'2027-01',entries},
+    prices:[{kind:'rate',month:'2026-10',amount:'70'},{kind:'rate',month:'2027-01',amount:'80'}]};
+  const other={...lease,id:22,property_id:9,first_due:'2026-12-01'};
+  return {...finance,today:'2027-01-04',contracts:[c,other],units:[unit,{...unit,property_id:9,name:'Box 13'}],
+    receipts:[{...slip,issued_on:'2026-12-30',kind:'deposit'},{...slip,id:15,reversed:true},
+      {...slip,id:16,issued_on:'2026-09-10',snapshot:{...slip.snapshot,lines:[{month:'2026-09',cents:6000}]}}]};
+}
+
+it('flags previous years on the January row and replaces two months at their historical rates',async()=>{
+  api.getRentals.mockResolvedValueOnce(newYearState());
+  setup();
+  const badge=await screen.findByRole('button',{name:/Anni precedenti.*130,00.*02\/2025/});
+  const row=within(badge.closest('tr'));
+  fireEvent.click(row.getByRole('button',{name:/^Prova SRL · 01\/2027/}));
+  const pay=within(screen.getByRole('dialog'));
+  expect(pay.getByRole('status').textContent).toMatch(/02\/2025, 10\/2026.*130,00/);
+  const summary=pay.getByRole('region',{name:'Situazione del contratto'});
+  expect(summary.textContent).toMatch(/130,00.*2 mensilità.*02\/2025.*10\/09\/2026.*80,00/);
+  expect(summary.textContent).toMatch(/altri contratti.*60,00.*Box 13/);
+  fireEvent.click(pay.getByRole('button',{name:/^02\/2027/}));
+  fireEvent.click(pay.getByRole('button',{name:/Sostituisci con 02\/2025, 10\/2026.*130,00/}));
+  expect(pay.getByRole('combobox',{name:'Anno'}).value).toBe('2025');
+  expect(pay.queryByRole('status')).toBeNull();
+  fireEvent.click(pay.getByRole('button',{name:/Riepilogo · 130/}));
+  expect(pay.getByRole('button',{name:/Conferma incasso · 130/}).disabled).toBe(false);
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('opens the earliest outstanding month directly and keeps deposits separate',async()=>{
+  api.getRentals.mockResolvedValueOnce(newYearState());
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:/Anni precedenti.*130,00/}));
+  const pay=within(screen.getByRole('dialog'));
+  expect(pay.getByRole('button',{name:/^02\/2025/,pressed:true})).toBeTruthy();
+  expect(pay.queryByRole('status')).toBeNull();
+  fireEvent.click(pay.getByRole('button',{name:'Cauzione'}));
+  expect(pay.queryByText('Primo arretrato')).toBeNull();
+});
+
+it('requires an explicit override in January and keeps it off both printed copies',async()=>{
+  const state=newYearState();
+  const receipt={...slip,id:30,issued_on:'2027-01-04',cents:8000,snapshot:{...slip.snapshot,
+    lines:[{month:'2027-01',cents:8000}],skipped:[{month:'2025-02',cents:6000},{month:'2026-10',cents:7000}],
+    acknowledged_at:'2027-01-04T08:43:00Z'}};
+  api.getRentals.mockResolvedValueOnce(state);
+  api.collectRent.mockResolvedValueOnce({...state,receipt_id:30,receipts:[receipt]});
+  setup();
+  const row=(await screen.findByRole('button',{name:/Anni precedenti.*130,00/})).closest('tr');
+  fireEvent.click(within(row).getByRole('button',{name:/^Prova SRL · 01\/2027/}));
+  fireEvent.click(button(/Riepilogo · 80/));
+  expect(button(/Conferma incasso/).disabled).toBe(true);
+  expect(button(/Sostituisci con febbraio 2025.*60,00/)).toBeTruthy();
+  fireEvent.click(button('Mantieni selezione'));
+  fireEvent.click(button(/Conferma incasso · 80/));
+  const dialog=await screen.findByRole('dialog',{name:'Ricevuta'});
+  expect(dialog.textContent).toMatch(/lasciate aperte.*02\/2025, 10\/2026.*Ada Leone.*09:43/);
+  expect(api.collectRent).toHaveBeenCalledWith(expect.objectContaining({contract_id:21,
+    months:['2027-01'],prior_open:['2025-02','2026-10'],cents:8000}));
+  expect(document.querySelectorAll('.rent-copy').length).toBe(2);
+  for(const copy of document.querySelectorAll('.rent-copy')) expect(copy.textContent).not.toContain('02/2025');
+});
+
 it('opens December from the plate, requires a gap decision, and posts only the chosen months once',async()=>{
   const contract={...lease,first_due:'2024-10-01'};
   const state={...finance,today:'2024-12-19',contracts:[contract]};

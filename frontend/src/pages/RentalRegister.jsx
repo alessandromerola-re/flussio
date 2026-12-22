@@ -8,6 +8,15 @@ import { receiptIndex, totalCents } from '../utils/rentalReceipts.js';
 import { keyOf, uniqueNames } from '../utils/rentalLocations.js';
 import { partyName, unitLocation } from './RentalForms.jsx';
 
+function PriorYears({lines,contract,collect,label,period,euro,open}) {
+  const oldest=lines[0].month;
+  return <button type="button" className="rent-prior-years"
+    onClick={()=>collect ? collect({contract,month:oldest}) : open()}>
+    <strong>{label('priorYears')} · {euro.format(totalCents(lines)/100)}</strong>
+    <span>{lines.length} {label('periods').toLowerCase()} · {label('sinceMonth')} {period(oldest)} ›</span>
+  </button>;
+}
+
 const yearNow = () => new Date().getFullYear();
 
 function YearPicker({ year, update, label }) {
@@ -42,6 +51,9 @@ export default function RentalRegister({ registry, label, open, openContract, op
   const report = tab === 'statements';
   const filters = { park, building, owner, search };
   const filtered = filterPositions(positions,registry.parties,filters,partyName);
+  // Use the entire contract even when the visible grid is filtered by year or owner.
+  const priorByContract = new Map(positions.map(p=>[p.contract.id,
+    p.lines.filter(l=>!l.current && l.month.slice(0,4)<String(year))]));
   const review = new Set(positions.filter(p=>p.review).map(p=>p.contract.id));
   const crossYear = tab==='contracts' && scope!=='year';
   const rows = crossYear ? filtered.filter(p=>scope==='all' || (p.ended && p.lines.some(l=>!l.current)))
@@ -168,6 +180,9 @@ export default function RentalRegister({ registry, label, open, openContract, op
                 {conflict && <small className="rent-check">{label('overlap')}</small>}
               </button>
               {register && contract?.tenant_id && <button className="lease-person" onClick={()=>profile(contract.tenant_id)}>{contract.tenant}</button>}
+              {register && !!priorByContract.get(contract?.id)?.length &&
+                <PriorYears lines={priorByContract.get(contract.id)} {...{contract,collect,label,period,euro}}
+                  open={()=>openContract(contract,priorByContract.get(contract.id)[0].month)} />}
               {register && writable && !contract && unit.is_active !== false && <button className="lease-add"
                 type="button" onClick={() => openContract({ property_id:unit.property_id })}>＋ {label('newContract')}</button>}
             </th>

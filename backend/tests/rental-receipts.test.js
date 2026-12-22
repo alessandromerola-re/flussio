@@ -51,6 +51,7 @@ test('collection requires an enabled company operator with write access', async 
   assert.equal((await change(2,'exception','2025-05',40)).status,200);
   assert.equal((await change(3,'exception','2025-08',0)).status,200);
   payload = {contract_id:lease,revision:4,method:'cash',account_id:cash,months:['2025-05','2024-06','2025-04'],
+    prior_open:['2024-07','2024-08','2024-09','2024-10','2024-11','2024-12','2025-01','2025-02','2025-03'],
     cents:18050,request_key:nonce(),operator_id:admin};
   for (const actor of [operator,admin,viewer]) assert.equal((await request('/receipts',payload,actor)).status,403);
   const allow = (id,actor) => request('/operators/'+id,{name:'Luca Rossi',enabled:true},actor,'PUT');
@@ -75,6 +76,16 @@ test('rejects invalid totals, foreign accounts, duplicates, zero and out of rang
   assert.equal((await query('SELECT * FROM transactions')).rowCount,0);
 });
 
+test('skipping earlier years requires the precise current list before posting',async()=>{
+  for (const prior_open of [undefined,[],['2025-03'],[...payload.prior_open,'2025-04']]) {
+    const result=await request('/receipts',{...payload,prior_open});
+    assert.equal(result.status,409);
+    assert.equal(result.body.error_code,'RENTAL_PRIOR_OPEN');
+  }
+  assert.equal((await query('SELECT * FROM transactions')).rowCount,0);
+  assert.equal((await query('SELECT * FROM rental_receipts')).rowCount,0);
+});
+
 test('concurrent retries post exactly once and keep immutable receipt lines', async () => {
   const send = () => request('/receipts',payload);
   const responses = await Promise.all([send(),send()]);
@@ -85,6 +96,12 @@ test('concurrent retries post exactly once and keep immutable receipt lines', as
   assert.equal(receipt.operator_id,operator);
   assert.equal(receipt.operator_name,'Luca Rossi');
   assert.equal(receipt.internal_number,1);
+  assert.deepEqual(receipt.snapshot.skipped.map(l=>l.month),payload.prior_open);
+  const event=(await query("SELECT user_id,meta FROM audit_log WHERE action='rental.collect'")).rows[0];
+  assert.equal(event.user_id,operator);
+  assert.deepEqual(event.meta.skipped,receipt.snapshot.skipped);
+  assert.ok(Date.parse(event.meta.acknowledged_at));
+  assert.equal((await request('/receipts',{...payload,prior_open:[]})).status,409);
   assert.equal(receipt.cents,18050);
   assert.deepEqual(receipt.snapshot.lines,[{month:'2024-06',cents:6050},{month:'2025-04',cents:8000},{month:'2025-05',cents:4000}]);
   assert.equal((await request('/receipts',{...payload,request_key:nonce()})).status,409);
@@ -112,7 +129,8 @@ test('cannot edit or remove a posted movement, reprice or shorten paid periods',
     const r = await request('/contracts/'+lease,{...patch,revision:4,reason:'Test'},supervisor,'PUT');
     assert.equal(r.status,409);
   }
-  const bankPayment = {...payload,method:'bank',account_id:bank,months:['2026-02'],cents:8000};
+  const bankPayment = {...payload,method:'bank',account_id:bank,months:['2026-02'],cents:8000,
+    prior_open:[...payload.prior_open,'2025-06','2025-07','2025-09','2025-10','2025-11','2025-12','2026-01']};
   const calls = await Promise.all([1,2].map(()=>request('/receipts',{...bankPayment,request_key:nonce()},supervisor)));
   assert.deepEqual(calls.map(r=>r.status).sort(),[201,409]);
   assert.equal((await request('/contracts/'+lease,{action:'term',revision:4,end_date:'2026-01-31',reason:'Test'},supervisor,'PUT')).status,409);
@@ -122,7 +140,7 @@ test('cannot edit or remove a posted movement, reprice or shorten paid periods',
 });
 
 test('partial handovers reserve only selected cash and never post income twice', async () => {
-  const extra = await request('/receipts',{...payload,months:['2024-08'],cents:6050,request_key:nonce()});
+  const extra = await request('/receipts',{...payload,months:['2024-08'],prior_open:['2024-07'],cents:6050,request_key:nonce()});
   const second=extra.body.receipt_id;
   const bankId=extra.body.receipts.find(r=>r.method==='bank').id;
   const prepare=(ids,cents,actor=operator)=>request('/handovers',{receipt_ids:ids,cents},actor);
@@ -154,7 +172,7 @@ test('partial handovers reserve only selected cash and never post income twice',
 });
 
 test('failed posting rolls everything back and read-only state blocks collection', async () => {
-  const extra = {...payload,months:['2024-07'],cents:6050,request_key:nonce()};
+  const extra = {...payload,months:['2024-07'],prior_open:[],cents:6050,request_key:nonce()};
   await query("ALTER TABLE rental_paid_months ADD CONSTRAINT simulate_failure CHECK (month <> '2024-07-01')");
   try { assert.equal((await request('/receipts',extra)).status,500); }
   finally { await query('ALTER TABLE rental_paid_months DROP CONSTRAINT simulate_failure'); }

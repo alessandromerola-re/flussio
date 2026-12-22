@@ -4,6 +4,8 @@ import { api } from '../services/api.js';
 import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import AppIcon from '../components/AppIcon.jsx';
 import { PartyEditor, UnitEditor, partyName, unitLocation } from './RentalForms.jsx';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { rentalPaths, rentalSection } from '../utils/rentalPaths.js';
 import { balances } from '../utils/rentalBalances.js';
 import { cashHistory } from '../utils/rentalReview.js';
 import { monthLabel } from '../utils/rentalReceipts.js';
@@ -21,7 +23,7 @@ import '../styles/rentalReceipts.css';
 import '../styles/rentalSettlements.css';
 import '../styles/rentalOverview.css';
 
-const sections = ['register', 'units', 'parties', 'contracts', 'receipts', 'cash', 'statements', 'opening'];
+const sections = Object.keys(rentalPaths);
 
 function RentalList({ registry, isUnits, search, filter, open, label }) {
   const { parties, units } = registry;
@@ -82,7 +84,9 @@ export default function RentalsPage() {
     ? {...raw,receipts:[...raw.receipts,...raw.opening_funds]} : raw,[raw]);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [tab, setTab] = useState('register');
+  const navigate = useNavigate();
+  const {pathname} = useLocation();
+  const tab = rentalSection(pathname) || 'register';
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
@@ -133,7 +137,7 @@ export default function RentalsPage() {
   function switchTab(next, target='') {
     setShortcut(target);
     setOwner('');
-    setTab(next);
+    if (tab!==next) navigate(rentalPaths[next]);
     setOwners(next==='statements' && !!target);
     setFilter('');
     setSearch('');
@@ -234,7 +238,7 @@ export default function RentalsPage() {
         {source && <OpeningSource {...{source,label}} close={()=>setSource(null)}/>}
         {person && <PartyProfile {...{person,registry,positions,label,openContract,collect}}
           close={()=>setPersonId(null)} edit={writable ? ()=>show(person) : null} openReceipt={setReceipt}/>}
-        {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,collectible }} close={()=>setPayment(null)} saved={collected} />}
+        {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,collectible,positions }} close={()=>setPayment(null)} saved={collected} />}
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
         {receipt && <ReceiptDialog {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners}
           choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}

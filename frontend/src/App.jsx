@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import routes from './routes.jsx';
+import { rentalPaths, rentalSection } from './utils/rentalPaths.js';
 import {
   api,
   clearToken,
@@ -211,7 +212,7 @@ const App = () => {
       { id: 'core', label: t('nav.firstNote'), items: core },
       ...(modules.can('properties', 'read') ? [{
         id: 'real-estate', label: t('rentals.realEstate'),
-        items: [{ path: '/immobiliare/locazioni', label: t('rentals.title'), icon: 'rentals' }],
+        items: [{ path: rentalPaths.register, label: t('rentals.title'), icon: 'rentals' }],
       }] : []),
       ...(administration.length ? [{ id: 'admin', label: t('nav.administration'), items: administration }] : []),
     ];
@@ -219,7 +220,8 @@ const App = () => {
 
   const allNavItems = navGroups.flatMap((group) => group.items);
   const bottomNavItems = allNavItems.filter((item) => ['/dashboard', '/movements', '/registry', '/reports/advanced'].includes(item.path));
-  const currentItem = allNavItems.find((item) => location.pathname === item.path || location.pathname.startsWith(`${item.path}/`));
+  const currentItem = allNavItems.find((item) => (item.icon==='rentals' && rentalSection(location.pathname)) ||
+    location.pathname === item.path || location.pathname.startsWith(`${item.path}/`));
   const activeCompany = companies.find((company) => String(company.id) === String(activeCompanyId));
   const userInitial = (currentUser.email || 'F').trim().charAt(0).toUpperCase();
   const showCompanySelector = companies.length > 1;
@@ -246,7 +248,7 @@ const App = () => {
       <h2 className="nav-group-label" id={`nav-${group.id}`}>{group.label}</h2>
       <nav className="sidebar-nav">
         {group.items.map((item) => (
-          <NavLink key={item.path} to={item.path} className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`.trim()} onClick={onNavigate}>
+          <NavLink key={item.path} to={item.path} className={({ isActive }) => `sidebar-link ${isActive || currentItem===item ? 'active' : ''}`.trim()} onClick={onNavigate}>
             <AppIcon name={item.icon} />
             <span>{item.label}</span>
           </NavLink>

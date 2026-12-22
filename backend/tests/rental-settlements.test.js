@@ -40,7 +40,11 @@ const debit = (kind,r,cents,extra={})=>({kind,receipt_id:r.id,cents,reason:'Prov
 const out = (data,actor=boss)=>request('/outflows',data,actor);
 const receive = (id,cents)=>request('/handovers/'+id,{action:'received',cents},boss,'PUT');
 const prepare = (r,cents)=>request('/handovers',{receipt_ids:[r.id],cents});
-const collect = (months,cents,account=cash,actor=operator)=>request('/receipts',{
+// December stays open, and the January/February receipts are reversed below.
+const prior=['2024-12','2025-01','2025-02'];
+const collect = (months,cents,account=cash,actor=operator,prior_open=months.length
+  ? prior.filter(m=>m<months[0]) : undefined)=>request('/receipts',{
+  prior_open,
   contract_id:lease,revision:1,method:account===cash?'cash':'bank',account_id:account,months,cents,
   kind:months.length?'rent':'deposit',request_key:nonce()},actor);
 const view = async()=> (await request('',null,boss)).body;
@@ -289,7 +293,9 @@ test('the server rejects 121 months and posts an entire 120-month range once',as
   const tooMany=await collect(months,121*6000,bank);
   assert.equal(tooMany.status,400);
   assert.equal(tooMany.body.error_code,'RENTAL_INVALID');
-  const accepted=await collect(months.slice(0,120),120*6000,bank);
+  const today=(await view()).today.slice(0,7);
+  const intervening=Array.from({length:19},(_,i)=>new Date(Date.UTC(2025,5+i,1)).toISOString().slice(0,7));
+  const accepted=await collect(months.slice(0,120),120*6000,bank,operator,[...prior,...intervening].filter(m=>m<=today));
   assert.equal(accepted.status,201);
   const r=accepted.body.receipts[0];
   assert.equal(r.snapshot.lines.length,120);
