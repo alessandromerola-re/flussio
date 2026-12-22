@@ -32,20 +32,20 @@ export function ReceiptDialog({ receipt, label, close, registry, writable, choos
     && f.items.some(i=>i.receipt_id===receipt.id));
   const { snapshot:s } = receipt;
   return <>
-    <Modal isOpen title={label('receipt')} className="rent-modal" onClose={close}>
-      <h2>{label('receipt')} · {receipt.code}</h2>
+    <Modal isOpen title={label(receipt.carry?'carryTitle':'receipt')} className="rent-modal" onClose={close}>
+      <h2>{label(receipt.carry?'carryTitle':'receipt')} · {receipt.code}</h2>
       <div className="lease-title">
         <strong>{s.tenant} · {s.unit}</strong>
         <span>{s.location}</span>
-        <span>{label('collectedOn')} {dayLabel(receipt.issued_on)} · {label('method_'+receipt.method)} · {s.account}</span>
+        <span>{label(receipt.carry?'carryConfirmedOn':'collectedOn')} {dayLabel(receipt.issued_on)} · {label('method_'+receipt.method)} · {s.account}</span>
       </div>
       {receipt.reversed && <p className="rent-warning">{label('reversed')}</p>}
       {receipt.kind==='deposit' && <p>{label('held')} · {euro(balance(receipt))}</p>}
       {s.lines.length>0 && <div className="payment-lines"><b>{label('competence')}</b>
         {s.lines.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>}
       <div className="payment-total">{label('total')} <strong>{euro(receipt.cents)}</strong></div>
-      <p className="rent-note">{receipt.operator_name} · {label('internalNumber')} {receipt.internal_number}
-        {' · '}{label('movement')} #{receipt.movement_id}</p>
+      <p className="rent-note">{receipt.operator_name} · {receipt.carry ? s.source : label('internalNumber')+' '+receipt.internal_number}
+        {' · '}{receipt.movement_id ? label('movement')+' #'+receipt.movement_id : label('carryBalance')}</p>
       {linked.map(f=><button type="button" className="payment-option" key={f.id} onClick={()=>inspect(f)}>
         <strong>{label('op_'+f.kind)} · {euro(f.items.find(i=>i.receipt_id===receipt.id).cents)}</strong>
         <small>{dayLabel(f.issued_on)} · {f.owner_name || f.reason} · {label('movement')} #{f.movement_id}</small>
@@ -53,10 +53,10 @@ export function ReceiptDialog({ receipt, label, close, registry, writable, choos
       <ReceiptActions {...{receipt,registry,label,writable,choose}}/>
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={close}>{label('close')}</button>
-        {!receipt.reversed && <button type="button" className="rent-primary" onClick={()=>window.print()}>{label('printCopies')}</button>}
+        {!receipt.carry && !receipt.reversed && <button type="button" className="rent-primary" onClick={()=>window.print()}>{label('printCopies')}</button>}
       </div>
     </Modal>
-    {!receipt.reversed && createPortal(<div className="rent-print-sheet" aria-hidden="true">
+    {!receipt.carry && !receipt.reversed && createPortal(<div className="rent-print-sheet" aria-hidden="true">
       <PrintedCopy {...{receipt,label}} /><PrintedCopy {...{receipt,label}} archive />
     </div>,document.body)}
   </>;
@@ -115,9 +115,9 @@ function ReceiptList({ rows,label,open,cash=false,heldOnly=false,search,setSearc
     </div>}
     {!filtered.length && <div className="rent-empty">{label('noReceipts')}</div>}
     {filtered.map(r=><button className="receipt-row" type="button" key={r.id} onClick={()=>open(r)}>
-      <span><b>{r.code}</b><small>{label('collectedOn')} {dayLabel(r.issued_on)} · {label('method_'+r.method)}</small></span>
+      <span><b>{r.code}</b><small>{label(r.carry?'carryTitle':'collectedOn')} {dayLabel(r.issued_on)} · {label('method_'+r.method)}</small></span>
       <span><b>{r.snapshot.tenant}</b><small>{r.snapshot.unit} · {r.kind==='deposit'?label('security'):label('competence')+' '+periods(r.snapshot.lines)}</small></span>
-      <span>{r.operator_name}<small>{label('movement')} #{r.movement_id}</small></span>
+      <span>{r.operator_name}<small>{r.movement_id ? label('movement')+' #'+r.movement_id : label('carryBalance')}</small></span>
       <strong>{r.reversed ? label('reversed') : euro(cash?balance(r):r.cents)} ›
         {r.reversed && <small>{label('gross')} {euro(r.cents)}</small>}
         {cash && r.pending && <small>{label('reserved')}</small>}
@@ -136,7 +136,12 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
   const history=(registry.outflows || []).filter(f=>registry.can_adjust_month || f.actor_id===operator_id);
   const matching = entries => movement ? entries.filter(f=>String(f.movement_id)===movement[1]) : entries;
   if (tab==='receipts') return <>
-    <ReceiptList rows={receipts} heldOnly={heldOnly} {...{label,open,search,setSearch}} />
+    <ReceiptList rows={receipts.filter(r=>!r.carry)} heldOnly={heldOnly} {...{label,open,search,setSearch}} />
+    {receipts.some(r=>r.carry && r.kind==='deposit' && balance(r)>0) && <details className="rent-panel carry-held" open={heldOnly}>
+      <summary>{label('carryTitle')} · {label('heldDeposits')} · {euro(receipts.filter(r=>r.carry && r.kind==='deposit').reduce((n,r)=>n+balance(r),0))}</summary>
+      {receipts.filter(r=>r.carry && r.kind==='deposit' && balance(r)>0).map(r=>
+        <ReceiptAmount key={r.id} receipt={r} cents={balance(r)} open={open} label={label}/>)}
+    </details>}
     <Operations rows={matching(history)} expanded={!!movement} {...{label,inspect}}/>
   </>;
   const cashLog = cashHistory(history, receipts, operators);
@@ -171,7 +176,7 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
         return <button type="button" key={id} onClick={()=>{setSelected(id);setSearch('');}} aria-pressed={id===selected}>
           <span>{id===operator_id ? label('myCash')+' · ' : ''}{name}</span>
           <strong>{euro(total)}</strong>
-          <small>{label(entries.length===1?'receipt':'receipts')} · {entries.length}</small>
+          <small>{label(entries.some(r=>r.carry)?'carryItems':entries.length===1?'receipt':'receipts')} · {entries.length}</small>
           {reserved>0 && <small>{label('reserved')} · {euro(reserved)} · {label('remaining')} · {euro(available)}</small>}
           {entries.some(r=>r.kind==='deposit') && <small>{label('ofDeposits')} · {euro(entries.filter(r=>r.kind==='deposit').reduce((s,r)=>s+balance(r),0))}</small>}
         </button>;

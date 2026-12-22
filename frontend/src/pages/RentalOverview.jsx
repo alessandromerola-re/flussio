@@ -89,9 +89,9 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
     {rows.length>0 && <div className="payment-total">{label('allArrears')}
       <strong>{euro(totalCents(rows.flatMap(p=>p.lines.filter(l=>!l.current))))}</strong></div>}
     {rows.map(({unit,contract:c,lines,review})=>{
-      const documents = receipts.filter(r=>r.contract_id===c.id);
+      const documents = receipts.filter(r=>r.contract_id===c.id && !r.carry);
       const totals = receiptTotals(documents);
-      const deposits = documents.filter(r=>r.kind==='deposit' && !r.reversed);
+      const deposits = receipts.filter(r=>r.contract_id===c.id && r.kind==='deposit' && !r.reversed);
       const overdue = lines.filter(l=>!l.current);
       return <section className="rent-profile" key={c.id}>
         <div className="rent-line"><strong>{unit.name} · {unitLocation(unit)}</strong>

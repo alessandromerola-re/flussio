@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import RentalCarryovers from './RentalCarryovers.jsx';
 import Modal from '../components/Modal.jsx';
 import { api } from '../services/api.js';
 import { dayLabel, euro, monthLabel, periods, receiptIndex, requestKey, totalCents } from '../utils/rentalReceipts.js';
@@ -95,6 +96,7 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
   const yearStart=Number(first.slice(0,4));
   const yearEnd=last ? Number(last.slice(0,4)) : Math.min(9999,Math.max(yearStart,Number(cutoff.slice(0,4)),Number(registry.today.slice(0,4)),...Object.keys(entries).map(m=>Number(m.slice(0,4))))+5);
   function toggle(month) {
+    if (selected.length===1 && selected[0]===month) setSource('');
     setSelected(current=>current.includes(month) ? current.filter(m=>m!==month) : [...current,month].sort());
   }
   function apply(state) {
@@ -104,6 +106,7 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
       else delete next[month];
     }
     setEntries(next);
+    setSource('');
     setSelected([]);
     setError('');
   }
@@ -188,7 +191,7 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
         </div>
         {editable && <div className="opening-edit">
           {!!selected.length && <div className="rent-line"><b>{selected.length} · {euro(totalCents(selectedRows))}</b>
-            <span>{periods(selectedRows)}</span><button className="rent-text" onClick={()=>setSelected([])}>{label('clearMonths')}</button></div>}
+            <span>{periods(selectedRows)}</span><button className="rent-text" onClick={()=>{setSelected([]);setSource('');}}>{label('clearMonths')}</button></div>}
           <label>{label('openingSource')}<input value={source} maxLength={240} placeholder={label('openingSourceExample')}
             onChange={e=>setSource(e.target.value)}/></label>
           <div className="opening-tools">
@@ -213,7 +216,7 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
     {!preview && !!sheet?.history?.length && <details className="opening-log">
       <summary>{label('history')} ({sheet.history.length})</summary>
       {sheet.history.map(h=><details key={h.meta.version}>
-        <summary>{label(actions[h.action.split('.').at(-1)])} · {h.operator_name} · {new Date(h.at).toLocaleString('it-IT')}</summary>
+        <summary>{label(actions[h.action.split('.').at(-1)])} · {h.operator_name} · {new Date(h.at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})}</summary>
         {h.meta.reason && <p>{h.meta.reason}</p>}
         <Changes changes={h.meta.changes} label={label}/>
       </details>)}
@@ -234,7 +237,8 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
   </Modal>;
 }
 
-export default function RentalOpening({initial,registry,positions,writable,label,search,setSearch,setRegistry,openReceipt}) {
+export default function RentalOpening({canPost,initial,registry,positions,writable,label,search,setSearch,setRegistry,openReceipt}) {
+  const [carry,setCarry]=useState(false);
   const [park,setPark]=useState('');
   const [status,setStatus]=useState('');
   const [selected,setSelected]=useState(()=>positions.find(p=>p.contract.id===initial) || null);
@@ -248,7 +252,12 @@ export default function RentalOpening({initial,registry,positions,writable,label
     setSelected(null);
     setMessage(action==='cancel'?'openingCancelled':action==='draft'?'openingSaved':'openingDone');
   }
-  return <div className="rent-panel">
+  const choices=<div className="rent-tabs carry-switch">
+    <button aria-pressed={!carry} onClick={()=>setCarry(false)}>{label('carryBook')}</button>
+    <button aria-pressed={carry} onClick={()=>setCarry(true)}>{label('carryTitle')}</button>
+  </div>;
+  if (carry) return <>{choices}<RentalCarryovers key={registry.company_id} {...{registry,label,positions,setRegistry,openReceipt,canPost}}/></>;
+  return <>{choices}<div className="rent-panel">
     <div className="rent-tools">
       <input type="search" aria-label={label('search')} placeholder={label('findContract')} value={search} onChange={e=>setSearch(e.target.value)}/>
       <select aria-label={label('allParks')} value={park} onChange={e=>setPark(e.target.value)}>
@@ -272,5 +281,5 @@ export default function RentalOpening({initial,registry,positions,writable,label
       </button>;
     })}
     {selected && <Sheet position={selected} {...{registry,label,writable,saved,openReceipt}} close={()=>setSelected(null)}/>}
-  </div>;
+  </div></>;
 }

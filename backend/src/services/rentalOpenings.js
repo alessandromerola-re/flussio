@@ -59,6 +59,11 @@ export async function saveOpening(db,company,id,body,user) {
   if (action==='confirm' && (old.contract_revision!==lease.revision || old.cutoff!==cutoff || changed.length))
     fail('RENTAL_STALE',409);
   if (action==='correct' && !changed.length) fail('RENTAL_INVALID');
+  if (action==='correct') {
+    const linked=await db.query(`SELECT 1 FROM rental_carryovers WHERE company_id=$1 AND contract_id=$2
+      AND status='confirmed' AND period=ANY($3::text[])`,[company,id,changed]);
+    if (linked.rowCount) fail('RENTAL_CARRY_LOCK',409);
+  }
   if (action==='cancel') {
     if (Object.keys(entries).length || cutoff!==old.cutoff) fail('RENTAL_INVALID');
   } else {

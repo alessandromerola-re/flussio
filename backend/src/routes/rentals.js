@@ -8,6 +8,7 @@ import { financialView, disburse } from '../services/rentalSettlements.js';
 import { saveOwnership } from '../services/rentalOwnership.js';
 import { handover } from '../services/rentalHandovers.js';
 import { collect, operators, operatorNameSql, saveOperator } from '../services/rentalReceipts.js';
+import { saveCarry } from '../services/rentalCarryovers.js';
 import { saveOpening } from '../services/rentalOpenings.js';
 import { canAdjust, saveContract } from '../services/rentalContracts.js';
 
@@ -16,7 +17,7 @@ const capabilities = ['properties'];
 
 // A single consistent snapshot for the company. Never infer ownership from
 // properties.contact_id, which may instead identify a tenant or caretaker.
-async function registry(db, company, user) {
+async function registry(db, company, user, internal=false) {
   const result = await db.query(`
     SELECT
       $1::int AS company_id,
@@ -34,15 +35,34 @@ async function registry(db, company, user) {
         'id',id,'contract_id',contract_id,'code',code,'issued_on',issued_on,'kind',kind,'account_id',account_id,
         'holder_id',COALESCE((SELECT h.resolved_by FROM rental_handovers h WHERE h.company_id=r.company_id AND h.id=r.handover_id AND h.status='received'),operator_id),
         'pending',EXISTS(SELECT 1 FROM rental_handovers h WHERE h.company_id=r.company_id AND h.id=r.handover_id AND h.status='pending'),
-        'internal_number',internal_number,'operator_id',operator_id,'operator_name',operator_name,
+        'carry',carry,'internal_number',internal_number,'operator_id',operator_id,'operator_name',operator_name,
         'handover_id',handover_id,'method',method,'movement_id',movement_id,'cents',(amount*100)::bigint,'snapshot',snapshot)
-        ORDER BY id DESC) FROM rental_receipts r WHERE company_id=$1),'[]'::jsonb) AS receipts,
+        ORDER BY id DESC) FROM rental_funds r WHERE company_id=$1),'[]'::jsonb) AS receipts,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id',b.id,'contract_id',b.contract_id,'period',b.period,'status',b.status,'version',b.version,
+        'details',b.details,'snapshot',b.snapshot,'operator_id',b.operator_id,'operator_name',b.operator_name,
+        'movement_id',b.movement_id,'method',b.method,'cents',(b.amount*100)::bigint,
+        'actor_id',b.actor_id,'actor_name',${operatorNameSql},'updated_at',b.updated_at,
+        'history',CASE WHEN $3 THEN (SELECT jsonb_agg(jsonb_build_object(
+          'actor',${operatorNameSql},'version',h.meta->'version','at',h.created_at::timestamptz,
+          'status',CASE h.action WHEN 'rental.carry.confirm' THEN 'confirmed'
+            WHEN 'rental.carry.cancel' THEN 'cancelled' ELSE 'draft' END,
+          'reason',h.meta->>'reason','net',h.meta->'net','source',h.meta->'after'->>'source') ORDER BY h.id DESC)
+          FROM audit_log h LEFT JOIN users u ON u.id=h.user_id
+          LEFT JOIN rental_operators o ON o.company_id=h.company_id AND o.user_id=h.user_id
+          WHERE h.company_id=b.company_id AND h.entity_type='rental_carry' AND h.entity_id=b.id::text) END,
+        'reason',(SELECT e.request->>'reason' FROM rental_carry_events e
+          WHERE e.company_id=b.company_id AND e.carry_id=b.id AND e.version=b.version))
+        ORDER BY b.updated_at DESC,b.id DESC)
+        FROM rental_carryovers b JOIN users u ON u.id=b.actor_id
+        LEFT JOIN rental_operators o ON o.company_id=b.company_id AND o.user_id=b.actor_id
+        WHERE b.company_id=$1 AND ($3 OR b.actor_id=$2 OR b.operator_id=$2)),'[]'::jsonb) AS carryovers,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
         'id',f.id,'kind',f.kind,'actor_id',f.actor_id,'actor_name',f.actor_name,'owner_id',f.owner_id,
         'owner_name',f.owner_name,'code',f.code,'issued_on',f.issued_on,'created_at',f.created_at,
         'cents',(f.amount*100)::bigint,'account_id',f.account_id,'movement_id',f.movement_id,'reason',f.reason,
-        'items',(SELECT jsonb_agg(jsonb_build_object('receipt_id',i.receipt_id,'cents',(i.amount*100)::bigint,
-          'lines',i.detail) ORDER BY i.receipt_id) FROM rental_outflow_items i
+        'items',(SELECT jsonb_agg(jsonb_build_object('receipt_id',COALESCE(i.receipt_id,i.carry_id),'cents',(i.amount*100)::bigint,
+          'lines',i.detail) ORDER BY COALESCE(i.receipt_id,i.carry_id)) FROM rental_outflow_items i
           WHERE i.company_id=$1 AND i.outflow_id=f.id)) ORDER BY f.id DESC)
         FROM rental_outflows f WHERE f.company_id=$1),'[]'::jsonb) AS outflows,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -52,7 +72,7 @@ async function registry(db, company, user) {
         'opening',(SELECT jsonb_build_object('version',v.version,'status',v.status,
           'cutoff',to_char(v.cutoff,'YYYY-MM'),'entries',v.entries,'contract_revision',v.contract_revision,
           'history',(SELECT jsonb_agg(jsonb_build_object('action',h.action,'operator_name',${operatorNameSql},
-            'at',h.created_at,'meta',h.meta) ORDER BY h.id DESC) FROM audit_log h
+            'at',h.created_at::timestamptz,'meta',h.meta) ORDER BY h.id DESC) FROM audit_log h
             LEFT JOIN users u ON u.id=h.user_id
             LEFT JOIN rental_operators o ON o.company_id=h.company_id AND o.user_id=h.user_id
             WHERE h.company_id=v.company_id AND h.entity_type='rental_opening' AND h.entity_id=v.contract_id::text))
@@ -63,7 +83,7 @@ async function registry(db, company, user) {
           'kind',f.kind,'amount',f.amount::text) ORDER BY f.month,f.kind)
           FROM rental_prices f WHERE f.company_id=r.company_id AND f.contract_id=r.contract_id),'[]'::jsonb),
         'history',COALESCE((SELECT jsonb_agg(jsonb_build_object('action',h.action,'user_id',h.user_id,
-          'operator_name',${operatorNameSql},'at',h.created_at,'meta',h.meta) ORDER BY h.id DESC) FROM audit_log h
+          'operator_name',${operatorNameSql},'at',h.created_at::timestamptz,'meta',h.meta) ORDER BY h.id DESC) FROM audit_log h
           LEFT JOIN users u ON u.id=h.user_id
           LEFT JOIN rental_operators o ON o.company_id=h.company_id AND o.user_id=h.user_id
           WHERE h.company_id=r.company_id AND h.entity_type='rental_contract'
@@ -95,7 +115,11 @@ async function registry(db, company, user) {
           AND NOT EXISTS (SELECT 1 FROM rental_units u WHERE u.company_id=$1 AND u.property_id=p.id)
         ), '[]'::jsonb) AS available
   `, [company,user.user_id,!!user.is_super_admin]);
-  return financialView({ ...result.rows[0], ...await operators(db,company,user), can_adjust_month: await canAdjust(db, user) });
+  const state=financialView({ ...result.rows[0], ...await operators(db,company,user), can_adjust_month: await canAdjust(db, user) });
+  if (internal) return state;
+  state.opening_funds=state.receipts.filter(r=>r.carry);
+  state.receipts=state.receipts.filter(r=>!r.carry);
+  return state;
 }
 
 router.get('/', requireModuleRead(capabilities), async (req, res) => {
@@ -245,8 +269,13 @@ router.post('/receipts', moduleWriteRoute(['properties','property_links','financ
   const receipt = await collect(db,req.companyId,req.user,req.body);
   return { status:receipt.replay ? 200 : 201, body:{ receipt_id:receipt.id, ...await registry(db,req.companyId,req.user) } };
 }, 'write', true));
+router.post('/carryovers', moduleWriteRoute(['properties','property_links','finance'], async (req,db) => {
+  const snapshot=await registry(db,req.companyId,req.user,true);
+  const saved=await saveCarry(db,req.companyId,req.user,req.body,snapshot);
+  return {body:{...saved,...await registry(db,req.companyId,req.user)}};
+},'write',true));
 router.post('/outflows', moduleWriteRoute(['properties','property_links','finance'], async (req, db) => {
-  const snapshot = await registry(db,req.companyId,req.user);
+  const snapshot = await registry(db,req.companyId,req.user,true);
   const op = await disburse(db,req.companyId,req.body,snapshot);
   return { status:op.replay ? 200 : 201, body:{ outflow_id:op.id, ...await registry(db,req.companyId,req.user) } };
 },'write',true));

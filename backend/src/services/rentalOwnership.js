@@ -23,6 +23,13 @@ export async function saveOwnership(db,company,property,before,after,from) {
   [company,property,month+'-01']);
   if (!from && current && status.receipts) fail('RENTAL_OWNERSHIP_DATE',409);
   if (status.paid && month<=status.paid) fail('RENTAL_OWNERSHIP_LOCK',409);
+  const fixed=await db.query(`SELECT 1 FROM rental_carryovers b JOIN contracts c
+    ON c.company_id=b.company_id AND c.id=b.contract_id
+    WHERE b.company_id=$1 AND c.property_id=$2 AND b.status='confirmed' AND b.period<>'deposit'
+      AND b.period>=$3 AND b.period<COALESCE((SELECT min(to_char(valid_from,'YYYY-MM')) FROM rental_ownership
+        WHERE company_id=$1 AND property_id=$2 AND valid_from>($3||'-01')::date),'infinity')`,
+  [company,property,month]);
+  if (fixed.rowCount) fail('RENTAL_OWNERSHIP_LOCK',409);
   const shares = after.map(s=>({party_id:s.party_id,share:Number(String(s.share).replace(',','.')).toFixed(4)}))
     .sort((a,b)=>a.party_id-b.party_id);
   await db.query(`INSERT INTO rental_ownership(company_id,property_id,valid_from,shares)
