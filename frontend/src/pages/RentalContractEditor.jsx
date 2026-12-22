@@ -48,7 +48,7 @@ function History({ item, label, euro, locale }) {
         const type = action.split('.')[1];
         return <li key={meta.revision}>
           <strong>{label('action_' + type)} {meta.month && monthLabel(meta.month)}</strong>
-          <small>{new Date(at).toLocaleString(locale)} · {operator_name || label('operator')} #{user_id ?? '—'}</small>
+          <small>{new Date(at).toLocaleString(locale,{timeZone:'Europe/Rome'})} · {operator_name || label('operator')} #{user_id ?? '—'}</small>
           {type === 'create' ? <>
             <span>{dateLabel(meta.start_date)} – {meta.end_date ? dateLabel(meta.end_date) : label('openEnded')} · {euro(meta.monthly_rent)}</span>
             <span>{describe('details', meta)}</span>

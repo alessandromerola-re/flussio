@@ -9,7 +9,7 @@ import itLabels from '../src/i18n/it.json';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => itLabels[key] || key }) }));
 vi.mock('../src/services/api.js', () => ({ api: {
-  getRentals: vi.fn(), saveRentalOpening:vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
+  getRentals: vi.fn(), saveRentalCarry:vi.fn(), saveRentalOpening:vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
 } }));
 const parties = [
   { id: 1, kind: 'person', role: 'owner', first_name: 'Ada', last_name: 'Test' },
@@ -26,6 +26,91 @@ const button = name => screen.getByRole('button', { name });
 beforeEach(() => {
   vi.clearAllMocks();
   api.getRentals.mockResolvedValue(registry);
+});
+
+it('renders opening history times in Rome even when the device uses UTC',async()=>{
+  const state=openingState('confirmed',{'2026-12':paper});
+  state.contracts[0].opening.history=[{action:'rental.opening.confirm',operator_name:'Ada Leone',
+    at:'2026-12-21T17:03:02Z',meta:{version:1,changes:[]}}];
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  const dialog=await openInitial();
+  expect(dialog.getByText(/Ada Leone.*18:03:02/)).toBeTruthy();
+});
+
+it('prints opening balances once and leaves unmatched drafts out of the totals', async()=>{
+  const draft={...carryDraft,id:35,details:{...carryDraft.details,counted:9000}};
+  const confirmed={...carryDraft,status:'confirmed'};
+  await openCarry(openingState(null,{},{carryovers:[confirmed,draft],company_name:'Prova'}));
+  fireEvent.click(button('Verbale di quadratura'));
+  const report=within(document.querySelector('.rent-print-sheet'));
+  expect(report.getByText(/Custode · 100,00/)).toBeTruthy();
+  expect(report.getByText(/Cauzioni in custodia · 100,00/)).toBeTruthy();
+  expect(report.getByText(/Differenza.*-10,00/)).toBeTruthy();
+  expect(report.getByText(/Bozza · 1/)).toBeTruthy();
+});
+
+const carryDraft = {id:34,contract_id:21,period:'deposit',status:'draft',actor_id:5,version:1,
+  actor_name:'Ada Leone',operator_name:'Ada Leone',updated_at:'2026-07-14T20:08:03Z',cents:10000,
+  details:{period:'deposit',gross:12000,returned:2000,expense:0,source:'Blocco 12',counted:10000,
+    holder_id:5,account_id:1,mode:'balance',settled:{}},
+  snapshot:{unit:'Box 12',tenant:'Prova SRL',account:'Cassa principale',problems:[],distribution:[]}};
+async function openCarry(state) {
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Situazione iniziale'}));
+  fireEvent.click(button('Saldi iniziali'));
+}
+
+it('keeps an existing deposit separate, saves counted cents and asks the manager to confirm', async()=>{
+  const state=openingState(null,{},{carryovers:[]});
+  api.saveRentalCarry.mockResolvedValueOnce({...state,carryovers:[carryDraft],carry_id:34});
+  await openCarry(state);
+  fireEvent.click(button(/Nuovo saldo/));
+  const editor=within(screen.getByRole('dialog'));
+  fill(editor.getByLabelText('Contratto'),'21');
+  fill(editor.getByLabelText('Cauzione o mese già pagato'),'deposit');
+  fill(editor.getByLabelText(/Ricevuto prima/),'120');
+  fill(editor.getByLabelText(/Già restituito/),'20');
+  fill(editor.getByLabelText('Riferimento cartaceo'),'Blocco 12');
+  fill(editor.getByLabelText('Conto di prima nota'),'1');
+  fill(editor.getByLabelText('Riscontro in prima nota'),'balance');
+  fill(editor.getByLabelText(/Importo verificato/),'90');
+  expect(editor.getByText(/Differenza.*-10,00/)).toBeTruthy();
+  fill(editor.getByLabelText(/Importo verificato/),'100');
+  fireEvent.click(button('Salva bozza'));
+  await screen.findByRole('button',{name:'Verifica e conferma'});
+  expect(api.saveRentalCarry).toHaveBeenCalledWith(expect.objectContaining({company_id:7,action:'draft',
+    details:expect.objectContaining({gross:12000,returned:2000,counted:10000,mode:'balance',account_id:1})}));
+  expect(within(screen.getByRole('dialog')).getByText(/22:08:03/)).toBeTruthy();
+  fireEvent.click(button('Verifica e conferma'));
+  expect(api.saveRentalCarry).toHaveBeenCalledTimes(1);
+  api.saveRentalCarry.mockResolvedValueOnce({...state,carryovers:[{...carryDraft,status:'confirmed',version:2}],carry_id:34});
+  fireEvent.click(button('Conferma saldo'));
+  await waitFor(()=>expect(api.saveRentalCarry).toHaveBeenCalledWith(expect.objectContaining({action:'confirm',version:1,id:34})));
+});
+
+it('displays the source but no confirmation or print controls for a collector',async()=>{
+  await openCarry(openingState(null,{},{can_adjust_month:false,carryovers:[carryDraft]}));
+  fireEvent.click(button(/SI-34/));
+  expect(within(screen.getByRole('dialog')).getByText(/Riferimento cartaceo.*Blocco 12/)).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Verifica e conferma'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Verbale di quadratura'})).toBeNull();
+});
+
+it('keeps opening funds out of numbered receipts while allowing manager refunds',async()=>{
+  const fund={...slip,id:34,code:'SI-34',carry:true,kind:'deposit',cents:10000,balance_cents:10000,
+    holder_id:5,movement_id:null,snapshot:{...slip.snapshot,source:'Blocco 12',lines:[]}};
+  const r=openingState(null,{},{opening_funds:[fund],receipts:[],outflows:[],carryovers:[]});
+  api.getRentals.mockResolvedValueOnce(r);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Ricevute'}));
+  expect(screen.getByText(/Ricevute valide · 0/)).toBeTruthy();
+  fireEvent.click(button('Cassa'));
+  fireEvent.click(button(/SI-34/));
+  expect(screen.queryByRole('button',{name:'Storna ricevuta'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Stampa due copie A4'})).toBeNull();
+  expect(button(/Restituisci cauzione/)).toBeTruthy();
 });
 
 it('links an existing unit, adds a second owner and keeps decimal input', async () => {
@@ -746,6 +831,9 @@ it('saves a paper range with an exception and an advance across years as a draft
   fill(dialog.getByLabelText('Anno'),'2027');
   fireEvent.click(dialog.getByRole('button',{name:/^gen .*Ordinario/i}));
   expect(button('Da incassare').disabled).toBe(true);
+  expect(dialog.getByLabelText('Riferimento o motivo').value).toBe('');
+  expect(button('Pagato in anticipo').disabled).toBe(true);
+  fill(dialog.getByLabelText('Riferimento o motivo'),paper.source);
   fireEvent.click(button('Pagato in anticipo'));
   expect(screen.queryByRole('button',{name:'Verifica e conferma'})).toBeNull();
   fireEvent.click(button('Salva bozza'));

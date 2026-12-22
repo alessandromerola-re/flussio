@@ -75,7 +75,11 @@ export default function RentalsPage() {
   const { can } = useCompanyCapabilities();
   const writable = can('properties', 'write');
   const canPost = writable && can('finance','write') && can('property_links','write');
-  const [registry, setRegistry] = useState(null);
+  const [raw, setRegistry] = useState(null);
+  // Cash, transfers and settlements share a single source picker. Paper months
+  // and numbered receipts always exclude carry-overs.
+  const registry = useMemo(()=>raw?.opening_funds?.length
+    ? {...raw,receipts:[...raw.receipts,...raw.opening_funds]} : raw,[raw]);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState('register');
@@ -106,7 +110,7 @@ export default function RentalsPage() {
   }
   function inspect(entry, state=registry) {
     setReceipt(null);
-    setOperation(cashHistory([entry],state.receipts,state.operators)[0] || entry);
+    setOperation(cashHistory([entry],state===registry ? state.receipts : [...state.receipts,...(state.opening_funds || [])],state.operators)[0] || entry);
   }
   const financial = tab === 'receipts' || tab === 'cash';
   const showSettlements = tab==='statements' && registry?.can_adjust_month && registry?.owner_due;
@@ -209,7 +213,7 @@ export default function RentalsPage() {
           <button aria-pressed={!owners} onClick={()=>setOwners(false)}>{label('forecast')}</button>
           <button aria-pressed={owners} onClick={()=>setOwners(true)}>{label('ownerPayouts')}</button>
         </div>}
-        {tab==='opening' ? <RentalOpening initial={shortcut} {...{registry,label,writable,positions,search,setSearch,setRegistry}} openReceipt={setReceipt} /> :
+        {tab==='opening' ? <RentalOpening canPost={canPost} initial={shortcut} {...{registry,label,writable,positions,search,setSearch,setRegistry}} openReceipt={setReceipt} /> :
         showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner}} writable={canPost} editUnit={show}
           shortcut={shortcut} open={setReceipt} saved={recorded}/> :
         financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut }} writable={canPost} open={setReceipt}

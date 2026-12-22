@@ -15,7 +15,7 @@ export const eligibleCash = (r, registry) => r.method==='cash' && !r.pending && 
 export function receiptIndex(receipts = []) {
   const index = new Map();
   for (const receipt of receipts) {
-    if (receipt.reversed || receipt.kind==='deposit') continue;
+    if (receipt.carry || receipt.reversed || receipt.kind==='deposit') continue;
     for (const line of receipt.snapshot.lines) index.set(receipt.contract_id + '/' + line.month,receipt);
   }
   return index;

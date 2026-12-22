@@ -65,8 +65,8 @@ export async function newCode(db, year) {
 export async function heldDeposit(db, company, contract) {
   const { rows:[row] } = await db.query(`SELECT COALESCE(sum(r.amount - COALESCE((
     SELECT sum(i.amount) FROM rental_outflow_items i
-    WHERE i.company_id=r.company_id AND i.receipt_id=r.id),0)),0)*100 AS cents
-    FROM rental_receipts r WHERE r.company_id=$1 AND r.contract_id=$2 AND kind='deposit'`,[company,contract]);
+    WHERE i.company_id=r.company_id AND COALESCE(i.receipt_id,i.carry_id)=r.id),0)),0)*100 AS cents
+    FROM rental_funds r WHERE r.company_id=$1 AND r.contract_id=$2 AND kind='deposit'`,[company,contract]);
   return Number(row.cents);
 }
 

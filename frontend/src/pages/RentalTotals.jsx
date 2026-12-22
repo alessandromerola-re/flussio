@@ -31,7 +31,7 @@ export function ReceiptAmount({ receipt, lines=receipt.snapshot.lines, caption, 
     <span>
       <b>{receipt.snapshot.tenant} · {receipt.snapshot.unit}</b>
       <small>{caption} · {receipt.kind==='deposit' ? label('security') : periods(lines)}</small>
-      <small>{receipt.code} · {dayLabel(receipt.issued_on)} · #{receipt.movement_id}</small>
+      <small>{receipt.code} · {dayLabel(receipt.issued_on)} · {receipt.movement_id ? '#'+receipt.movement_id : label('carryBalance')}</small>
     </span>
     <strong>{euro(cents)} ›</strong>
   </button>;

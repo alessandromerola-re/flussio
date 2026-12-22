@@ -31,7 +31,7 @@ export function ReceiptActions({receipt:r,registry,label,writable,choose}) {
   const actions = [];
   if (!deposit && registry.can_collect && eligibleCash(r,registry)) actions.push('expense');
   if (deposit && manager && (r.method==='bank' || eligibleCash(r,registry))) actions.push('refund');
-  if (manager && r.cents===balance(r)) actions.push('reverse');
+  if (manager && !r.carry && r.cents===balance(r)) actions.push('reverse');
   return <div className="rent-op-actions">{actions.map(k=>
     <button className={k==='reverse'?'rent-danger':'ghost'} key={k} type="button" onClick={()=>choose(k)}>{label('do_'+k)}</button>)}</div>;
 }

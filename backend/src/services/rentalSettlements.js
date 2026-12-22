@@ -20,6 +20,13 @@ export function apportion(total, weights) {
 // A cost is attached to one cash receipt. Spread it first over the months,
 // then over the owners entitled in each month, never over security deposits.
 function splitReceipt(r, periods, expenses) {
+  if (r.carry) {
+    // At opening only the unsettled share enters the payable balance.
+    const shares=r.snapshot.distribution;
+    const costs=apportion(expenses,shares.map(s=>s.cents));
+    return new Map(shares.map((s,i)=>[s.party_id,[{month:r.snapshot.lines[0].month,
+      share:s.share,gross:s.gross-s.paid,expense:s.expense+costs[i],cents:s.cents-costs[i]}]]));
+  }
   const months = r.snapshot.lines;
   const costs = apportion(expenses,months.map(m=>m.cents));
   const result = new Map();
@@ -126,7 +133,7 @@ export async function disburse(db,company,body,state) {
       return {r, cents:row.cents, lines:row.lines};
     }
     if (cents>r.balance_cents || r.settled) fail('RENTAL_COMMITTED',409);
-    if (kind==='reverse' && (r.balance_cents!==r.cents || cents!==r.cents)) fail('RENTAL_COMMITTED',409);
+    if (kind==='reverse' && (r.carry || r.balance_cents!==r.cents || cents!==r.cents)) fail('RENTAL_COMMITTED',409);
     if (kind==='expense' && (r.kind!=='rent' || r.method!=='cash' || r.holder_id!==who)) fail('RENTAL_CASH_SOURCE',409);
     if (kind==='refund' && (r.kind!=='deposit' || (r.method==='cash' && r.holder_id!==who))) fail('RENTAL_CASH_SOURCE',409);
     return {r,cents,lines:r.snapshot.lines};
@@ -151,9 +158,10 @@ export async function disburse(db,company,body,state) {
     (company_id,kind,actor_id,actor_name,owner_id,owner_name,reason,code,issued_on,amount,request_key,request_body,account_id,movement_id)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
   [company,kind,who,actor.name,owner_id,ownerName,reason,code,state.today,amount,request_key,input,account,movement]);
-  await db.query(`INSERT INTO rental_outflow_items(company_id,outflow_id,receipt_id,amount,detail)
-    SELECT $1,$2,x.id,x.cents/100.0,x.lines FROM jsonb_to_recordset($3::jsonb) AS x(id int,cents bigint,lines jsonb)`,
-  [company,op.id,JSON.stringify(items.map(x=>({id:x.r.id,cents:x.cents,lines:x.lines})))]);
+  await db.query(`INSERT INTO rental_outflow_items(company_id,outflow_id,receipt_id,carry_id,amount,detail)
+    SELECT $1,$2,x.receipt,x.carry,x.cents/100.0,x.lines FROM jsonb_to_recordset($3::jsonb)
+      AS x(receipt int,carry int,cents bigint,lines jsonb)`,
+  [company,op.id,JSON.stringify(items.map(x=>({[x.r.carry?'carry':'receipt']:x.r.id,cents:x.cents,lines:x.lines})))]);
   if (kind==='reverse') {
     await db.query('DELETE FROM rental_paid_months WHERE company_id=$1 AND receipt_id=$2',[company,receipt.id]);
   }

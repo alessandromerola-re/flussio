@@ -30,10 +30,10 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
   }
   return <Modal isOpen title={title} className="rent-modal" onClose={close} dismissible={!busy} closeOnOverlay={false}>
     <h2>{title}</h2>
-    {!batch && <div className="rent-line"><span>{label('chooseReceipts')}</span>
+    {!batch && <div className="rent-line"><span>{label(items.some(r=>r.carry)?'carryPick':'chooseReceipts')}</span>
       <button className="rent-text" onClick={()=>setIds(ids.length===items.length ? [] : items.map(r=>r.id))}>
         {label(ids.length===items.length?'clearMonths':'allReceipts')}</button></div>}
-    {batch && <p>{label('batch_'+batch.status)} · {new Date(batch.prepared_at).toLocaleString('it-IT')}</p>}
+    {batch && <p>{label('batch_'+batch.status)} · {new Date(batch.prepared_at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})}</p>}
     <div className="custody-lines">
       {items.map(r=><div key={r.id}>
         {!batch && <input type="checkbox" aria-label={r.code} checked={ids.includes(r.id)} disabled={busy}
@@ -46,13 +46,13 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
         <b>{euro(net(r))}</b>
       </div>)}
     </div>
-    <div className="payment-total">{ids.length} {label(ids.length===1?'receipt':'receipts')} <strong>{euro(total)}</strong></div>
+    <div className="payment-total">{ids.length} {label(items.some(r=>r.carry)?'carryItems':ids.length===1?'receipt':'receipts')} <strong>{euro(total)}</strong></div>
     {pending && canReceive && <>
       <label>{label('counted')}<input value={actual} inputMode="decimal" disabled={busy}
         onChange={e=>setActual(e.target.value)} /></label>
       {actual && total!==counted && <p className="rent-warning">{label('RENTAL_COUNT')}</p>}
     </>}
-    {batch?.resolved_at && <p className="rent-note">{batch.resolved_name || label('operator')} #{batch.resolved_by} · {new Date(batch.resolved_at).toLocaleString('it-IT')}</p>}
+    {batch?.resolved_at && <p className="rent-note">{batch.resolved_name || label('operator')} #{batch.resolved_by} · {new Date(batch.resolved_at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})}</p>}
     {error && <p role="alert" className="rent-warning">{label(error)}</p>}
     <div className="modal-actions">
       <button className="ghost" onClick={close} disabled={busy}>{label('close')}</button>
@@ -75,7 +75,7 @@ export default function RentalHandovers({ registry, writable, label, open, saved
     const first = receipts.find(r=>r.id===batch.receipt_ids[0]);
     return <button className="payment-option" key={batch.id} onClick={()=>setDialog({batch})}>
       <strong>{first?.operator_name} · {euro(batch.cents)} · {label('batch_'+batch.status)}</strong>
-      <small>{label('handover')} #{batch.id} · {new Date(batch.prepared_at).toLocaleDateString('it-IT')} · {batch.receipt_ids.length} {label(batch.receipt_ids.length===1?'receipt':'receipts')}</small>
+      <small>{label('handover')} #{batch.id} · {new Date(batch.prepared_at).toLocaleDateString('it-IT',{timeZone:'Europe/Rome'})} · {batch.receipt_ids.length} {label(receipts.some(r=>r.carry && batch.receipt_ids.includes(r.id))?'carryItems':batch.receipt_ids.length===1?'receipt':'receipts')}</small>
     </button>;
   });
   return <section className="rent-panel cash-settings">
