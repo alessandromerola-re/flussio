@@ -136,6 +136,17 @@ test('a linked cash entry cannot be reused, cancelled balances release the link'
   const movement=(await query(`INSERT INTO transactions(company_id,date,type,amount_total)
     VALUES ($1,CURRENT_DATE,'income',100) RETURNING id`,[company])).rows[0].id;
   await query("INSERT INTO transaction_accounts(transaction_id,account_id,direction,amount) VALUES ($1,$2,'in',100)",[movement,cash]);
+  const search='/carryovers/movements?contract_id='+first.id+'&account_id='+cash+'&cents=10000';
+  const matches=await request(search);
+  assert.equal(matches.status,200);
+  assert.deepEqual(matches.body.items.map(m=>m.id),[movement]);
+  assert.equal(matches.body.company_id,company);
+  assert.equal((await request(search,undefined,viewer)).status,403);
+  assert.equal((await request(search,undefined,manager,'GET',other)).status,404);
+  assert.equal((await request(search.replace('10000','10001'))).body.items.length,0);
+  assert.equal((await request(search+'&search=bad')).body.items.length,0);
+  assert.equal((await request(search+'&search=%23'+movement)).body.items.length,1);
+  assert.equal((await request(search.replace('10000','-1'))).status,400);
   const before=await ledger();
   const over=await contract({deposit:'1200'});
   const tooMuch=await create(data(over,{gross:120000,returned:0,counted:120000}));
@@ -147,11 +158,13 @@ test('a linked cash entry cannot be reused, cancelled balances release the link'
   const a=await create(data(first,link)),b=await create(data(second,link));
   const result=await post(act(a));
   assert.equal(result.status,200);
+  assert.equal((await request(search)).body.items.length,0);
   assert.equal((await post(act(b))).status,409);
   const cancelled=await post(act(result.body.carryovers.find(r=>r.id===a.id),'cancel'));
   assert.equal(cancelled.status,200);
   const released=cancelled.body.carryovers.find(r=>r.id===a.id);
   assert.equal(released.movement_id,null);
+  assert.equal((await request(search)).body.items[0].id,movement);
   assert.equal(released.details.movement_id,movement);
   assert.equal((await post(act(b))).status,200);
   assert.deepEqual(await ledger(),before);
@@ -173,10 +186,21 @@ test('month shares, previous payments, cost and new payout reconcile to the cent
   assert.equal(status,200);
   assert.deepEqual(body.owner_due.map(r=>r.cents),[1200,3300]);
   assert.equal((await opening(c,sheet({'2026-12':line('due')},'correct',2,{reason:'Test'}),manager)).status,409);
+  const preview=body.owner_due[0].lines[0];
+  assert.deepEqual([preview.gross,preview.expense,preview.paid,preview.cents],[2400,200,1000,1200]);
   const pay={kind:'payout',owner_id:owners[0],cents:1200,request_key:nonce(),
     selections:[{receipt_id:rent.id,lines:body.owner_due[0].lines}]};
   const result=await request('/outflows',pay,manager);
   assert.equal(result.status,201);
+  const posted=result.body.outflows.find(o=>o.id===result.body.outflow_id);
+  assert.deepEqual(posted.items[0].lines,[preview]);
+  // The original version persisted gross minus the amount already paid.
+  const legacy={...preview,gross:1400};
+  delete legacy.paid;
+  await query('UPDATE rental_outflow_items SET detail=$1 WHERE company_id=$2 AND outflow_id=$3',
+    [JSON.stringify([legacy]),company,posted.id]);
+  const read=await request('',undefined,manager);
+  assert.deepEqual(read.body.outflows.find(o=>o.id===posted.id).items[0].lines,[preview]);
   assert.equal(result.body.opening_funds.find(f=>f.id===rent.id).balance_cents,3300);
   assert.equal((await request('/outflows',{...pay,request_key:nonce()},manager)).status,409);
 });

@@ -20,3 +20,6 @@
   .carry-summary { break-inside: avoid; background: white; font-size: 10pt; padding: 2mm; }
   .carry-report h3 { break-after: avoid; }
 }
+
+.carry-picker { display:grid; gap:.6rem; min-width:0; }
+.carry-picker select, .carry-picker label { min-width:0; max-width:100%; }

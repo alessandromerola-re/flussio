@@ -25,7 +25,7 @@ function splitReceipt(r, periods, expenses) {
     const shares=r.snapshot.distribution;
     const costs=apportion(expenses,shares.map(s=>s.cents));
     return new Map(shares.map((s,i)=>[s.party_id,[{month:r.snapshot.lines[0].month,
-      share:s.share,gross:s.gross-s.paid,expense:s.expense+costs[i],cents:s.cents-costs[i]}]]));
+      share:s.share,gross:s.gross,paid:s.paid,expense:s.expense+costs[i],cents:s.cents-costs[i]}]]));
   }
   const months = r.snapshot.lines;
   const costs = apportion(expenses,months.map(m=>m.cents));
@@ -47,9 +47,22 @@ function splitReceipt(r, periods, expenses) {
 }
 
 export function financialView(state) {
+  // Old 6B payouts stored gross minus the amount settled on paper. Restore
+  // the breakdown for display from the frozen source, never today's shares.
+  const carryById = new Map(state.receipts.filter(r=>r.carry).map(r=>[r.id,r]));
   const entries = new Map();
   for (const operation of state.outflows) {
     for (const item of operation.items) {
+      const source=carryById.get(item.receipt_id);
+      if (source && operation.kind==='payout') {
+        const share=source.snapshot.distribution.find(s=>s.party_id===operation.owner_id);
+        if (share) for (const line of item.lines) {
+          if (line.paid==null && line.gross===share.gross-share.paid) {
+            line.gross=share.gross;
+            line.paid=share.paid;
+          }
+        }
+      }
       if (!entries.has(item.receipt_id)) entries.set(item.receipt_id,[]);
       entries.get(item.receipt_id).push({ kind:operation.kind, owner:operation.owner_id, cents:item.cents });
     }
@@ -66,7 +79,7 @@ export function financialView(state) {
     r.expenses = rows.filter(x=>x.kind==='expense').reduce((sum,x)=>sum+x.cents,0);
     r.settled = rows.some(x=>x.kind==='payout');
     if (r.reversed || r.pending || r.kind==='deposit' || !state.can_adjust_month) continue;
-    if (!r.balance_cents && !r.expenses) continue;
+    if (!r.balance_cents && !r.expenses && !r.carry) continue;
     // An operator who spent the entire receipt has nothing left to hand over.
     // Report the costs, but never release another till's money for payment.
     const spentInFull = r.balance_cents===0 && r.expenses===r.cents;
@@ -77,7 +90,7 @@ export function financialView(state) {
       if (rows.some(x=>x.owner===owner_id)) continue;
       const cents = lines.reduce((sum,l)=>sum+l.cents,0);
       if (cents>0) due.push({receipt_id:r.id,owner_id,account_id:r.account_id,cents,lines});
-      else if (lines.some(l=>l.expense)) expensesOnly.push({receipt_id:r.id,owner_id,lines});
+      else if (lines.some(l=>l.expense || l.paid)) expensesOnly.push({receipt_id:r.id,owner_id,lines});
     }
   }
   // Calculate custody from every entry, but only expose an operator's own history.

@@ -37,7 +37,7 @@ export function ownerStatement(registry, owner, matchesOwner = ()=>true) {
     ...item,
     collectedShare:item.lines.reduce((n,l)=>n+l.gross,0),
     costs:item.lines.reduce((n,l)=>n+l.expense,0),
-    paidOut:item.payout ? item.cents : 0,
+    paidOut:(item.payout ? item.cents : 0)+item.lines.reduce((n,l)=>n+(l.paid || 0),0),
     toPay:item.payout ? 0 : item.cents ?? 0,
   }));
   const sum = key => items.reduce((n,item)=>n+item[key],0);

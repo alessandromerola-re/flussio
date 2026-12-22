@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
 import { partyName } from './RentalForms.jsx';
 import { sharesAt } from '../utils/rentalRegister.js';
-import { centsOf, euro, monthLabel, requestKey, totalCents } from '../utils/rentalReceipts.js';
+import { centsOf, dayLabel, euro, monthLabel, requestKey, totalCents } from '../utils/rentalReceipts.js';
 import '../styles/rentalCarryovers.css';
 
 const money = n=>n==null ? '' : (n/100).toFixed(2).replace('.',',');
@@ -42,6 +42,47 @@ function fields(d={}) {
     account_id:d.account_id || '',holder_id:d.holder_id || '',movement_id:d.movement_id || ''};
 }
 
+function MovementPicker({company,contract,account,net,value,onChange,label}) {
+  const [search,setSearch]=useState('');
+  const [result,setResult]=useState(null);
+  const [attempt,retry]=useState(0);
+  useEffect(()=>{
+    if (!account) return;
+    let active=true;
+    const timer=setTimeout(async()=>{
+      try {
+        const data=await api.rentalCarryMovements({contract_id:contract,account_id:account,cents:net,search});
+        if (active) setResult(data.company_id===company ? data : {error:true});
+      } catch {
+        if (active) setResult({error:true});
+      }
+    },search ? 250 : 0);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[company,contract,account,net,search,attempt]);
+  if (!account) return <p className="rent-note">{label('carryPickAccount')}</p>;
+  return <div className="carry-picker">
+    <label>{label('carrySearch')}<input type="search" maxLength={100} value={search}
+      onChange={e=>{setSearch(e.target.value);setResult(null);onChange('');}}/></label>
+    {!result ? <p role="status">{label('loading')}</p>
+      : result.error ? <p role="alert">{label('loadError')} <button type="button" className="ghost"
+          onClick={()=>{setResult(null);retry(n=>n+1);}}>{label('retry')}</button></p>
+      : <>
+        <label>{label('carryPickMovement')} · {euro(net)}
+          <select value={value} onChange={e=>onChange(e.target.value)}>
+            <option value="">—</option>
+            {value && !result.items.some(m=>m.id===Number(value)) &&
+              <option value={value} disabled>#{value} · {label('carryCheckLink')}</option>}
+            {result.items.map(m=><option key={m.id} value={m.id}>
+              {dayLabel(m.date)} · #{m.id}{m.description && ' · '+m.description}
+            </option>)}
+          </select>
+        </label>
+        {!result.items.length && <p role="status">{label('carryNoMatch')}</p>}
+        {result.more && <small>{label('carryMore')}</small>}
+      </>}
+  </div>;
+}
+
 function Editor({row,registry,positions,label,canPost,close,saved,openReceipt}) {
   const manager=canPost && registry.can_adjust_month;
   const [id,setId]=useState(row?.contract_id || '');
@@ -66,7 +107,11 @@ function Editor({row,registry,positions,label,canPost,close,saved,openReceipt}) 
   const invalid=!c || !f.period || !centsOf(f.gross) || net<0 || !amounts.every(valid) ||
     (net>0 && f.mode==='movement' && f.movement_id && !/^[1-9]\d{0,9}$/.test(f.movement_id));
   const fund=registry.receipts.find(r=>r.carry && r.id===row?.id);
-  const update=(k,v)=>{set({...f,[k]:v});setError('');};
+  const update=(k,v)=>{
+    const reset=['account_id','mode','gross','returned','expense','settled'].includes(k);
+    set({...f,[k]:v,...(reset ? {movement_id:''} : {})});
+    setError('');
+  };
   function number(k,title,disabled=false) {
     return <label>{label(title)} (€)<input inputMode="decimal" value={f[k]} placeholder="0,00" disabled={disabled}
       onChange={e=>update(k,e.target.value)}/></label>;
@@ -149,8 +194,9 @@ function Editor({row,registry,positions,label,canPost,close,saved,openReceipt}) 
             <option value="movement">{label('carryLink')}</option>
             <option value="balance">{label('carryBalance')}</option>
           </select></label>
-          {f.mode==='movement' && <label>{label('carryMovement')}<input inputMode="numeric" value={f.movement_id}
-            onChange={e=>update('movement_id',e.target.value)}/></label>}
+          {f.mode==='movement' && <MovementPicker key={[id,f.account_id,net].join('-')}
+            company={registry.company_id} contract={id} account={f.account_id} net={net} label={label}
+            value={f.movement_id} onChange={v=>update('movement_id',v)}/>}
         </>}
         <div className="opening-tools">
           {number('counted','carryCount')}
