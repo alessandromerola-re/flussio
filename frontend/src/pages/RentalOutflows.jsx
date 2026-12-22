@@ -4,7 +4,7 @@ import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
 import { balance, centsOf, dayLabel, eligibleCash, euro, monthLabel, periods, requestKey } from '../utils/rentalReceipts.js';
 
-export function useOutflow(saved) {
+export function useOutflow(saved,refreshConflict) {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [key] = useState(requestKey);
@@ -16,6 +16,10 @@ export function useOutflow(saved) {
       const result = await api.rentalOutflow({...data,request_key:key});
       saved(result);
     } catch (reason) {
+      if (['RENTAL_COMMITTED','RENTAL_STALE','RENTAL_CASH_SOURCE'].includes(reason.code)) {
+        refreshConflict(reason.code);
+        return;
+      }
       setError(reason.code?.startsWith('RENTAL_') ? reason.code : 'verifyOutflow');
       setBusy(false);
     }
@@ -36,12 +40,12 @@ export function ReceiptActions({receipt:r,registry,label,writable,choose}) {
     <button className={k==='reverse'?'rent-danger':'ghost'} key={k} type="button" onClick={()=>choose(k)}>{label('do_'+k)}</button>)}</div>;
 }
 
-export function OutflowForm({registry,kind,initial,label,close,saved}) {
+export function OutflowForm({registry,kind,initial,label,close,saved,refreshConflict}) {
   const [selected,setSelected] = useState(initial?.id || '');
   const [amount,setAmount] = useState(kind==='refund' ? (balance(initial)/100).toFixed(2).replace('.',',') : '');
   const [reason,setReason] = useState('');
   const [review,setReview] = useState(false);
-  const {busy,submit,error} = useOutflow(saved);
+  const {busy,submit,error} = useOutflow(saved,refreshConflict);
   const choices = initial ? [initial] : registry.receipts.filter(r=>r.kind!=='deposit' && eligibleCash(r,registry));
   const r = choices.find(x=>x.id===selected);
   const cents = kind==='reverse' ? r.cents : centsOf(amount);
@@ -116,11 +120,14 @@ function OperationCopy({entry,registry,label,open}) {
 }
 
 export function ShareLines({lines,label}) {
-  return <div className="rent-share-lines">
-    <div><small>{label('monthShare')}</small><small>{label('gross')}</small><small>{label('costs')}</small><small>{label('net')}</small></div>
+  const prior=lines.some(l=>l.paid>0);
+  return <div className={prior?'rent-share-lines with-prior':'rent-share-lines'}>
+    <div><small>{label('monthShare')}</small><small>{label('gross')}</small><small>{label('costs')}</small>
+      {prior && <small>{label('carryPaid')}</small>}<small>{label('net')}</small></div>
     {lines.map(l=><div key={l.month}>
       <span>{monthLabel(l.month)} · {Number(l.share)}%</span>
-      <span>{euro(l.gross)}</span><span>{euro(l.expense)}</span><b>{euro(l.cents)}</b>
+      <span>{euro(l.gross)}</span><span>{euro(l.expense)}</span>
+      {prior && <span>{euro(l.paid || 0)}</span>}<b>{euro(l.cents)}</b>
     </div>)}
   </div>;
 }

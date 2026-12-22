@@ -101,6 +101,15 @@ export default function RentalsPage() {
   const [wide,setWide] = useState(()=>window.matchMedia?.('(min-width: 961px) and (max-width: 1250px)').matches ?? false);
   const positions = useMemo(()=>registry ? balances(registry) : [],[registry]);
   const person = registry?.parties.find(p=>p.id===personId);
+  function refreshConflict(code) {
+    // Drop the stale dialog and totals together. Only re-read, never replay a POST.
+    setOutflow(null);
+    setOperation(null);
+    setReceipt(null);
+    setRegistry(null);
+    setMessage(code);
+    setAttempt(n=>n+1);
+  }
   function recorded(data) {
     setRegistry(data);
     setOutflow(null);
@@ -206,7 +215,9 @@ export default function RentalsPage() {
           </button>)}
         </div>
         {!writable && <p className="rent-note">{label('readOnly')}</p>}
-        {message && <p role="status" className="rent-saved">{label(message)}</p>}
+        {message && (message.startsWith('RENTAL_')
+          ? <p role="alert" className="rent-warning">{label(message)} {label('outRefreshed')}</p>
+          : <p role="status" className="rent-saved">{label(message)}</p>)}
         {tab==='register' && registry.can_adjust_month && registry.manage_cash && registry.owner_due &&
           <ManagerOverview {...{registry,label}} navigate={switchTab}/>}
         {showSettlements && <div className="rent-tabs rent-payment-kind">
@@ -214,7 +225,7 @@ export default function RentalsPage() {
           <button aria-pressed={owners} onClick={()=>setOwners(true)}>{label('ownerPayouts')}</button>
         </div>}
         {tab==='opening' ? <RentalOpening canPost={canPost} initial={shortcut} {...{registry,label,writable,positions,search,setSearch,setRegistry}} openReceipt={setReceipt} /> :
-        showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner}} writable={canPost} editUnit={show}
+        showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner,refreshConflict}} writable={canPost} editUnit={show}
           shortcut={shortcut} open={setReceipt} saved={recorded}/> :
         financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut }} writable={canPost} open={setReceipt}
           spend={()=>setOutflow({kind:'expense'})}
@@ -238,7 +249,7 @@ export default function RentalsPage() {
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
         {receipt && <ReceiptDialog {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners}
           choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}
-        {outflow && canPost && <OutflowForm {...outflow} {...{registry,label}} close={()=>setOutflow(null)} saved={recorded} />}
+        {outflow && canPost && <OutflowForm {...outflow} {...{registry,label,refreshConflict}} close={()=>setOutflow(null)} saved={recorded} />}
         {contractEditor && <RentalContractEditor collect={canCollect && collectible.some(c=>c.id===contractEditor.item.id) ? ()=>{
           setPayment({ contract:contractEditor.item,month:contractEditor.month });
           setContractEditor(null);

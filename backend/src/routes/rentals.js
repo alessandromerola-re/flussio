@@ -8,7 +8,7 @@ import { financialView, disburse } from '../services/rentalSettlements.js';
 import { saveOwnership } from '../services/rentalOwnership.js';
 import { handover } from '../services/rentalHandovers.js';
 import { collect, operators, operatorNameSql, saveOperator } from '../services/rentalReceipts.js';
-import { saveCarry } from '../services/rentalCarryovers.js';
+import { carryMovements, saveCarry } from '../services/rentalCarryovers.js';
 import { saveOpening } from '../services/rentalOpenings.js';
 import { canAdjust, saveContract } from '../services/rentalContracts.js';
 
@@ -127,6 +127,15 @@ router.get('/', requireModuleRead(capabilities), async (req, res) => {
     res.set('Cache-Control', 'no-store');
     return res.json(await registry({ query }, req.companyId, req.user));
   } catch (error) { return sendModuleError(res, error); }
+});
+
+router.get('/carryovers/movements', requireModuleRead(['properties','property_links','finance']), async (req,res)=>{
+  try {
+    res.set('Cache-Control','no-store');
+    const db={query};
+    if (!(await operators(db,req.companyId,req.user)).can_collect) fail('RENTAL_RESTRICTED',403);
+    return res.json(await carryMovements(db,req.companyId,req.query));
+  } catch (error) { return sendModuleError(res,error); }
 });
 
 const conflicts = {
