@@ -14,6 +14,7 @@ vi.mock('react-i18next', () => ({
       'pages.movements.new': 'Nuovo movimento',
       'pages.movements.latest': 'Ultimi movimenti',
       'pages.movements.details': 'Dettaglio movimento',
+      'rentals.movement': 'Movimento',
       'pages.movements.date': 'Data',
       'pages.movements.type': 'Tipo',
       'pages.movements.amount': 'Importo',
@@ -124,6 +125,7 @@ describe('MovementsPage responsive UX', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Dettaglio movimento')).toBeTruthy();
+    expect(within(dialog).getByText('Movimento #10')).toBeTruthy();
     expect(within(dialog).getByText('Immobile Centro')).toBeTruthy();
     expect(within(dialog).getByText('Banca')).toBeTruthy();
   });

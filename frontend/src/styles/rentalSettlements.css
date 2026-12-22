@@ -8,6 +8,7 @@
 .rent-op-slip input[type=checkbox] { width:1.3rem; height:1.3rem; accent-color:#2159db; }
 .rent-share-lines { display:grid; gap:.45rem; margin-block:.6rem; font-variant-numeric:tabular-nums; }
 .rent-share-lines > div { display:grid; grid-template-columns:1.4fr repeat(3,minmax(0,1fr)); gap:.4rem; text-align:right; overflow-wrap:anywhere; }
+.rent-share-lines.with-prior > div { grid-template-columns:1.3fr repeat(4,minmax(0,1fr)); }
 .rent-share-lines > div > :first-child { text-align:left; }
 .rent-share-lines small { font-weight:600; color:#435979; }
 .rent-operation-copy { overflow-wrap:anywhere; }

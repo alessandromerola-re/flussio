@@ -6,11 +6,11 @@ import { ownerStatement } from '../utils/rentalReview.js';
 import RentalTotals, { ReceiptAmount } from './RentalTotals.jsx';
 import Modal from '../components/Modal.jsx';
 
-function Payout({group,registry,label,open,close,saved,writable}) {
+function Payout({group,registry,label,open,close,saved,writable,refreshConflict}) {
   const [picked,setPicked] = useState([]);
   const [note,setNote] = useState('');
   const [review,setReview] = useState(false);
-  const {busy,submit,error} = useOutflow(saved);
+  const {busy,submit,error} = useOutflow(saved,refreshConflict);
   const rows = group.rows.filter(row=>picked.includes(row.receipt_id));
   const cents = totalCents(rows);
   const post = () => submit({kind:'payout',owner_id:group.owner_id,cents,reason:note,
@@ -50,7 +50,7 @@ function Payout({group,registry,label,open,close,saved,writable}) {
   </Modal>;
 }
 
-export default function RentalSettlements({registry,label,open,inspect,saved,writable,owner,setOwner,editUnit,shortcut}) {
+export default function RentalSettlements({registry,label,open,inspect,saved,writable,owner,setOwner,editUnit,shortcut,refreshConflict}) {
   const [selected,setSelected] = useState(null);
   const [query,setQuery] = useState('');
   const groups = new Map();
@@ -84,7 +84,8 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
         {key=>items.filter(item=>item[key]>0).map(item=>{
           const r=receipts.get(item.receipt_id);
           const ownerName=item.payout?.owner_name || owners.get(item.owner_id);
-          const lines=item.lines.filter(line=>line[key==='costs'?'expense':key==='collectedShare'?'gross':'cents']>0);
+          const lines=item.lines.filter(line=>key==='paidOut' ? line.paid || (item.payout && line.cents)
+            : line[key==='costs'?'expense':key==='collectedShare'?'gross':'cents']>0);
           return <div key={item.owner_id+'-'+r.id}>
             <ReceiptAmount receipt={r} lines={lines} caption={ownerName+' #'+item.owner_id}
               cents={item[key]} open={open} label={label}/>
@@ -124,13 +125,14 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
     {costsOnly.map(row=>{
       const r=receipts.get(row.receipt_id);
       return <details className="rent-panel cash-settings" key={row.owner_id+'-'+r.id}>
-        <summary>{owners.get(row.owner_id)} · {r.snapshot.unit} · {label('costs')} · {euro(row.lines.reduce((n,l)=>n+l.expense,0))}</summary>
+        <summary>{owners.get(row.owner_id)} · {r.snapshot.unit} · {label('costs')} · {euro(row.lines.reduce((n,l)=>n+l.expense,0))}
+          {row.lines.some(l=>l.paid) && ' · '+label('carryPaid')+' · '+euro(row.lines.reduce((n,l)=>n+(l.paid || 0),0))}</summary>
         <button className="rent-text" onClick={()=>open(r)}>{r.code}</button>
         <ShareLines lines={row.lines} label={label}/>
       </details>;
     })}
     <Operations rows={history} {...{label,inspect}} />
-    {selected && <Payout group={selected} {...{registry,label,open,writable}} close={()=>setSelected(null)}
+    {selected && <Payout group={selected} {...{registry,label,open,writable,refreshConflict}} close={()=>setSelected(null)}
       saved={data=>{setSelected(null);saved(data);}} />}
   </>;
 }

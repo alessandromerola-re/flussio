@@ -130,3 +130,11 @@ test('both locale files cover rental controls and dynamic labels',()=>{
     for (const key of Object.keys(locales[0]).filter(k=>k.startsWith('rentals.'))) assert.ok(locale[key],key);
   }
 });
+
+test('counts payments on paper once before and after the remaining share is disbursed',()=>{
+  const share={receipt_id:14,owner_id:1,cents:1200,lines:[{gross:2400,expense:200,paid:1000,cents:1200}]};
+  const before=ownerStatement({owner_due:[share]},1);
+  assert.deepEqual([before.gross,before.expenses,before.paid,before.net],[2400,200,1000,1200]);
+  const after=ownerStatement({outflows:[{kind:'payout',owner_id:1,items:[share]}]},1);
+  assert.deepEqual([after.gross,after.expenses,after.paid,after.net],[2400,200,2200,0]);
+});

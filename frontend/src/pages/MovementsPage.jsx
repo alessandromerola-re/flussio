@@ -1369,6 +1369,7 @@ const MovementsPage = () => {
         }}>
           <div>
             <h2>{t('pages.movements.details')}</h2>
+            <p>{t('rentals.movement')} #{selected.id}</p>
             <p><strong>{t('pages.movements.date')}:</strong> {formatDateIT(selected.date)}</p>
             <p><strong>{t('pages.movements.type')}:</strong> {t(`pages.movements.${selected.type}`)}</p>
             <p><strong>{t('pages.movements.amount')}:</strong> {formatCurrency(selected.amount_total)}</p>

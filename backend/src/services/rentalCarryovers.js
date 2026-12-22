@@ -77,6 +77,32 @@ function prepare(input,contract,unit,state) {
   return {details,net,account,holder,snapshot};
 }
 
+// Use exactly the same eligibility rules for discovery and the locked confirmation.
+const eligibleIncome=`FROM transactions t JOIN transaction_accounts a ON a.transaction_id=t.id
+      WHERE t.company_id=$1 AND t.rental_code IS NULL AND t.type='income' AND t.date<=(now() AT TIME ZONE 'Europe/Rome')::date
+        AND (t.property_id IS NULL OR t.property_id=$2) AND t.amount_total*100=$3
+        AND a.account_id=$4 AND a.direction='in' AND a.amount=t.amount_total
+        AND (SELECT count(*) FROM transaction_accounts WHERE transaction_id=t.id)=1`;
+
+export async function carryMovements(db,company,params) {
+  const account=identifier(params.account_id);
+  const contract=identifier(params.contract_id);
+  if (typeof params.cents!=='string' || !/^[1-9]\d{0,11}$/.test(params.cents)) fail('RENTAL_INVALID');
+  const search=params.search ?? '';
+  if (typeof search!=='string' || search.length>100) fail('RENTAL_INVALID');
+  const {rows:[target]}=await db.query(`SELECT c.property_id FROM contracts c
+    JOIN rental_terms r ON r.contract_id=c.id AND r.company_id=c.company_id
+    JOIN accounts a ON a.company_id=c.company_id AND a.id=$3 AND a.is_active AND a.type IN ('cash','bank')
+    WHERE c.company_id=$1 AND c.id=$2 AND r.tenant_id IS NOT NULL AND r.first_due IS NOT NULL`,
+  [company,contract,account]);
+  if (!target) fail('NOT_FOUND',404);
+  const {rows}=await db.query(`SELECT t.id,to_char(t.date,'YYYY-MM-DD') AS date,
+      left(t.description,160) AS description ${eligibleIncome}
+    AND ($5='' OR t.id::text=ltrim($5,'#') OR strpos(lower(coalesce(t.description,'')),lower($5))>0)
+    ORDER BY t.date DESC,t.id DESC LIMIT 51`,[company,target.property_id,Number(params.cents),account,search.trim()]);
+  return {company_id:company,items:rows.slice(0,50),more:rows.length>50};
+}
+
 async function reconcile(db,company,state,contract,record) {
   const {details:d,net,snapshot,account}=record;
   if (snapshot.problems.length) fail(snapshot.problems[0],409);
@@ -91,12 +117,8 @@ async function reconcile(db,company,state,contract,record) {
   if (d.mode==='movement') {
     // Match a single, unassigned incoming transaction on the right account.
     // The existing rental_code protection prevents later edits and deletion.
-    const found=await db.query(`SELECT t.id FROM transactions t JOIN transaction_accounts a ON a.transaction_id=t.id
-      WHERE t.company_id=$1 AND t.id=$2 AND t.rental_code IS NULL AND t.type='income' AND t.date<=(now() AT TIME ZONE 'Europe/Rome')::date
-        AND (t.property_id IS NULL OR t.property_id=$3) AND t.amount_total*100=$4
-        AND a.account_id=$5 AND a.direction='in' AND a.amount=t.amount_total
-        AND (SELECT count(*) FROM transaction_accounts WHERE transaction_id=t.id)=1 FOR UPDATE OF t,a`,
-    [company,d.movement_id,contract.property_id,net,d.account_id]);
+    const found=await db.query(`SELECT t.id ${eligibleIncome} AND t.id=$5 FOR UPDATE OF t,a`,
+    [company,contract.property_id,net,d.account_id,d.movement_id]);
     if (!found.rowCount) fail('RENTAL_CARRY_LINK',409);
   }
 }

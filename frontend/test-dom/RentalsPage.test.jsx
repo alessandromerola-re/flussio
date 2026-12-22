@@ -9,7 +9,7 @@ import itLabels from '../src/i18n/it.json';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => itLabels[key] || key }) }));
 vi.mock('../src/services/api.js', () => ({ api: {
-  getRentals: vi.fn(), saveRentalCarry:vi.fn(), saveRentalOpening:vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
+  getRentals: vi.fn(), rentalCarryMovements: vi.fn(), saveRentalCarry:vi.fn(), saveRentalOpening:vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
 } }));
 const parties = [
   { id: 1, kind: 'person', role: 'owner', first_name: 'Ada', last_name: 'Test' },
@@ -991,4 +991,77 @@ it('requires a reason to correct confirmed months and shows both values before s
   await waitFor(()=>expect(api.saveRentalOpening).toHaveBeenCalledWith(21,expect.objectContaining({
     reason:'Riga sbagliata',action:'correct',version:1,
   })));
+});
+
+it('offers only matching movements and discards the selection when the balance changes',async()=>{
+  const state=openingState(null,{},{carryovers:[]});
+  api.rentalCarryMovements.mockResolvedValueOnce({company_id:7,items:[{id:210,date:'2026-12-22',description:'Fondo box'}]})
+    .mockResolvedValueOnce({company_id:7,items:[]})
+    .mockResolvedValueOnce({company_id:7,items:[{id:211,date:'2026-12-21',description:'Altro fondo'}]});
+  await openCarry(state);
+  fireEvent.click(button(/Nuovo saldo/));
+  const editor=within(screen.getByRole('dialog'));
+  fill(editor.getByLabelText('Contratto'),'21');
+  fill(editor.getByLabelText('Cauzione o mese già pagato'),'deposit');
+  fill(editor.getByLabelText(/Ricevuto prima/),'120');
+  fill(editor.getByLabelText(/Già restituito/),'20');
+  fill(editor.getByLabelText('Conto di prima nota'),'1');
+  fill(editor.getByLabelText('Riscontro in prima nota'),'movement');
+  await editor.findByRole('option',{name:/22.12.2026.*#210.*Fondo box/});
+  expect(api.rentalCarryMovements).toHaveBeenCalledWith(expect.objectContaining({contract_id:21,account_id:'1',cents:10000}));
+  fill(editor.getByLabelText(/Entrata da collegare/),'210');
+  fill(editor.getByLabelText(/Già restituito/),'25');
+  await editor.findByText(/Nessuna entrata libera/);
+  expect(editor.getByLabelText(/Entrata da collegare/).value).toBe('');
+  fill(editor.getByLabelText(/Cerca per descrizione/),'#211');
+  await editor.findByRole('option',{name:/#211/});
+  fill(editor.getByLabelText(/Entrata da collegare/),'211');
+  api.saveRentalCarry.mockResolvedValueOnce({...state,carryovers:[carryDraft],carry_id:34});
+  fireEvent.click(button('Salva bozza'));
+  await screen.findByRole('button',{name:'Verifica e conferma'});
+  expect(api.saveRentalCarry).toHaveBeenCalledWith(expect.objectContaining({
+    details:expect.objectContaining({mode:'movement',movement_id:211,returned:2500})}));
+});
+
+it('reloads custody after a competing refund, discards the stale dialog and never reposts',async()=>{
+  const fund={...slip,id:34,code:'SI-34',carry:true,kind:'deposit',cents:10000,balance_cents:10000,
+    holder_id:5,movement_id:null,snapshot:{...slip.snapshot,source:'Blocco 12',lines:[]}};
+  const state=openingState(null,{},{opening_funds:[fund],receipts:[],outflows:[],carryovers:[]});
+  api.getRentals.mockResolvedValueOnce(state).mockResolvedValueOnce({...state,opening_funds:[{...fund,balance_cents:0}]});
+  api.rentalOutflow.mockRejectedValueOnce({code:'RENTAL_COMMITTED'});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(button(/SI-34/));
+  fireEvent.click(button(/Restituisci cauzione/));
+  fireEvent.click(button(/Riepilogo · 100/));
+  fireEvent.click(button(/Conferma restituzione/));
+  expect((await screen.findByRole('alert')).textContent).toContain('Saldi aggiornati');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(button(/Contanti in custodia.*0,00/).textContent).not.toContain('100,00');
+  expect(api.rentalOutflow).toHaveBeenCalledTimes(1);
+  expect(api.getRentals).toHaveBeenCalledTimes(2);
+});
+
+it('shows gross, cost, prior payment and net separately in the payout and printed copy',async()=>{
+  const lines=[{month:'2024-07',share:'40',gross:2400,expense:200,paid:1000,cents:1200}];
+  const due={owner_id:1,receipt_id:9,account_id:1,cents:1200,lines};
+  const source={...slip,code:'SI-14',carry:true,cents:4500};
+  const payout={...op,kind:'payout',owner_id:1,owner_name:'Test Ada',cents:1200,items:[due]};
+  const state={...adminFinance,opening_funds:[source],receipts:[]};
+  api.getRentals.mockResolvedValueOnce({...state,owner_due:[due]});
+  api.rentalOutflow.mockResolvedValueOnce({...state,outflow_id:1,outflows:[payout]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Rendiconti'}));
+  fireEvent.click(button('Versamenti ai proprietari'));
+  fireEvent.click(button(/Test Ada · 12/));
+  function check(container) {
+    for(const text of ['Lordo','24,00','2,00','Già versato','10,00','12,00']) expect(container.textContent).toContain(text);
+    expect(container.textContent).not.toContain('14,00');
+  }
+  check(screen.getByRole('dialog'));
+  fireEvent.click(screen.getByRole('checkbox',{name:source.code}));
+  fireEvent.click(button(/Riepilogo · 12/));
+  fireEvent.click(button(/Confermo il versamento/));
+  await screen.findByText('Uscita registrata in prima nota.');
+  check(document.querySelector('.rent-print-sheet'));
 });
