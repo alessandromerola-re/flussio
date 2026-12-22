@@ -101,6 +101,9 @@ test('31 historical months, a documented advance and no opening cash or counter 
   assert.equal(result.status,200);
   assert.equal(result.body.contracts[0].opening.history[0].meta.changes[0].before.state,'review');
   assert.deepEqual(await balances(),before);
+  const later=await collect(c,'2026-10');
+  assert.equal(later.body.error_code,'RENTAL_PRIOR_OPEN');
+  assert.deepEqual(await balances(),before);
   const paid=await collect(c,'2024-06');
   assert.equal(paid.status,201);
   assert.equal(paid.body.receipts[0].internal_number,1);

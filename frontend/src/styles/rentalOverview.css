@@ -50,7 +50,29 @@
   background: #fff6e2; color: #784100; border: 1px solid #e8c78b;
 }
 .rent-gap { padding: .8rem; border-radius: 10px; margin-block: .8rem; }
-.rent-gap p { margin: .4rem 0; }
+.rent-gap p { margin: .4rem 0; overflow-wrap: anywhere; max-height: 7rem; overflow: auto; }
+.rent-gap .rent-line { flex-wrap: wrap; }
+.rent-gap .rent-use-oldest {
+  white-space: normal; overflow-wrap: anywhere; min-height: 44px;
+  color: #1747ac; background: white; border: 1px solid #90abec; font-weight: 650;
+}
+.rent-sheet tbody th button.rent-prior-years {
+  display: grid; width: 100%; padding: .5rem .65rem; min-height: 44px; gap: .15rem;
+  background: #fff3da; color: #804000; font-size: .79rem; white-space: normal;
+  text-align: left; border-left: 3px solid #ce7404;
+}
+.rent-sheet tbody th button.rent-prior-years:hover { background: #ffe8b5; }
+.rent-sheet .rent-prior-years span { color: inherit; font-size: .76rem; }
+.rent-pay-summary { border: 1px solid var(--rent-line); border-radius: .65rem; margin-block: .7rem; }
+.rent-pay-summary dl {
+  margin: 0; padding: .7rem; display: grid; gap: .65rem;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr));
+}
+.rent-pay-summary dt { color: #52657c; font-size: .82rem; }
+.rent-pay-summary dd { margin: .15rem 0 0; font-weight: 650; }
+.rent-pay-summary .has-debt dd { color: #a33a0a; }
+.rent-pay-summary details { padding: .65rem; border-top: 1px solid var(--rent-line); overflow-wrap: anywhere; }
+.rent-pay-summary summary { cursor: pointer; color: #1747ac; }
 .rent-open-list { padding: 0 1rem 1rem; }
 .rent-open-list, .rent-profile { overflow-wrap: anywhere; }
 .rent-profile { border-top: 1px solid var(--rent-line); padding: .75rem 0; }
