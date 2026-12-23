@@ -29,7 +29,31 @@ function AccountSummary({positions,contract,registry,label}) {
   </section>;
 }
 
-function PaymentForm({ registry, positions, contract, month, unit, label, close, saved, chooseAgain }) {
+// A rejected payment can be reviewed afresh. An uncertain network result must
+// instead retain the original request key and the existing verification flow.
+const paymentConflicts = new Map([
+  ['RENTAL_PRIOR_OPEN','paymentConflictPrior'],
+  ['RENTAL_ALREADY_PAID','paymentConflictPaid'],
+  ['RENTAL_STALE','paymentConflictChanged'],
+  ['RENTAL_OPENING_BLOCKED','paymentConflictOpening'],
+  ['RENTAL_DEPOSIT_LIMIT','paymentConflictDeposit'],
+  ['RENTAL_ACCOUNT','paymentConflictAccount'],
+]);
+
+function GapAmounts({ lines, today, label }) {
+  const month = today.slice(0,7);
+  const groups = [
+    ['gapArrears', lines.filter(l=>l.month<month)],
+    ['currentOpen', lines.filter(l=>l.month===month)],
+    ['gapFuture', lines.filter(l=>l.month>month)],
+  ].filter(([,items])=>items.length);
+  return <p className="rent-gap-amounts">
+    {groups.map(([key,items])=>label(key)+' '+euro(totalCents(items))).join(' + ')}
+    {groups.length>1 && <strong> = {euro(totalCents(lines))}</strong>}
+  </p>;
+}
+
+function PaymentForm({ registry, positions, contract, month, unit, label, close, saved, chooseAgain, refreshConflict }) {
   const { today, payment_accounts:accounts } = registry;
   const index = receiptIndex(registry.receipts);
   const oldest = oldestDue(contract,today,index);
@@ -87,6 +111,11 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
         ...(deposit ? {kind:'deposit',months:[]} : {months:chosen.map(l=>l.month)}),cents,method:account.type,account_id:account.id,request_key:key });
       saved(result);
     } catch (reason) {
+      const conflict = paymentConflicts.get(reason.code);
+      if (conflict) {
+        refreshConflict(conflict);
+        return;
+      }
       sending.current=false;
       setError(reason.code?.startsWith('RENTAL_') ? reason.code : 'verifyReceipt');
       setBusy(false);
@@ -117,7 +146,8 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
       <AccountSummary {...{positions,contract,registry,label}} />
       {offer && <div role="status" className="rent-gap">
         <b>{label('olderWarning')}</b>
-        <p>{periods(prior)} · {euro(totalCents(prior))}</p>
+        <p>{periods(prior)}</p>
+        <GapAmounts lines={prior} {...{today,label}} />
         {offer}
       </div>}
       <div className="rent-line payment-year">
@@ -157,8 +187,9 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
       {deposit ? <p>{label('depositSeparate')}</p> : <div className="payment-lines">{chosen.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>}
       {!deposit && gaps.length>0 && <div role="alert" className="rent-gap">
         {prior.length>0 && <strong>{label('olderWarning')}</strong>}
-        <p><b>{label('stillOpen')} · {euro(totalCents(gaps))}</b></p>
+        <p><b>{label('stillOpen')}</b></p>
         <p>{gaps.length===1 ? describe(gaps[0]) : periods(gaps)}</p>
+        <GapAmounts lines={gaps} {...{today,label}} />
         <div className="rent-line">
           {offer}
           {range.length<=120 && <button className="ghost" disabled={busy || !!error} onClick={()=>{
@@ -188,11 +219,11 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
   </Modal>;
 }
 
-export default function RentalPayment({ registry, positions, collectible, initial, label, close, saved }) {
+export default function RentalPayment({ registry, positions, collectible, initial, label, close, saved, refreshConflict }) {
   const [contract,setContract] = useState(initial.contract);
   const [search,setSearch] = useState('');
   const unitFor = c=>registry.units.find(u=>u.property_id===c.property_id);
-  if (contract) return <PaymentForm {...{ registry, positions, contract, label, close, saved }}
+  if (contract) return <PaymentForm {...{ registry, positions, contract, label, close, saved, refreshConflict }}
     unit={unitFor(contract)} month={initial.month} chooseAgain={!initial.contract ? ()=>setContract(null) : null} />;
   const results = collectible
     .map(c=>({ c,unit:unitFor(c) })).filter(({c,unit})=>matches(search,

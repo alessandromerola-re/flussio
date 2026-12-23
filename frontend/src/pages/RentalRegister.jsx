@@ -2,19 +2,41 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { openingMark } from '../utils/rentalOpening.js';
 import { Arrears } from './RentalOverview.jsx';
-import { filterPositions, forecastLines } from '../utils/rentalBalances.js';
+import { filterPositions, forecastLines, groupBalances } from '../utils/rentalBalances.js';
 import { MONTHS, monthKey, registerRows } from '../utils/rentalRegister.js';
 import { receiptIndex, totalCents } from '../utils/rentalReceipts.js';
 import { keyOf, uniqueNames } from '../utils/rentalLocations.js';
 import { partyName, unitLocation } from './RentalForms.jsx';
 
-function PriorYears({lines,contract,collect,label,period,euro,open}) {
+function ArrearsButton({lines,contract,collect,label,period,euro,openContract,ended}) {
   const oldest=lines[0].month;
-  return <button type="button" className="rent-prior-years"
-    onClick={()=>collect ? collect({contract,month:oldest}) : open()}>
-    <strong>{label('priorYears')} · {euro.format(totalCents(lines)/100)}</strong>
+  return <button type="button" className={'rent-prior-years'+(ended?' rent-ended-debt':'')}
+    onClick={()=>collect ? collect({contract,month:oldest}) : openContract(contract,oldest)}>
+    <strong>{label(ended?'endedArrears':'priorYears')} · {euro.format(totalCents(lines)/100)}</strong>
+    {ended && <span>{contract.tenant} · {label('endedIn')} {period(contract.end_date)}</span>}
     <span>{lines.length} {label('periods').toLowerCase()} · {label('sinceMonth')} {period(oldest)} ›</span>
   </button>;
+}
+
+// Keep each former tenant's debt on its own contract. When that contract
+// has no row this year, attach the notice once to the first visible unit row.
+function endedDebts(rows, filtered, year) {
+  const firstRow = new Map();
+  const ownRow = new Map();
+  for (const row of rows) {
+    const id = row.unit.property_id;
+    if (!firstRow.has(id)) firstRow.set(id,row);
+    if (row.contract) ownRow.set(row.contract.id,row);
+  }
+  const notices = new Map();
+  const ended = filtered.filter(p=>p.ended && p.contract.end_date.slice(0,4)<=String(year));
+  for (const position of groupBalances(ended,l=>!l.current)) {
+    const row = ownRow.get(position.contract.id) || firstRow.get(position.unit.property_id);
+    if (!row) continue;
+    if (!notices.has(row)) notices.set(row,[]);
+    notices.get(row).push(position);
+  }
+  return notices;
 }
 
 const yearNow = () => new Date().getFullYear();
@@ -33,16 +55,14 @@ function YearPicker({ year, update, label }) {
 }
 
 export default function RentalRegister({ registry, label, open, openContract, openReceipt, openSource, writable, tab, year, setYear, search,
+  park, setPark, building, setBuilding, semester, setSemester,
   setSearch, positions, collect, profile, owner, setOwner }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
   const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
   const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const month = new Intl.DateTimeFormat(locale, { month: 'short' });
-  const [park, setPark] = useState('');
-  const [building, setBuilding] = useState('');
   const [scope,setScope] = useState('year');
-  const [semester,setSemester] = useState('');
   const [reference,setReference] = useState(Number(registry.today?.slice(5,7) || 1));
   const parks = uniqueNames(registry.units.map(u => u.complex));
   const buildings = uniqueNames(registry.units.filter(u => !park || keyOf(u.complex) === park).map(u => u.building));
@@ -52,13 +72,14 @@ export default function RentalRegister({ registry, label, open, openContract, op
   const filters = { park, building, owner, search };
   const filtered = filterPositions(positions,registry.parties,filters,partyName);
   // Use the entire contract even when the visible grid is filtered by year or owner.
-  const priorByContract = new Map(positions.map(p=>[p.contract.id,
+  const priorByContract = new Map(positions.filter(p=>!p.ended || p.contract.end_date.slice(0,4)>String(year)).map(p=>[p.contract.id,
     p.lines.filter(l=>!l.current && l.month.slice(0,4)<String(year))]));
   const review = new Set(positions.filter(p=>p.review).map(p=>p.contract.id));
   const crossYear = tab==='contracts' && scope!=='year';
   const rows = crossYear ? filtered.filter(p=>scope==='all' || (p.ended && p.lines.some(l=>!l.current)))
     : registerRows(registry, year, filters, partyName).filter(row => register || row.contract);
   const outsideYear = register && !rows.length && filtered.length>0;
+  const endedByRow = register && endedDebts(rows,filtered,year);
   const arrears = outsideYear ? filtered.flatMap(p=>p.lines.filter(l=>!l.current)) : [];
   const oldest = arrears.reduce((first,l)=>!first || l.month<first ? l.month : first, '');
   const shares = report && owner ? rows.map(row=>forecastLines(row,year,owner)) : [];
@@ -181,8 +202,10 @@ export default function RentalRegister({ registry, label, open, openContract, op
               </button>
               {register && contract?.tenant_id && <button className="lease-person" onClick={()=>profile(contract.tenant_id)}>{contract.tenant}</button>}
               {register && !!priorByContract.get(contract?.id)?.length &&
-                <PriorYears lines={priorByContract.get(contract.id)} {...{contract,collect,label,period,euro}}
-                  open={()=>openContract(contract,priorByContract.get(contract.id)[0].month)} />}
+                <ArrearsButton lines={priorByContract.get(contract.id)} {...{contract,collect,label,period,euro,openContract}} />}
+              {register && endedByRow.get(rows[index])?.map(debt=>
+                <ArrearsButton key={debt.contract.id} ended contract={debt.contract} lines={debt.lines}
+                  {...{collect,label,period,euro,openContract}} />)}
               {register && writable && !contract && unit.is_active !== false && <button className="lease-add"
                 type="button" onClick={() => openContract({ property_id:unit.property_id })}>＋ {label('newContract')}</button>}
             </th>

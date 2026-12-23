@@ -87,7 +87,10 @@ export default function RentalsPage() {
   const navigate = useNavigate();
   const {pathname} = useLocation();
   const tab = rentalSection(pathname) || 'register';
-  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [year, setYear] = useState(null);
+  const [park,setPark] = useState('');
+  const [building,setBuilding] = useState('');
+  const [semester,setSemester] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
   const [editor, setEditor] = useState(null);
@@ -107,6 +110,8 @@ export default function RentalsPage() {
   const person = registry?.parties.find(p=>p.id===personId);
   function refreshConflict(code) {
     // Drop the stale dialog and totals together. Only re-read, never replay a POST.
+    setPayment(null);
+    setPersonId(null);
     setOutflow(null);
     setOperation(null);
     setReceipt(null);
@@ -136,7 +141,7 @@ export default function RentalsPage() {
     setLoadError(false);
     api.getRentals().then(data => {
       if (!current) return;
-      if (data.today) setYear(Number(data.today.slice(0,4)));
+      setYear(previous=>previous ?? (data.today ? Number(data.today.slice(0,4)) : new Date().getFullYear()));
       setRegistry(data);
     })
       .catch(() => { if (current) setLoadError(true); });
@@ -145,6 +150,11 @@ export default function RentalsPage() {
 
   function switchTab(next, target='') {
     setShortcut(target);
+    if (tab!==next) {
+      setPark('');
+      setBuilding('');
+      setSemester('');
+    }
     setOwner('');
     if (tab!==next) navigate(rentalPaths[next]);
     setOwners(next==='statements' && !!target);
@@ -219,7 +229,9 @@ export default function RentalsPage() {
           </button>)}
         </div>
         {!writable && <p className="rent-note">{label('readOnly')}</p>}
-        {message && (message.startsWith('RENTAL_')
+        {message && (message.startsWith('paymentConflict')
+          ? <p role="alert" className="rent-warning">{label(message)} {label('paymentRefreshed')}</p>
+          : message.startsWith('RENTAL_')
           ? <p role="alert" className="rent-warning">{label(message)} {label('outRefreshed')}</p>
           : <p role="status" className="rent-saved">{label(message)}</p>)}
         {tab==='register' && registry.can_adjust_month && registry.manage_cash && registry.owner_due &&
@@ -245,11 +257,12 @@ export default function RentalsPage() {
           </div>
           <RentalList {...{ registry, isUnits, search, filter, label }} open={isUnits ? show : p=>setPersonId(p.id)} />
         </div> : <RentalRegister {...{ registry, label, tab, year, setYear, search, setSearch, openContract, writable,
+          park, setPark, building, setBuilding, semester, setSemester,
           positions, collect, owner, setOwner }} profile={setPersonId} openReceipt={setReceipt} openSource={setSource} open={show} />}
         {source && <OpeningSource {...{source,label}} close={()=>setSource(null)}/>}
         {person && <PartyProfile {...{person,registry,positions,label,openContract,collect}}
           close={()=>setPersonId(null)} edit={writable ? ()=>show(person) : null} openReceipt={setReceipt}/>}
-        {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,collectible,positions }} close={()=>setPayment(null)} saved={collected} />}
+        {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,collectible,positions,refreshConflict }} close={()=>setPayment(null)} saved={collected} />}
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
         {receipt && <ReceiptDialog {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners}
           choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}
