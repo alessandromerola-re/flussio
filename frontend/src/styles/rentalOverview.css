@@ -63,6 +63,10 @@
 }
 .rent-sheet tbody th button.rent-prior-years:hover { background: #ffe8b5; }
 .rent-sheet .rent-prior-years span { color: inherit; font-size: .76rem; }
+.rent-sheet tbody th button.rent-ended-debt {
+  margin-top: .25rem; background: #fff0ed; color: #842e20; border-left-color: #b4402c;
+}
+.rent-sheet tbody th button.rent-ended-debt:hover { background: #ffddd6; }
 .rent-pay-summary { border: 1px solid var(--rent-line); border-radius: .65rem; margin-block: .7rem; }
 .rent-pay-summary dl {
   margin: 0; padding: .7rem; display: grid; gap: .65rem;

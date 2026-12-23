@@ -544,6 +544,91 @@ function newYearState() {
       {...slip,id:16,issued_on:'2026-09-10',snapshot:{...slip.snapshot,lines:[{month:'2026-09',cents:6000}]}}]};
 }
 
+const decemberState={...finance,today:'2026-12-23',contracts:[
+  {...lease,first_due:'2025-12-01',monthly_rent:'70.00'}
+]};
+
+async function openJanuary() {
+  setup();
+  fill(await screen.findByRole('combobox',{name:'Anno'}),'2027');
+  fill(screen.getByLabelText('Vista del registro'),'first');
+  fill(screen.getByRole('searchbox'),'Box 12');
+  fireEvent.click(button(/^Prova SRL · 01\/2027/));
+  return within(screen.getByRole('dialog'));
+}
+
+it('splits completed, current and future gaps, excluding selected months and deposits',async()=>{
+  api.getRentals.mockResolvedValueOnce(decemberState);
+  const pay=await openJanuary();
+  const split=/Arretrati 840,00\s*€ \+ Mese corrente 70,00\s*€ = 910,00/;
+  expect(pay.getByRole('status').textContent).toMatch(split);
+  fireEvent.click(button(/Riepilogo · 70/));
+  expect(pay.getByRole('alert').textContent).toMatch(split);
+  fireEvent.click(button('Modifica'));
+  fireEvent.click(pay.getByRole('button',{name:/^03\/2027/}));
+  fireEvent.click(button(/Riepilogo · 140/));
+  expect(pay.getByRole('alert').textContent).toMatch(/Arretrati 840,00.*Mese corrente 70,00.*Mesi futuri 70,00.*= 980,00/);
+  fireEvent.click(button('Modifica'));
+  fill(pay.getByLabelText('Anno'),'2026');
+  fireEvent.click(pay.getByRole('button',{name:/^12\/2026/}));
+  expect(pay.getByRole('status').textContent).not.toContain('Mese corrente');
+  fireEvent.click(button('Cauzione'));
+  expect(pay.queryByRole('status')).toBeNull();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('refreshes the January grid after a concurrent payment without replaying the POST',async()=>{
+  const paid={...slip,cents:7000,snapshot:{...slip.snapshot,lines:[{month:'2025-12',cents:7000}]}};
+  api.getRentals.mockResolvedValueOnce(decemberState).mockResolvedValueOnce({...decemberState,receipts:[paid]});
+  api.collectRent.mockRejectedValueOnce({code:'RENTAL_PRIOR_OPEN'});
+  await openJanuary();
+  fireEvent.click(button(/Riepilogo · 70/));
+  fireEvent.click(button('Mantieni selezione'));
+  fireEvent.click(button(/Conferma incasso/));
+  await screen.findByText(/precedenti.*Registro aggiornato/);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByLabelText('Anno').value).toBe('2027');
+  expect(screen.getByLabelText('Vista del registro').value).toBe('first');
+  expect(screen.getByRole('searchbox').value).toBe('Box 12');
+  expect(button(/Anni precedenti.*770,00.*01\/2026/)).toBeTruthy();
+  fireEvent.click(button(/^Prova SRL · 01\/2027/));
+  expect(within(screen.getByRole('dialog')).getByRole('status').textContent).toMatch(/770,00.*70,00.*= 840,00/);
+  fireEvent.click(button(/Riepilogo · 70/));
+  expect(button(/Conferma incasso/).disabled).toBe(true);
+  expect(api.getRentals).toHaveBeenCalledTimes(2);
+  expect(api.collectRent).toHaveBeenCalledTimes(1);
+});
+
+it('retries only the read when a paid month conflict is followed by a failed refresh',async()=>{
+  api.getRentals.mockResolvedValueOnce(finance).mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({...finance,receipts:[slip]});
+  api.collectRent.mockRejectedValueOnce({code:'RENTAL_ALREADY_PAID'});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:/Anni precedenti.*06\/2024/}));
+  fireEvent.click(button(/Riepilogo · 60/));
+  fireEvent.click(button(/Conferma incasso/));
+  fireEvent.click(await screen.findByRole('button',{name:'Riprova'}));
+  await screen.findByText(/già incassata.*Registro aggiornato/);
+  expect(button(/Anni precedenti.*08\/2024/)).toBeTruthy();
+  expect(api.getRentals).toHaveBeenCalledTimes(3);
+  expect(api.collectRent).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the original request key after an uncertain network result',async()=>{
+  api.getRentals.mockResolvedValueOnce(finance);
+  api.collectRent.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:/Anni precedenti.*06\/2024/}));
+  fireEvent.click(button(/Riepilogo · 60/));
+  fireEvent.click(button(/Conferma incasso/));
+  await screen.findByText(/Esito incerto/);
+  expect(api.collectRent).toHaveBeenCalledTimes(1);
+  fireEvent.click(button(/Conferma incasso/));
+  await screen.findByText(/Esito incerto/);
+  expect(api.collectRent.mock.calls[1]).toEqual(api.collectRent.mock.calls[0]);
+  expect(api.getRentals).toHaveBeenCalledTimes(1);
+});
+
 it('flags previous years on the January row and replaces two months at their historical rates',async()=>{
   api.getRentals.mockResolvedValueOnce(newYearState());
   setup();
@@ -665,6 +750,43 @@ it('keeps the tenant, contracts and plate search in context when inspecting, edi
   fill(screen.getByRole('searchbox'),'bb543cc');
   fireEvent.click(button(/Prova SRL/));
   expect(screen.getByRole('dialog').textContent).toContain('123456');
+});
+
+it('keeps an ended debt separate from both later tenants and collects only the old contract',async()=>{
+  const former={...lease,tenant:'Ex inquilino',tenant_id:3,end_date:'2024-08-31'};
+  const next={...lease,id:22,start_date:'2026-01-01',first_due:'2026-01-01',end_date:'2026-05-31'};
+  const latest={...lease,id:23,start_date:'2026-06-01',first_due:'2026-06-01',tenant:' Nuovo inquilino'};
+  api.getRentals.mockResolvedValueOnce({...finance,contracts:[former,next,latest],receipts:[slip]});
+  setup();
+  const badge=await screen.findByRole('button',{name:/Arretrati contratto cessato.*60,00.*Ex inquilino.*08\/2024/});
+  expect(button(/Arretrati contratto cessato.*300,00.*Prova SRL/)).toBeTruthy();
+  expect(screen.getAllByRole('button',{name:/Arretrati contratto cessato/})).toHaveLength(2);
+  expect(button(/Arretrati complessivi.*12 Mensilità.*720,00/)).toBeTruthy();
+  fireEvent.click(badge);
+  const pay=within(screen.getByRole('dialog'));
+  expect(pay.getByText('Ex inquilino')).toBeTruthy();
+  expect(pay.getByRole('button',{name:/^08\/2024/,pressed:true})).toBeTruthy();
+  fireEvent.click(button('Annulla'));
+  fireEvent.click(button(/^Nuovo inquilino · 06\/2026/));
+  expect(within(screen.getByRole('dialog')).queryByRole('status')).toBeNull();
+  fireEvent.click(button('Annulla'));
+  fill(screen.getByRole('searchbox'),'Nuovo inquilino');
+  expect(screen.queryByRole('button',{name:/Arretrati contratto cessato/})).toBeNull();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('opens an unoccupied unit’s former contract in read-only mode and filters debt by historical owner',async()=>{
+  const ended={...lease,end_date:'2024-08-31'};
+  const ownership=[{month:'2024-01',shares:unit.shares},{month:'2024-08',shares:[{party_id:2,share:'100'}]}];
+  api.getRentals.mockResolvedValueOnce({...finance,units:[{...unit,ownership}],contracts:[ended],can_collect:false});
+  setup();
+  const badge=await screen.findByRole('button',{name:/Arretrati contratto cessato.*180,00.*06\/2024/});
+  expect(within(badge.closest('tr')).getByText('Nessun contratto nell’anno')).toBeTruthy();
+  fill(screen.getByLabelText(itLabels['rentals.allOwners']),'2');
+  fireEvent.click(button(/Arretrati contratto cessato.*60,00.*08\/2024/));
+  expect(screen.getByRole('dialog').textContent).toContain('Prova SRL');
+  expect(screen.queryByRole('button',{name:'Registra incasso'})).toBeNull();
+  expect(api.collectRent).not.toHaveBeenCalled();
 });
 
 it('excludes anomalies, current and future months and lists ended balances outside the selected year',async()=>{
