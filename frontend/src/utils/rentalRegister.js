@@ -77,3 +77,20 @@ export function registerRows(registry, year, filters, partyName) {
       }).filter(row=>!filters.owner || !row.contract || row.months.some(v=>v!==undefined) || row.total===null);
   });
 }
+
+// A tenancy reserves the whole month, independently of billing and arrears.
+// Only known vacancies are returned. The value is the next start, if any.
+export function vacantUnits({ units, contracts = [], today }) {
+  const month = today?.slice(0,7);
+  const vacant = new Map();
+  if (!month) return vacant;
+  for (const unit of units) if (unit.is_active !== false) vacant.set(unit.property_id, null);
+  for (const {property_id:id, start_date:start, end_date:end} of contracts) {
+    if (!vacant.has(id)) continue;
+    if (!start || (end && end < start)) vacant.delete(id);
+    else if (start.slice(0,7) > month) {
+      if (!vacant.get(id) || start < vacant.get(id)) vacant.set(id, start);
+    } else if (!end || end.slice(0,7) >= month) vacant.delete(id);
+  }
+  return vacant;
+}

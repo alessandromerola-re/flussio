@@ -18,7 +18,7 @@ const parties = [
 const unit = { property_id: 8, name: 'Box 12', external_id: 'IMM-000008', kind: 'garage',
   complex: 'Parco Esempio', building: 'A/1', unit_number: '12', is_active: true,
   shares: [{ party_id: 1, share: '100.0000' }], revision: 1 };
-const registry = { parties, units: [unit], available: [{ id: 9, name: 'Box 13', external_id: 'IMM-000009' }] };
+const registry = { can_manage_contracts:true, parties, units: [unit], available: [{ id: 9, name: 'Box 13', external_id: 'IMM-000009' }] };
 const setup = (modules = {}) => render(<MemoryRouter><RentalsPage /></MemoryRouter>, { modules });
 const fill = (control, value) => fireEvent.change(control, { target: { value } });
 const button = name => screen.getByRole('button', { name });
@@ -1186,4 +1186,48 @@ it('shows gross, cost, prior payment and net separately in the payout and printe
   fireEvent.click(button(/Confermo il versamento/));
   await screen.findByText('Uscita registrata in prima nota.');
   check(document.querySelector('.rent-print-sheet'));
+});
+
+it('filters both lists for the current month, preserves search and ignores the displayed year',async()=>{
+  const future={...lease,id:32,property_id:9,start_date:'2027-02-01',first_due:'2027-02-01'};
+  api.getRentals.mockResolvedValueOnce({...finance,contracts:[lease,future],
+    units:[unit,{...unit,property_id:9,name:'Box 13'}]});
+  setup();
+  const free=/Solo liberi/;
+  fireEvent.click(await screen.findByRole('button',{name:free}));
+  fireEvent.click(button('Anno successivo'));
+  expect(screen.queryByText('Box 12')).toBeNull();
+  expect(screen.getByText(/Locato da 02\/2027/)).toBeTruthy();
+  fireEvent.click(button(/Immobili 2/));
+  fireEvent.click(button(free));
+  expect(screen.queryByText('Box 12')).toBeNull();
+  expect(screen.getByText('Box 13')).toBeTruthy();
+  fill(screen.getByRole('searchbox'),'Box 12');
+  expect(screen.getByText(itLabels['rentals.noResults'])).toBeTruthy();
+  fireEvent.click(button(free));
+  expect(screen.getByText('Box 12')).toBeTruthy();
+});
+
+it('keeps collection available without giving access to contract changes',async()=>{
+  api.getRentals.mockResolvedValueOnce({...finance,can_manage_contracts:false,manage_cash:false});
+  setup();
+  fireEvent.click(await screen.findByText('Apri contratto'));
+  const dialog=within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('button',{name:'Registra incasso'}).matches(':disabled')).toBe(false);
+  for(const key of ['rate','term','details','exception'])
+    expect(dialog.queryByText(itLabels['rentals.action_'+key])).toBeNull();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Contratti'));
+  expect(screen.queryByText('Nuovo contratto')).toBeNull();
+});
+
+it('grants contract management independently of cash collection',async()=>{
+  api.getRentals.mockResolvedValueOnce({...finance,operators:[{id:6,name:'Leo Test',enabled:false,manage_contracts:false}]});
+  api.saveRentalOperator.mockResolvedValueOnce(finance);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(screen.getByText(itLabels['rentals.manageOperators']));
+  fireEvent.click(screen.getByLabelText(itLabels['rentals.canManageContracts']));
+  fireEvent.click(button('Salva'));
+  expect(api.saveRentalOperator).toHaveBeenCalledWith(6,{name:'Leo Test',enabled:false,manage_contracts:true});
 });

@@ -44,6 +44,16 @@ test('prepare a tenancy and reject invalid dates, identities, precision and perm
   const owner = (await request('/parties', { ...tenant, role: 'owner' })).body.saved_id;
   lease = { property_id, tenant_id, start_date: '2022-04-23', first_due: '2024-06', monthly_rent: '60,50',
     plates: ['ab 123 xy', 'AB 123 XY'], deposit: '120', keys_given: 1, remotes_given: 2 };
+  assert.equal((await request('/contracts',lease)).status,403);
+  const grant=(permission,actor=supervisor)=>request('/operators/'+operator,
+    {name:'Test',enabled:false,manage_contracts:permission},actor,'PUT');
+  assert.equal((await grant(true,operator)).status,403);
+  assert.equal((await grant('true')).status,400);
+  assert.equal((await grant(true)).status,200);
+  const state=(await request()).body;
+  assert.equal(state.can_manage_contracts,true);
+  assert.equal(state.can_collect,false);
+  await query("INSERT INTO rental_operators(company_id,user_id,display_name,manage_contracts) VALUES ($1,$2,'B',true)",[other,outsider]);
   for (const patch of [{ tenant_id: foreign }, { tenant_id: owner }, { start_date: '2024-02-30' },
     { end_date: '2024-05-31' }, { first_due: '2022-03' }, { monthly_rent: '10.005' }, { deposit: -1 },
     { keys_given: -1 }, { remotes_given: 0.1 }, { plates: 'BAD' }]) {
@@ -79,6 +89,14 @@ test('effective rates, privileged exceptions, cancellation, audit trail and conc
   const { body } = await request('',null,supervisor);
   assert.equal(body.can_adjust_month,true);
   const path = '/contracts/' + body.contracts[0].id;
+  const permissions = (manage_contracts) => request('/operators/'+operator,
+    {name:'Test',enabled:true,manage_contracts},supervisor,'PUT');
+  assert.equal((await permissions(false)).status,200);
+  assert.equal((await request()).body.can_collect,true);
+  for (const action of ['term','rate','details','exception']) {
+    assert.equal((await request(path,{action,revision:1,reason:'Revoked',manage_contracts:true},operator,'PUT')).status,403);
+  }
+  assert.equal((await permissions(true)).status,200);
   const rate = { revision:1, action:'rate', month:'2027-04', amount:'80', reason:'Nuovo importo' };
   const change = (patch, actor=operator) => request(path,{ ...rate, ...patch },actor,'PUT');
   assert.equal((await request(path,rate,outsider,'PUT',other)).status,404);

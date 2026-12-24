@@ -43,7 +43,7 @@ test('collection requires an enabled company operator with write access', async 
   const property_id = (await request('/units',{name:'Box 19',kind:'garage',shares:[]})).body.saved_id;
   const tenant_id = (await request('/parties',{role:'tenant',kind:'person',first_name:'Ada',last_name:'Test'})).body.saved_id;
   const created = await request('/contracts',{property_id,tenant_id,start_date:'2022-01-03',
-    first_due:'2024-06',monthly_rent:'60.50',deposit:'200',end_date:'2026-02-15'});
+    first_due:'2024-06',monthly_rent:'60.50',deposit:'200',end_date:'2026-02-15'},supervisor);
   lease = created.body.saved_id;
   const change = (revision,action,month,amount) => request('/contracts/'+lease,
     {revision,action,month,amount,reason:'Test'},supervisor,'PUT');

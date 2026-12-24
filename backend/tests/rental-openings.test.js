@@ -60,6 +60,7 @@ test('31 historical months, a documented advance and no opening cash or counter 
   manager = (await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
     VALUES ($1,'manager@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
   cash = (await query("INSERT INTO accounts(company_id,name,type) VALUES ($1,'Cassa','cash') RETURNING id",[company])).rows[0].id;
+  await query("INSERT INTO rental_operators(company_id,user_id,display_name,manage_contracts) VALUES ($1,$2,'A',true),($3,$4,'B',true)",[company,operator,other,outsider]);
   const c=await contract();
   tenant_id=c.tenant_id;
   const before=await balances();

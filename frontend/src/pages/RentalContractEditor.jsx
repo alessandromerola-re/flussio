@@ -107,7 +107,7 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
   };
   const endField = field('end_date', { type:'date', min: item.start_date || values.start_date || '1900-01-01', max:'9999-12-31' });
   return <>
-    <Editor key={action} {...{ writable, close, label }} title={label(editing ? 'contract' : 'newContract')}
+    <Editor key={action} writable={writable || (!action && !!collect)} {...{ close, label }} title={label(editing ? 'contract' : 'newContract')}
       save={submit} inspect={!action} blocked={!editing && (!units.length || !tenants.length)}>
       {!editing ? <>
         <label className="rent-wide">{label('unit')}

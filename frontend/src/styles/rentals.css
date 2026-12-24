@@ -28,6 +28,22 @@
 .rent-page :is(input, select) { min-width: 0; background: white; color: #162840; border: 1px solid #c9d4e4; border-radius: 9px; }
 .rent-tools input { flex: 1 1 17rem; max-width: 32rem; }
 .rent-tools select { width: auto; }
+.rent-page input[type="search"] {
+  border: 2px solid #879fc4;
+  background: #f7faff;
+}
+.rent-page input[type="search"]::placeholder { color: #536681; opacity: 1; }
+.rent-page input[type="search"]:focus { background: white; border-color: var(--rent-blue); }
+.rent-tools .rent-vacancy {
+  padding: .55rem .85rem;
+  color: #12634e;
+  background: #f2fbf6;
+  border: 1px solid #77ad98;
+  border-radius: 9px;
+  font-weight: 600;
+}
+.rent-tools .rent-vacancy[aria-pressed=true] { color: white; background: #11654d; }
+.rent-page .rent-panel small.rent-free { display: block; color: #11654d; font-weight: 650; }
 .rent-row {
   display: grid;
   width: 100%;
