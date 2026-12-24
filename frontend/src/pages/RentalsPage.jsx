@@ -140,6 +140,7 @@ export default function RentalsPage() {
   const isUnits = tab !== 'parties';
   const free = useMemo(() => registry ? vacantUnits(registry) : new Map(), [registry]);
   const vacancy = {
+    units: free,
     active: onlyFree && (tab === 'register' || tab === 'units'),
     reset: () => setOnlyFree(false),
     toggle: registry?.today && <button type="button" className="rent-vacancy" aria-pressed={onlyFree}
