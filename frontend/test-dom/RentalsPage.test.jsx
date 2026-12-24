@@ -1191,7 +1191,7 @@ it('shows gross, cost, prior payment and net separately in the payout and printe
 it('filters both lists for the current month, preserves search and ignores the displayed year',async()=>{
   const future={...lease,id:32,property_id:9,start_date:'2027-02-01',first_due:'2027-02-01'};
   api.getRentals.mockResolvedValueOnce({...finance,contracts:[lease,future],
-    units:[unit,{...unit,property_id:9,name:'Box 13'}]});
+    units:[unit,{...unit,property_id:9,name:'Box 13',unit_number:'13',external_id:'IMM-000009'}]});
   setup();
   const free=/Solo liberi/;
   fireEvent.click(await screen.findByRole('button',{name:free}));
