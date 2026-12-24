@@ -67,7 +67,7 @@
 .cash-operator label { margin: 0; }
 .cash-operator label:first-child { flex: 1 1 12rem; }
 .cash-operator input:not([type=checkbox]) { width: 100%; }
-.cash-operator label:nth-child(2) { display: flex; align-items: center; gap: .6rem; }
+.cash-operator label:not(:first-child) { display: flex; align-items: center; gap: .6rem; }
 .cash-operator input[type=checkbox] { width: 1.15rem; height: 1.15rem; }
 .cash-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .85rem; margin-block: 1rem; }
 .cash-cards button {

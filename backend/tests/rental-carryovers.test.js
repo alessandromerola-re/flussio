@@ -31,7 +31,7 @@ test.before(async () => {
   server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   base = 'http://127.0.0.1:' + server.address().port + '/api/rentals';
-  assert.equal((await request('/operators/'+operator,{enabled:true,name:'Ada'},manager,'PUT')).status,200);
+  assert.equal((await request('/operators/'+operator,{enabled:true,manage_contracts:true,name:'Ada'},manager,'PUT')).status,200);
 });
 test.after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));

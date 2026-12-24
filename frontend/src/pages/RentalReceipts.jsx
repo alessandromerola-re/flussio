@@ -69,6 +69,7 @@ export function ReceiptDialog({ receipt, label, close, registry, writable, choos
 
 function Operator({ operator, label, saved }) {
   const [name,setName] = useState(operator.name);
+  const [contracts,setContracts] = useState(Boolean(operator.manage_contracts));
   const [enabled,setEnabled] = useState(operator.enabled);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -77,7 +78,7 @@ function Operator({ operator, label, saved }) {
     if (busy) return;
     setBusy(true);
     setError('');
-    try { saved(await api.saveRentalOperator(operator.id,{name,enabled})); }
+    try { saved(await api.saveRentalOperator(operator.id,{name,enabled,manage_contracts:contracts})); }
     catch { setError(label('saveError')); }
     finally { setBusy(false); }
   }
@@ -86,7 +87,10 @@ function Operator({ operator, label, saved }) {
       <input value={name} onChange={e=>setName(e.target.value)} required maxLength={100} /></label>
     <label><input type="checkbox" checked={enabled} disabled={operator.manager}
       onChange={e=>setEnabled(e.target.checked)} /> {label('canCollect')}</label>
-    <button className="ghost" disabled={busy || !name.trim() || (operator.name===name && enabled===operator.enabled)}>{label('save')}</button>
+    <label><input type="checkbox" checked={contracts} disabled={operator.manager}
+      onChange={e=>setContracts(e.target.checked)} /> {label('canManageContracts')}</label>
+    <button className="ghost" disabled={busy || !name.trim() || (operator.name===name &&
+      enabled===operator.enabled && contracts===Boolean(operator.manage_contracts))}>{label('save')}</button>
     {error && <span role="alert">{error}</span>}
   </form>;
 }

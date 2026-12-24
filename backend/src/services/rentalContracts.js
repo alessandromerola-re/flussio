@@ -1,4 +1,4 @@
-import { heldDeposit, protectPaidMonths } from './rentalReceipts.js';
+import { heldDeposit, operators, protectPaidMonths } from './rentalReceipts.js';
 import { fail, identifier } from './rentalRegistry.js';
 
 // ISO calendar strings avoid shifting an Italian business date across midnight.
@@ -126,6 +126,7 @@ async function changePrice(db, company, old, body, privileged) {
 }
 
 export async function saveContract(db, company, id, body, user) {
+  if (!(await operators(db,company,user)).can_manage_contracts) fail('RENTAL_RESTRICTED',403);
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail('RENTAL_INVALID');
   if (!id) return create(db, company, body);
   if (!['rate','exception','details','term'].includes(body.action)) fail('RENTAL_INVALID');

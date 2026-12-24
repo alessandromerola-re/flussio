@@ -16,26 +16,31 @@ const eligible = `FROM users u LEFT JOIN user_companies uc ON uc.user_id=u.id AN
 
 export async function operators(db, company, user) {
   const { rows } = await db.query(`SELECT u.id, ${operatorNameSql} AS name,
-    u.is_super_admin OR COALESCE(o.enabled,false) AS enabled, u.is_super_admin AS manager
+    u.is_super_admin OR COALESCE(o.enabled,false) AS enabled,
+    u.is_super_admin OR COALESCE(o.manage_contracts,false) AS manage_contracts, u.is_super_admin AS manager
     ${eligible} AND (u.id=$2 OR $3) ORDER BY name,u.id`, [company,user.user_id,!!user.is_super_admin]);
   const me = rows.find(o => o.id === Number(user.user_id));
   return { operator_id: Number(user.user_id), can_collect: !!me?.enabled,
-    manage_cash: !!user.is_super_admin, operators: rows };
+    can_manage_contracts: !!me?.manage_contracts, manage_cash: !!user.is_super_admin, operators: rows };
 }
 
 export async function saveOperator(db, company, id, body, user) {
   if (!user.is_super_admin) fail('RENTAL_RESTRICTED',403);
   const name = body?.name;
   if (typeof name !== 'string' || !name.trim() || name.length>100 || /[\x00-\x1f]/.test(name) ||
-      typeof body.enabled !== 'boolean') fail('RENTAL_INVALID');
+      typeof body.enabled !== 'boolean' ||
+      (body.manage_contracts !== undefined && typeof body.manage_contracts !== 'boolean')) fail('RENTAL_INVALID');
   const op = (await operators(db,company,user)).operators.find(o => o.id===id);
   if (!op) fail('NOT_FOUND',404);
   const enabled = op.manager || body.enabled;
-  await db.query(`INSERT INTO rental_operators(company_id,user_id,display_name,enabled) VALUES ($1,$2,$3,$4)
-    ON CONFLICT(company_id,user_id) DO UPDATE SET display_name=EXCLUDED.display_name, enabled=EXCLUDED.enabled`,
-  [company,id,name.trim(),!op.manager && enabled]);
+  const manage_contracts = op.manager || (body.manage_contracts ?? op.manage_contracts);
+  await db.query(`INSERT INTO rental_operators(company_id,user_id,display_name,enabled,manage_contracts) VALUES ($1,$2,$3,$4,$5)
+    ON CONFLICT(company_id,user_id) DO UPDATE SET display_name=EXCLUDED.display_name, enabled=EXCLUDED.enabled,
+      manage_contracts=EXCLUDED.manage_contracts`,
+  [company,id,name.trim(),!op.manager && enabled,!op.manager && manage_contracts]);
   return { entityType:'rental_operator', entityId:id, action:'rental.operator',
-    meta:{ before:{ name:op.name,enabled:op.enabled }, after:{ name:name.trim(),enabled } } };
+    meta:{ before:{ name:op.name,enabled:op.enabled,manage_contracts:op.manage_contracts },
+      after:{ name:name.trim(),enabled,manage_contracts } } };
 }
 
 // Single source of truth for receipts and future contract changes. Never trust a client total.

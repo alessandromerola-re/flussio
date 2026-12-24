@@ -54,7 +54,7 @@ function YearPicker({ year, update, label }) {
   </div>;
 }
 
-export default function RentalRegister({ registry, label, open, openContract, openReceipt, openSource, writable, tab, year, setYear, search,
+export default function RentalRegister({ vacancy, registry, label, open, openContract, openReceipt, openSource, writable, tab, year, setYear, search,
   park, setPark, building, setBuilding, semester, setSemester,
   setSearch, positions, collect, profile, owner, setOwner }) {
   const { i18n } = useTranslation();
@@ -70,14 +70,15 @@ export default function RentalRegister({ registry, label, open, openContract, op
   const register = tab === 'register';
   const report = tab === 'statements';
   const filters = { park, building, owner, search };
-  const filtered = filterPositions(positions,registry.parties,filters,partyName);
+  const visible = unit => !vacancy.active || vacancy.units.has(unit.property_id);
+  const filtered = filterPositions(positions.filter(p=>visible(p.unit)),registry.parties,filters,partyName);
   // Use the entire contract even when the visible grid is filtered by year or owner.
   const priorByContract = new Map(positions.filter(p=>!p.ended || p.contract.end_date.slice(0,4)>String(year)).map(p=>[p.contract.id,
     p.lines.filter(l=>!l.current && l.month.slice(0,4)<String(year))]));
   const review = new Set(positions.filter(p=>p.review).map(p=>p.contract.id));
   const crossYear = tab==='contracts' && scope!=='year';
   const rows = crossYear ? filtered.filter(p=>scope==='all' || (p.ended && p.lines.some(l=>!l.current)))
-    : registerRows(registry, year, filters, partyName).filter(row => register || row.contract);
+    : registerRows(registry, year, filters, partyName).filter(row => visible(row.unit) && (register || row.contract));
   const outsideYear = register && !rows.length && filtered.length>0;
   const endedByRow = register && endedDebts(rows,filtered,year);
   const arrears = outsideYear ? filtered.flatMap(p=>p.lines.filter(l=>!l.current)) : [];
@@ -151,8 +152,9 @@ export default function RentalRegister({ registry, label, open, openContract, op
         <option value="">{label('allOwners')}</option>
         {owners.map(p => <option key={p.id} value={p.id}>{partyName(p)} · #{p.id}</option>)}
       </select>
-      {(park || building || owner || search) && <button className="rent-text" type="button"
-        onClick={() => { setPark(''); setBuilding(''); setOwner(''); setSearch(''); }}>{label('clearFilters')}</button>}
+      {register && vacancy.toggle}
+      {(park || building || owner || search || vacancy.active) && <button className="rent-text" type="button"
+        onClick={() => { setPark(''); setBuilding(''); setOwner(''); setSearch(''); vacancy.reset(); }}>{label('clearFilters')}</button>}
     </div>
     {register && registry.today && positions.length>0 && <Arrears positions={filtered} today={registry.today}
       {...{year,collect,profile,label,openContract}}/>}
@@ -176,7 +178,7 @@ export default function RentalRegister({ registry, label, open, openContract, op
           {label('goToYear')} {oldest.slice(0,4)} ›
         </button>
       </div>}
-    </div> : !rows.length ? <div className="rent-empty" role="status">{label(search || park || building || owner || crossYear ? 'noResults' :
+    </div> : !rows.length ? <div className="rent-empty" role="status">{label(vacancy.active || search || park || building || owner || crossYear ? 'noResults' :
       register ? 'noUnits' : !report && !hasUnits ? 'addUnitFirst' : 'noContracts')}</div> : <div className="rent-sheet" tabIndex={0} role="region" aria-label={label(tab)}>
       <table className={register ? 'annual-rents' : undefined}>
         <thead><tr>
@@ -192,6 +194,7 @@ export default function RentalRegister({ registry, label, open, openContract, op
             <th scope="row">
               <button type="button" onClick={() => contract?.tenant_id && contract.first_due ? openContract(contract) : open(unit)}>
                 <strong>{unit.name}</strong>
+                {register && vacancy.badge(unit)}
                 <small>{unitLocation(unit) || unit.external_id}</small>
                 {register && !contract?.tenant_id && <span>{contract ? contract.tenant || label('unknownTenant') : label('notLinked')}</span>}
                 {search && !!contract?.plates?.length && <small>{contract.plates.join(', ')}</small>}

@@ -67,7 +67,7 @@ test('set up a 60 EUR lease and a change of ownership effective in July', async(
   assert.equal(u.status,200,JSON.stringify(u.body));
   assert.equal(u.body.units[0].ownership.length,2);
   lease=(await request('/contracts',{property_id:unit,tenant_id,start_date:'2024-06-01',first_due:'2024-06',
-    monthly_rent:'60',deposit:'120'})).body.saved_id;
+    monthly_rent:'60',deposit:'120'},boss)).body.saved_id;
   assert.equal((await request('/operators/'+operator,{enabled:true,name:'Prova'},boss,'PUT')).status,200);
 });
 

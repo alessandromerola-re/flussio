@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { locationOptions, unitName } from '../src/utils/rentalLocations.js';
-import { monthlyPlan, registerRows } from '../src/utils/rentalRegister.js';
+import { monthlyPlan, registerRows, vacantUnits } from '../src/utils/rentalRegister.js';
 
 test('location choices are local, normalized and never take an ambiguous address from a different park', () => {
   const units = [
@@ -71,4 +71,19 @@ test('historical cutover, whole months and independent rates and overrides acros
   const [row] = registerRows(registry,2024,{search:'aa123bb'},()=> '');
   assert.equal(row.total,42035);
   assert.equal(registerRows(registry,2027,{},()=> '')[0].total,76820);
+});
+
+test('vacancy uses whole tenancy months, not the first payment, and excludes ambiguous dates',()=>{
+  const units=Array.from({length:8},(_,i)=>({property_id:i+1,is_active:i!==6}));
+  const contracts=[
+    {property_id:1,start_date:'2026-03-01',first_due:'2027-01-01'},
+    {property_id:2,start_date:'2026-12-31'},
+    {property_id:3,start_date:'2024-01-01',end_date:'2026-12-01'},
+    {property_id:4,start_date:'2024-01-01',end_date:'2026-11-30'},
+    {property_id:4,start_date:'2027-05-01'},
+    {property_id:4,start_date:'2027-01-01',end_date:'2027-04-30'},
+    {property_id:5,start_date:null},
+    {property_id:6,start_date:'2027-01-01',end_date:'2026-01-01'},
+  ];
+  assert.deepEqual([...vacantUnits({units,contracts,today:'2026-12-24'})],[[4,'2027-01-01'],[8,null]]);
 });
