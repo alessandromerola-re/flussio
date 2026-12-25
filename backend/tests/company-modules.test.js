@@ -145,6 +145,48 @@ test('module history is administrative, paginated and isolated to the URL compan
   assert.equal((await request(`/api/companies/${company}/modules/events?limit=101`,admin)).status,400);
   assert.equal((await request(`/api/companies/${company}/modules/events?before=1%3BSELECT`,admin)).status,400);
 });
+// Explicit IDs make digit boundaries and gaps independent of the test database sequence.
+const seedHistory = (companyId, ids) => query(`
+  INSERT INTO company_module_events (id, operation_id, company_id, module_code, new_state, reason, company_version)
+  SELECT event_id, gen_random_uuid(), $1, 'real_estate', 'enabled', 'History pagination', event_id
+  FROM unnest($2::bigint[]) AS ids(event_id)`, [companyId, ids]);
+
+test('module history returns 100 before 99 and all 21 events exactly once across default pages', async () => {
+  const target = (await query("INSERT INTO companies(name) VALUES ('History boundary') RETURNING id")).rows[0].id;
+  const ids = Array.from({length: 21}, (_, i) => String(80 + i));
+  await seedHistory(target, ids);
+  const path = `/api/companies/${target}/modules/events`;
+
+  const first = await request(path, superadmin);
+  assert.equal(first.status, 200);
+  assert.equal(first.data.events.length, 20);
+  assert.equal(first.data.events[0].id, '100');
+  assert.equal(first.data.next_cursor, '81');
+
+  const last = await request(`${path}?before=${first.data.next_cursor}`, superadmin);
+  assert.equal(last.status, 200);
+  assert.equal(last.data.next_cursor, null);
+  assert.deepEqual([...first.data.events, ...last.data.events].map(event => event.id), ids.reverse());
+});
+
+test('module history keeps a precise BIGINT cursor across companies and intervening inserts', async () => {
+  const target = (await query("INSERT INTO companies(name) VALUES ('History bigint') RETURNING id")).rows[0].id;
+  await seedHistory(target, ['9007199254740990', '9007199254740992', '9007199254740993', '9007199254740994']);
+  await seedHistory(other, ['9007199254740991']);
+  const path = `/api/companies/${target}/modules/events?limit=2`;
+
+  const first = await request(path, superadmin);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.data.events.map(event => event.id), ['9007199254740994', '9007199254740993']);
+  assert.equal(first.data.next_cursor, '9007199254740993');
+
+  await seedHistory(target, ['9007199254740995']);
+  const last = await request(`${path}&before=${first.data.next_cursor}`, superadmin);
+  assert.equal(last.status, 200);
+  assert.deepEqual(last.data.events.map(event => event.id), ['9007199254740992', '9007199254740990']);
+  assert.equal(last.data.next_cursor, null);
+});
+
 test('superadmin preview counts only target company data and never writes states or events',async()=>{
   const target=(await query("INSERT INTO companies(name) VALUES ('Preview company') RETURNING id")).rows[0].id;
   const job=(await query("INSERT INTO jobs(company_id,name,title) VALUES ($1,'Preview job','Preview job') RETURNING id",[target])).rows[0].id;

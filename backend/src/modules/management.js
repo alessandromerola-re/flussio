@@ -9,10 +9,12 @@ const decimal = value => typeof value === 'string' && /^(0|[1-9]\d*)$/.test(valu
 export async function readModuleEvents(companyId, {before=null,limit=20}={}) {
   if ((before !== null && (!decimal(before) || BigInt(before) > 9223372036854775807n || before === '0'))
     || !Number.isInteger(limit) || limit < 1 || limit > 100) throw fail('MODULE_HISTORY_QUERY_INVALID');
-  const result = await query(`SELECT id::text,operation_id,module_code,previous_state,new_state,
-    actor_user_id,reason,company_version::text,created_at
-    FROM company_module_events WHERE company_id=$1 AND ($2::bigint IS NULL OR id<$2::bigint)
-    ORDER BY id DESC LIMIT $3`,[companyId,before,limit+1]);
+  // Qualify e.id to sort and paginate on the BIGINT column. Decimal strings preserve precision in JSON.
+  const result = await query(`SELECT e.id::text AS id, e.operation_id, e.module_code, e.previous_state, e.new_state,
+    e.actor_user_id, e.reason, e.company_version::text AS company_version, e.created_at
+    FROM company_module_events AS e
+    WHERE e.company_id = $1 AND ($2::bigint IS NULL OR e.id < $2::bigint)
+    ORDER BY e.id DESC LIMIT $3`,[companyId,before,limit+1]);
   const events=result.rows.slice(0,limit);
   return {company_id:companyId,events,next_cursor:result.rows.length>limit ? events.at(-1).id : null};
 }
