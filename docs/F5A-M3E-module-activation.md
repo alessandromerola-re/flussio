@@ -18,7 +18,11 @@ La risposta include lo snapshot aggiornato e l'identificativo dell'operazione. L
 
 L'anteprima rimane una lettura coerente senza prenotazioni. `can_apply` è true solo se la release applica i controlli e il piano ha cambi reali; un no-op ha impatto vuoto e `can_apply:false`. I conteggi sono quelli dello snapshot dell'anteprima, non un blocco degli inserimenti futuri. L'applicazione rivalida stati e versione sotto lock.
 
-Il pannello mostra l'azienda destinataria, l'impatto, il motivo obbligatorio e “Applica piano”. Il pulsante richiede un'anteprima valida dell'esatto draft/versione/azienda corrente. Modificare il draft invalida l'anteprima; motivo e versione non possono diventare un'autorizzazione a un altro piano. Durante l'applicazione target, stati, motivo, refresh e doppi clic sono bloccati. Un conflitto annulla l'anteprima e ricarica gli stati, senza ripetere la mutazione.
+Nella pagina Moduli il superadmin usa l’interruttore sulla scheda per attivare o disattivare un modulo. In sola lettura l’interruttore resta acceso e il comando “Consenti modifiche” permette di riabilitare la scrittura. “Modifica più moduli” consente di preparare un unico piano per più schede.
+
+La finestra di conferma indica l’azienda destinataria, il cambio di stato e l’impatto. Per salvare occorrono un’anteprima valida per quel piano, azienda e versione, il motivo obbligatorio e la conferma esplicita. Annullare scarta l’anteprima e il motivo. Durante il salvataggio la pagina blocca modifiche e invii ripetuti. Un conflitto annulla l’anteprima e ricarica gli stati senza ripetere la modifica.
+
+Il messaggio di conferma mostra azienda, moduli e stati salvati e rimane visibile dopo l’aggiornamento del menu, solo per la stessa azienda e versione.
 
 Dopo il successo vengono aggiornati snapshot e storico; se il target è l'azienda attiva si rilegge anche il profilo M3D, che azzera i dati delle pagine alla nuova versione. Un target diverso non sostituisce le capacità dell'azienda attiva. Risposte di pagine smontate non aggiornano il nuovo contesto. L'anteprima HTTP può essere richiamata separatamente e non è un token di autorizzazione: anche l'API Apply diretta esige superadmin, motivo, piano e versione validi.
 

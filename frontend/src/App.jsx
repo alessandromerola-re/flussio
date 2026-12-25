@@ -42,6 +42,10 @@ const App = () => {
   const [activeCompanyId, setActiveCompanyIdState] = useState(() => getActiveCompanyId() || '');
   const currentUser = getCurrentUser();
   const modules = useCompanyCapabilities();
+  // A new capabilities version remounts Routes. Keep only the saved result across that remount.
+  const moduleFeedback = useState(null);
+  const [, clearModuleFeedback] = moduleFeedback;
+  useEffect(() => { clearModuleFeedback(null); }, [location.pathname, token, activeCompanyId, modules.profile?.role]);
 
   const loadBrandingAssets = async () => {
     const requestId = ++brandingRequestIdRef.current;
@@ -285,7 +289,7 @@ const App = () => {
   const appRoutes = token && !modules.ready ? (modules.error ? <div className="card" role="alert">{t('modules.ui.loadError')} <button type="button" onClick={modules.refresh}>{t('buttons.retry')}</button></div> : <PageLoader />) : (
     <Suspense fallback={<PageLoader />}>
       <Routes key={token ? modules.scope : 'public'}>
-        {routes({ setTokenState, token, onBrandingChanged: loadBrandingAssets, brandLogoUrl }).map((route) => (
+        {routes({ setTokenState, token, moduleFeedback, onBrandingChanged: loadBrandingAssets, brandLogoUrl }).map((route) => (
           <Route key={route.path} path={route.path} element={route.element} />
         ))}
       </Routes>

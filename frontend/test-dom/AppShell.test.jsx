@@ -4,12 +4,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
+import ModulesPage from '../src/pages/ModulesPage.jsx';
 import SettingsAdminPage from '../src/pages/SettingsAdminPage.jsx';
 import { api } from '../src/services/api.js';
 import { writeCompanies } from '../src/utils/companyStorage.js';
 
 vi.mock('../src/routes.jsx', () => ({
-  default: ({ token }) => [
+  default: ({ token, moduleFeedback }) => [
+    { path: '/modules', element: <ModulesPage moduleFeedback={moduleFeedback} /> },
     { path: '/dashboard', element: token ? <div>Dashboard content<input aria-label="Page draft" defaultValue="" /></div> : <div>Login content</div> },
     { path: '/settings', element: <SettingsAdminPage /> },
     { path: '*', element: <div>Fallback content</div> },
@@ -226,4 +228,41 @@ it('removes a deleted active company and selects an available company', async ()
   await waitFor(() => expect(document.querySelector('.active-company-label')?.textContent).toBe('Famiglia'));
   expect(screen.queryByLabelText('Azienda')).toBeNull();
   expect(JSON.parse(localStorage.getItem('flussio_companies')).map(company => company.id)).toEqual([2]);
+});
+
+it('updates the rentals menu on both transitions and preserves confirmation across a version remount',async()=>{
+  let state='enabled',version=1;
+  const snapshot=()=>({
+    company_id:1,version:String(version),enforcement_ready:true,
+    modules:[{code:'real_estate',state,available:true,dependencies:['core']}],
+  });
+  api.getCurrentCapabilities.mockImplementation(async()=>moduleProfile({version:String(version),role:'super_admin',real_estate:state}));
+  vi.spyOn(api,'getCompanies').mockResolvedValue([{id:1,name:'Windome'}]);
+  vi.spyOn(api,'getCompanyModules').mockImplementation(async()=>snapshot());
+  vi.spyOn(api,'getCompanyModuleEvents').mockResolvedValue({company_id:1,events:[],next_cursor:null});
+  vi.spyOn(api,'previewCompanyModules').mockImplementation(async(id,{changes})=>({
+    company_id:1,version:String(version),can_apply:true,
+    impact:[{module:'real_estate',from:state,to:changes[0].state,records:'5',linked_movements:'2',active_recurring:'0'}],
+  }));
+  vi.spyOn(api,'applyCompanyModules').mockImplementation(async(id,{changes})=>{
+    state=changes[0].state;
+    version+=1;
+    return {...snapshot(),operation_id:'saved'};
+  });
+
+  render(<MemoryRouter initialEntries={['/modules']}><App /></MemoryRouter>);
+  for(const next of ['disabled','enabled']){
+    const toggle=await screen.findByRole('switch',{name:'modules.names.real_estate'});
+    expect(Boolean(screen.queryByText('rentals.title'))).toBe(next==='disabled');
+    fireEvent.click(toggle);
+    const confirm=await screen.findByText('modules.confirm.'+next);
+    expect(Boolean(screen.queryByText('rentals.title'))).toBe(next==='disabled');
+    fireEvent.change(screen.getByLabelText('modules.reason'),{target:{value:'Test menu'}});
+    fireEvent.click(confirm);
+    await waitFor(()=>expect(Boolean(screen.queryByText('rentals.title'))).toBe(next==='enabled'));
+    expect(await screen.findByText('modules.applied')).toBeTruthy();
+    expect((await screen.findByRole('switch')).getAttribute('aria-checked')).toBe(String(next==='enabled'));
+  }
+  expect(api.applyCompanyModules).toHaveBeenCalledTimes(2);
+  expect(api.getCompanyModules).toHaveBeenCalledTimes(3);
 });

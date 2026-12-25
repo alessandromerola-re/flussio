@@ -23,7 +23,7 @@ const ModulesPage = lazy(() => import('./pages/ModulesPage.jsx'));
 const SettingsAdminPage = lazy(() => import('./pages/SettingsAdminPage.jsx'));
 const AdvancedReportsPage = lazy(() => import('./pages/AdvancedReportsPage.jsx'));
 
-const routes = ({ setTokenState, token, onBrandingChanged, brandLogoUrl }) => [
+const routes = ({ setTokenState, token, moduleFeedback, onBrandingChanged, brandLogoUrl }) => [
   {
     path: '/login',
     element: token ? (
@@ -77,7 +77,7 @@ const routes = ({ setTokenState, token, onBrandingChanged, brandLogoUrl }) => [
 
   {
     path: '/modules',
-    element: token ? (can('manage_users') ? <ModulesPage /> : <Navigate to="/dashboard" replace />) : <Navigate to="/login" replace />,
+    element: token ? (can('manage_users') ? <ModulesPage moduleFeedback={moduleFeedback} /> : <Navigate to="/dashboard" replace />) : <Navigate to="/login" replace />,
   },
   {
     path: '/settings',
