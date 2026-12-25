@@ -19,23 +19,31 @@ it('shows availability and immutable Base while an ordinary admin has no preview
  getIsSuperAdmin.mockReturnValue(false);getRole.mockReturnValue('admin');render(<ModulesPage/>);
  await screen.findByText('modules.names.jobs');
  expect(screen.getByText('modules.preparationHint')).toBeTruthy();expect(screen.getByText('modules.alwaysActive')).toBeTruthy();expect(screen.getByText('modules.unavailable')).toBeTruthy();
- expect(screen.queryByRole('combobox')).toBeNull();expect(screen.queryByText('modules.preview')).toBeNull();expect(api.getCompanies).not.toHaveBeenCalled();
+ expect(screen.queryByRole('combobox')).toBeNull();expect(screen.queryByRole('switch')).toBeNull();expect(screen.queryByText('modules.setReadOnly')).toBeNull();expect(api.getCompanies).not.toHaveBeenCalled();
 });
-it('simulates only changed modules against the captured version and exposes no apply button',async()=>{
- render(<ModulesPage/>);await screen.findByText('modules.names.jobs');
- fireEvent.change(screen.getByLabelText('modules.proposedState modules.names.jobs'),{target:{value:'read_only'}});
- fireEvent.click(screen.getByText('modules.preview'));await screen.findByText('modules.notApplied');
+it('previews without a write control when enforcement is off',async()=>{
+ render(<ModulesPage/>);
+ fireEvent.click(await screen.findByText('modules.setReadOnly'));
+ await screen.findByText('modules.notApplied');
  expect(api.previewCompanyModules).toHaveBeenCalledWith('1',{expected_version:'3',changes:[{module:'jobs',state:'read_only'}]});
- expect(screen.getByText('modules.readOnlyImpact')).toBeTruthy();expect(screen.queryByText('modules.apply')).toBeNull();
- fireEvent.change(screen.getByLabelText('modules.proposedState modules.names.jobs'),{target:{value:'disabled'}});
- expect(screen.queryByText('modules.notApplied')).toBeNull();
+ expect(screen.getByText('modules.readOnlyImpact')).toBeTruthy();
+ expect(screen.queryByRole('textbox')).toBeNull();
+ expect(screen.queryByText('modules.confirm.read_only')).toBeNull();
+ fireEvent.click(screen.getByText('buttons.cancel'));
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(api.applyCompanyModules).not.toHaveBeenCalled();
 });
-it('ignores a preview response after a newer draft edit',async()=>{
- let resolve;api.previewCompanyModules.mockReturnValue(new Promise(done=>{resolve=done;}));
- render(<ModulesPage/>);await screen.findByText('modules.names.jobs');
- const select=screen.getByLabelText('modules.proposedState modules.names.jobs');fireEvent.change(select,{target:{value:'read_only'}});fireEvent.click(screen.getByText('modules.preview'));
- fireEvent.change(select,{target:{value:'disabled'}});
- await act(async()=>resolve({company_id:1,impact:[]}));expect(screen.queryByText('modules.notApplied')).toBeNull();
+it('ignores a cancelled preview that resolves after a second request',async()=>{
+ operational();
+ let resolve;api.previewCompanyModules.mockReturnValueOnce(new Promise(done=>{resolve=done;}));
+ render(<ModulesPage/>);
+ fireEvent.click(await screen.findByText('modules.setReadOnly'));
+ fireEvent.keyDown(document,{key:'Escape'});
+ fireEvent.click(screen.getByRole('switch'));
+ await screen.findByText('modules.confirm.disabled');
+ await act(async()=>resolve({company_id:1,impact:[]}));
+ expect(screen.getByText('modules.confirm.disabled')).toBeTruthy();
+ expect(screen.queryByRole('alert')).toBeNull();
 });
 it('clears the old company and ignores late responses after switching company',async()=>{
  let resolve;api.getCompanyModules.mockImplementation(id=>id==='1'?new Promise(done=>{resolve=done;}):Promise.resolve(snapshot(2)));
@@ -58,7 +66,7 @@ it('shows errors and rejects an API response for the wrong company',async()=>{
 it('uses the verified current role for preview after superadmin privileges were revoked',async()=>{
  getIsSuperAdmin.mockReturnValue(true);getRole.mockReturnValue('admin');render(<ModulesPage/>);
  await screen.findByText('modules.names.jobs');
- expect(screen.queryByText('modules.preview')).toBeNull();expect(screen.queryByRole('combobox')).toBeNull();
+ expect(screen.queryByRole('switch')).toBeNull();expect(screen.queryByRole('combobox')).toBeNull();
  expect(api.getCompanies).not.toHaveBeenCalled();expect(api.previewCompanyModules).not.toHaveBeenCalled();
 });
 
@@ -70,62 +78,131 @@ const operational = () => {
 };
 const prepare = async () => {
  const page=render(<ModulesPage/>);await screen.findByText('modules.names.jobs');
- fireEvent.change(screen.getByLabelText('modules.proposedState modules.names.jobs'),{target:{value:'read_only'}});
- fireEvent.click(screen.getByText('modules.preview'));await screen.findByText('modules.notApplied');
+ fireEvent.click(screen.getByText('modules.setReadOnly'));await screen.findByText('modules.confirm.read_only');
  return page;
 };
 const reason = text => fireEvent.change(screen.getByLabelText('modules.reason'),{target:{value:text}});
 
 it('requires a fresh preview and a nonblank bounded reason before applying',async()=>{
- operational();await prepare();const button=screen.getByText('modules.apply');expect(button.disabled).toBe(true);
+ operational();await prepare();const button=screen.getByText('modules.confirm.read_only');expect(button.disabled).toBe(true);
  reason('   ');expect(button.disabled).toBe(true);reason('x'.repeat(1001));expect(button.disabled).toBe(true);
  reason('Collaudo dei moduli');expect(button.disabled).toBe(false);expect(api.applyCompanyModules).not.toHaveBeenCalled();
 });
 it('applies only the previewed states and version, updates history and refreshes the active profile',async()=>{
- operational();await prepare();reason('  Conservazione dei dati  ');fireEvent.click(screen.getByText('modules.apply'));
+ operational();await prepare();reason('  Conservazione dei dati  ');fireEvent.click(screen.getByText('modules.confirm.read_only'));
  await screen.findByText('modules.applied');
  expect(api.applyCompanyModules).toHaveBeenCalledWith('1',{expected_version:'3',changes:[{module:'jobs',state:'read_only'}],reason:'Conservazione dei dati'});
- expect(screen.getByLabelText('modules.proposedState modules.names.jobs').value).toBe('read_only');
- expect(screen.queryByText('modules.apply')).toBeNull();expect(refreshCapabilities).toHaveBeenCalledTimes(1);
+ expect(screen.getByText('modules.allowChanges')).toBeTruthy();expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+ expect(screen.queryByText('modules.confirm.read_only')).toBeNull();expect(refreshCapabilities).toHaveBeenCalledTimes(1);
  expect(api.getCompanyModuleEvents.mock.calls.filter(([id])=>id==='1')).toHaveLength(2);
 });
 it('keeps a foreign target separate from the active company capabilities',async()=>{
  operational();render(<ModulesPage/>);await screen.findByText('Two');
  fireEvent.change(screen.getByLabelText('common.company'),{target:{value:'2'}});await screen.findByText('modules.names.jobs');
- fireEvent.change(screen.getByLabelText('modules.proposedState modules.names.jobs'),{target:{value:'read_only'}});
- fireEvent.click(screen.getByText('modules.preview'));await screen.findByText('modules.notApplied');reason('Foreign company');
- fireEvent.click(screen.getByText('modules.apply'));await screen.findByText('modules.applied');
+ fireEvent.click(screen.getByText('modules.setReadOnly'));await screen.findByText('modules.confirm.read_only');reason('Foreign company');
+ fireEvent.click(screen.getByText('modules.confirm.read_only'));await screen.findByText('modules.applied');
  expect(api.applyCompanyModules.mock.calls[0][0]).toBe('2');expect(refreshCapabilities).not.toHaveBeenCalled();
  fireEvent.change(screen.getByLabelText('common.company'),{target:{value:'1'}});
  expect(screen.queryByText('modules.applied')).toBeNull();
 });
 it('locks duplicate clicks and target edits during application',async()=>{
  operational();let resolve;api.applyCompanyModules.mockReturnValue(new Promise(done=>{resolve=done;}));
- await prepare();reason('Reviewed plan');const button=screen.getByText('modules.apply');fireEvent.click(button);fireEvent.click(button);
+ await prepare();reason('Reviewed plan');const button=screen.getByText('modules.confirm.read_only');fireEvent.click(button);fireEvent.click(button);
  expect(api.applyCompanyModules).toHaveBeenCalledTimes(1);expect(screen.getByLabelText('common.company').disabled).toBe(true);
- expect(screen.getByLabelText('modules.proposedState modules.names.jobs').disabled).toBe(true);expect(screen.getByLabelText('modules.reason').disabled).toBe(true);
- await act(async()=>resolve({...live(1),version:'4',operation_id:'done'}));await screen.findByText('modules.applied');
+ expect(screen.getByRole('switch').disabled).toBe(true);expect(screen.getByText('buttons.cancel').disabled).toBe(true);expect(screen.getByLabelText('modules.reason').disabled).toBe(true);
+ await act(async()=>resolve({...live(1),version:'4',operation_id:'done',modules:[{...live(1).modules[1],state:'read_only'}]}));await screen.findByText('modules.applied');
 });
-it('invalidates application when the draft changes after preview',async()=>{
- operational();await prepare();reason('Reviewed plan');
- fireEvent.change(screen.getByLabelText('modules.proposedState modules.names.jobs'),{target:{value:'disabled'}});
- expect(screen.queryByText('modules.apply')).toBeNull();expect(api.applyCompanyModules).not.toHaveBeenCalled();
- fireEvent.click(screen.getByText('modules.preview'));await screen.findByText('modules.notApplied');
- fireEvent.click(screen.getByText('modules.apply'));await screen.findByText('modules.applied');
- expect(api.applyCompanyModules.mock.calls[0][1].changes).toEqual([{module:'jobs',state:'disabled'}]);
+it('discards the reason and the plan on cancel and toggles only the requested module',async()=>{
+ operational();await prepare();reason('Cancelled reason');
+ fireEvent.click(screen.getByText('buttons.cancel'));
+ expect(screen.queryByRole('dialog')).toBeNull();expect(api.applyCompanyModules).not.toHaveBeenCalled();
+ expect(screen.getAllByRole('switch')).toHaveLength(1);
+ const toggle=screen.getByRole('switch',{name:'modules.names.jobs'});
+ fireEvent.click(toggle);
+ const confirm=await screen.findByText('modules.confirm.disabled');
+ expect(confirm.disabled).toBe(true);
+ expect(screen.getByLabelText('modules.reason').value).toBe('');
+ expect(screen.getByText('modules.disabledImpact')).toBeTruthy();
+ expect(screen.getByText('4')).toBeTruthy();
+ expect(toggle.getAttribute('aria-checked')).toBe('true');
+ reason('Nuovo motivo');fireEvent.click(confirm);await screen.findByText('modules.applied');
+ expect(toggle.getAttribute('aria-checked')).toBe('false');
+ expect(api.applyCompanyModules).toHaveBeenCalledWith('1',{expected_version:'3',changes:[{module:'jobs',state:'disabled'}],reason:'Nuovo motivo'});
 });
 it('reloads conflicts without retrying or keeping a stale preview',async()=>{
  operational();await prepare();reason('Reviewed plan');
  api.applyCompanyModules.mockRejectedValueOnce(Object.assign(new Error('stale'),{code:'MODULE_VERSION_CONFLICT'}));
  api.getCompanyModules.mockResolvedValueOnce({...live(1),version:'4'});
- fireEvent.click(screen.getByText('modules.apply'));await screen.findByText('modules.conflictReload');
+ fireEvent.click(screen.getByText('modules.confirm.read_only'));await screen.findByText('modules.conflictReload');
  await waitFor(()=>expect(api.getCompanyModules).toHaveBeenCalledTimes(2));await screen.findByText('modules.names.jobs');
- expect(screen.queryByText('modules.apply')).toBeNull();expect(api.applyCompanyModules).toHaveBeenCalledTimes(1);
+ expect(screen.queryByText('modules.confirm.read_only')).toBeNull();expect(api.applyCompanyModules).toHaveBeenCalledTimes(1);
  expect(api.previewCompanyModules).toHaveBeenCalledTimes(1);
 });
 it('ignores an application response after its company page was unmounted',async()=>{
  operational();let resolve;api.applyCompanyModules.mockReturnValue(new Promise(done=>{resolve=done;}));
- const page=await prepare();reason('Reviewed plan');fireEvent.click(screen.getByText('modules.apply'));page.unmount();
+ const page=await prepare();reason('Reviewed plan');fireEvent.click(screen.getByText('modules.confirm.read_only'));page.unmount();
  await act(async()=>resolve({...live(1),version:'4',operation_id:'done'}));
  expect(refreshCapabilities).not.toHaveBeenCalled();expect(api.getCompanyModuleEvents).toHaveBeenCalledTimes(1);
+});
+
+it('refuses to confirm a preview for a different state, version or company',async()=>{
+ operational();render(<ModulesPage/>);const toggle=await screen.findByRole('switch');
+ const plan={company_id:1,version:'3',can_apply:true,impact:[{module:'jobs',from:'enabled',to:'disabled'}]};
+ for(const invalid of [{company_id:2},{version:'4'},{impact:[{...plan.impact[0],to:'read_only'}]}]){
+  api.previewCompanyModules.mockResolvedValueOnce({...plan,...invalid});fireEvent.click(toggle);
+  await screen.findByRole('alert');expect(screen.queryByRole('dialog')).toBeNull();
+ }
+ expect(api.applyCompanyModules).not.toHaveBeenCalled();
+});
+it('keeps the previous state when the server rejects the change',async()=>{
+ operational();api.applyCompanyModules.mockRejectedValueOnce(Object.assign(new Error('denied'),{code:'FORBIDDEN'}));
+ await prepare();reason('Test');fireEvent.click(screen.getByText('modules.confirm.read_only'));
+ await screen.findByRole('alert');expect(screen.queryByText('modules.applied')).toBeNull();
+ expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+ expect(screen.getByText('modules.setReadOnly')).toBeTruthy();
+ expect(refreshCapabilities).toHaveBeenCalledTimes(1);
+});
+it('keeps multi-module plans separate from the direct switch',async()=>{
+ operational();
+ const data=live(1);data.modules.push({code:'real_estate',available:true,dependencies:['core'],state:'enabled'});
+ api.getCompanyModules.mockResolvedValueOnce(data);
+ render(<ModulesPage/>);fireEvent.click(await screen.findByText('modules.startBatch'));
+ expect(screen.queryByRole('switch')).toBeNull();
+ for(const code of ['jobs','real_estate'])fireEvent.change(screen.getByLabelText('modules.proposedState modules.names.'+code),{target:{value:'disabled'}});
+ fireEvent.click(screen.getByText('modules.preview'));
+ await screen.findByText('modules.apply');
+ expect(screen.getAllByText('modules.disabledImpact')).toHaveLength(2);
+ expect(api.previewCompanyModules).toHaveBeenCalledWith('1',{expected_version:'3',changes:[{module:'jobs',state:'disabled'},{module:'real_estate',state:'disabled'}]});
+ fireEvent.click(screen.getByText('buttons.cancel'));fireEvent.click(screen.getByText('modules.stopBatch'));
+ fireEvent.click(screen.getByRole('switch',{name:'modules.names.real_estate'}));
+ await screen.findByText('modules.confirm.disabled');
+ expect(api.previewCompanyModules.mock.calls.at(-1)[1].changes).toEqual([{module:'real_estate',state:'disabled'}]);
+ expect(api.applyCompanyModules).not.toHaveBeenCalled();
+});
+
+it('reloads a stale preview without applying or keeping the old dialog',async()=>{
+ operational();
+ api.previewCompanyModules.mockRejectedValueOnce(Object.assign(new Error('stale'),{code:'MODULE_VERSION_CONFLICT'}));
+ render(<ModulesPage/>);
+ fireEvent.click(await screen.findByRole('switch'));
+ await screen.findByText('modules.conflictReload');
+ await screen.findByRole('switch');
+ expect(api.getCompanyModules).toHaveBeenCalledTimes(2);
+ expect(api.applyCompanyModules).not.toHaveBeenCalled();
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(refreshCapabilities).toHaveBeenCalledTimes(1);
+});
+
+it('requires a new confirmation to restore write access from read-only mode',async()=>{
+ operational();
+ const data=live(1);data.modules[1].state='read_only';api.getCompanyModules.mockResolvedValueOnce(data);
+ api.previewCompanyModules.mockResolvedValueOnce({company_id:1,version:'3',can_apply:true,impact:[{module:'jobs',from:'read_only',to:'enabled'}]});
+ render(<ModulesPage/>);
+ fireEvent.click(await screen.findByText('modules.allowChanges'));
+ const confirm=await screen.findByText('modules.confirm.enabled');
+ expect(confirm.disabled).toBe(true);
+ reason('Ripristino scrittura');fireEvent.click(confirm);
+ await screen.findByText('modules.applied');
+ expect(api.applyCompanyModules.mock.calls[0][1].changes).toEqual([{module:'jobs',state:'enabled'}]);
+ expect(screen.getByText('modules.setReadOnly')).toBeTruthy();
 });
