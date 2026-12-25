@@ -118,13 +118,12 @@
   .rent-copy:has(.receipt-months) :is(header,.copy-amount) { padding-block: 2mm; }
   .receipt-mark {
     position: relative; display:grid; place-items:center;
-    width: 35mm; height: 35mm; flex: none;
-    border-radius: 50%; border: .6mm dashed #213147;
+    width: 28mm; height: 28mm; flex: none;
   }
   .receipt-mark svg { width: 28mm; height: 28mm; }
   .receipt-mark img {
     position: absolute; width: 4mm; height: 4mm; object-fit: contain;
-    padding: .25mm; border-radius: 50%; background: white;
+    padding: .25mm; background: white;
     print-color-adjust: exact; -webkit-print-color-adjust: exact;
   }
   .rent-copy footer span:last-child { white-space: nowrap; }

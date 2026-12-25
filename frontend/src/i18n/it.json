@@ -159,6 +159,7 @@
   "reset.done": "Password aggiornata. Accedi con la nuova password.",
   "rentals.scan": "Leggi QR",
   "rentals.scanHint": "Foto o immagine del codice",
+  "rentals.scanAmbiguous": "Due codici diversi. Inquadra solo la ricevuta che vuoi aprire.",
   "rentals.scanFailed": "Codice non leggibile. Riprova inquadrando una sola ricevuta.",
   "rentals.scanMissing": "Ricevuta non trovata in questa azienda.",
   "rentals.scanning": "Lettura in corso…",

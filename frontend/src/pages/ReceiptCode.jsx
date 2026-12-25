@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { scanReceiptSheet } from '../utils/scanReceiptSheet.js';
 import { QRCodeSVG } from 'qrcode.react';
 
 const monthName = new Intl.DateTimeFormat('it-IT', {month:'long', timeZone:'UTC'});
@@ -42,8 +43,7 @@ async function decode(file) {
     ctx.fillStyle = 'white';
     ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    const {data,width,height} = ctx.getImageData(0,0,canvas.width,canvas.height);
-    return scan(data,width,height,{inversionAttempts:'dontInvert'})?.data;
+    return scanReceiptSheet(ctx,scan);
   } finally { bitmap.close(); }
 }
 
@@ -56,8 +56,10 @@ export function ReceiptReader({rows,open,label}) {
     if (!file) return;
     setMessage('scanning');
     try {
-      const match = findReceipt(rows,await decode(file));
+      const {code,ambiguous} = await decode(file);
       if (!input.current) return;
+      if (ambiguous) return setMessage('scanAmbiguous');
+      const match = findReceipt(rows,code);
       if (!match) return setMessage(match===null?'scanFailed':'scanMissing');
       setMessage('');
       open(match);
