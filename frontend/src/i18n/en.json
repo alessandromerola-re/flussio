@@ -159,6 +159,7 @@
   "reset.done": "Password updated. Sign in with your new password.",
   "rentals.scan": "Scan QR",
   "rentals.scanHint": "Photo or image of code",
+  "rentals.scanAmbiguous": "Two different codes found. Frame only the receipt you want to open.",
   "rentals.scanFailed": "Cannot read code. Try framing just one receipt.",
   "rentals.scanMissing": "Receipt not found in this company.",
   "rentals.scanning": "Scanning…",
