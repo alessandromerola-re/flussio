@@ -1,3 +1,4 @@
+import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { query, close } from './_db.js';
@@ -167,4 +168,22 @@ test('property code migrations survive occupied primary and fallback codes', asy
   );
   assert.equal(generatedResult.rows[0].id, nextId);
   assert.equal(generatedResult.rows[0].external_id, `${nextBaseCode}-2`);
+});
+
+test('production checker covers every migration and rejects incomplete rental schemas', async () => {
+  const sql = await readFile(new URL('../../deploy/production/check_schema.sql', import.meta.url), 'utf8');
+  const files = await readdir(new URL('../migrations/', import.meta.url));
+  for (const file of files.filter(name => name.endsWith('.sql'))) {
+    assert.ok(sql.includes("('" + file + "')"), 'Missing production check for ' + file);
+  }
+  await resetSchema();
+  await runMigrations();
+  await query(sql);
+
+  await query("DELETE FROM schema_migrations WHERE filename LIKE '019_%' OR filename LIKE '023_%'");
+  await assert.rejects(query(sql), /Missing required migrations: 019_.*023_/);
+  await query('ALTER TABLE rental_operators DROP COLUMN manage_contracts');
+  await assert.rejects(query(sql), /Missing required columns: rental_operators[.]manage_contracts/);
+  await query('ALTER TABLE rental_carry_events RENAME TO missing_events');
+  await assert.rejects(query(sql), /Missing required tables: rental_carry_events/);
 });
