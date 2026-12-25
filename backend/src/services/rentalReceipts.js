@@ -57,10 +57,11 @@ export async function protectPaidMonths(db, company, contract) {
   if (result.rowCount) fail('RENTAL_PAID_LOCKED',409);
 }
 
-export async function newCode(db, year) {
+export async function newCode(db, year, {outflow=false}={}) {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   for (let attempt=0; attempt<4; attempt++) {
-    const code = year + '-' + Array.from({length:10}, () => alphabet[randomInt(alphabet.length)]).join('');
+    const group = (length=4) => Array.from({length}, () => alphabet[randomInt(alphabet.length)]).join('');
+    const code = outflow ? year+'-'+group(10) : [year, group(), group()].join('-');
     if (!(await db.query('SELECT 1 FROM rental_receipts WHERE code=$1',[code])).rowCount) return code;
   }
   fail('RENTAL_RETRY',409);

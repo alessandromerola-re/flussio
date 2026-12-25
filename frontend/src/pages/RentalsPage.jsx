@@ -1,3 +1,4 @@
+import { prioritizeUnits } from '../utils/rentalLocations.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
@@ -40,6 +41,7 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy })
     parties.filter(p => (!filter || p.role === filter || p.role === 'both') &&
       matches(search, [partyName(p), p.tax_id, p.vat_number, p.phone, p.email, p.address, ...plates(p)]))
       .sort((a, b) => partyName(a).localeCompare(partyName(b), 'it'));
+  if (isUnits) prioritizeUnits(items, search);
   if (!items.length) {
     const empty = isUnits ? 'noUnits' : 'noParties';
     return <div className="rent-empty" role="status">
@@ -72,7 +74,7 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy })
   </div>;
 }
 
-export default function RentalsPage() {
+export default function RentalsPage({brandLogoUrl}) {
   const { t } = useTranslation();
   const label = key => t('rentals.' + key);
   const { can } = useCompanyCapabilities();
@@ -162,6 +164,36 @@ export default function RentalsPage() {
       .catch(() => { if (current) setLoadError(true); });
     return () => { current = false; };
   }, [attempt]);
+
+  useEffect(()=>{
+    if (!raw || raw.manage_cash || !raw.operator_id) return;
+    let stopped=false, checking=false;
+    async function check() {
+      if (checking || document.hidden) return;
+      checking=true;
+      try {
+        const next=await api.rentalPermissions();
+        if (stopped || (next.can_collect===raw.can_collect &&
+            next.can_manage_contracts===raw.can_manage_contracts)) return;
+        setPayment(null);
+        setContractEditor(null);
+        setOutflow(null);
+        setRegistry(current=>current && {...current,can_collect:next.can_collect,
+          can_manage_contracts:next.can_manage_contracts});
+        setMessage('permissionsChanged');
+      } catch { /* Server checks each write independently. Retry on next focus or tick. */ }
+      finally { checking=false; }
+    }
+    const timer=setInterval(check,15000);
+    window.addEventListener('focus',check);
+    document.addEventListener('visibilitychange',check);
+    return ()=>{
+      stopped=true;
+      clearInterval(timer);
+      window.removeEventListener('focus',check);
+      document.removeEventListener('visibilitychange',check);
+    };
+  },[raw]);
 
   function switchTab(next, target='') {
     setShortcut(target);
@@ -281,7 +313,7 @@ export default function RentalsPage() {
           close={()=>setPersonId(null)} edit={writable ? ()=>show(person) : null} openReceipt={setReceipt}/>}
         {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,collectible,positions,refreshConflict }} close={()=>setPayment(null)} saved={collected} />}
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
-        {receipt && <ReceiptDialog {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners}
+        {receipt && <ReceiptDialog brandLogoUrl={brandLogoUrl} {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners}
           choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}
         {outflow && canPost && <OutflowForm {...outflow} {...{registry,label,refreshConflict}} close={()=>setOutflow(null)} saved={recorded} />}
         {contractEditor && <RentalContractEditor collect={canCollect && collectible.some(c=>c.id===contractEditor.item.id) ? ()=>{

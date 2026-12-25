@@ -6,7 +6,7 @@ import LoginPage from '../src/pages/LoginPage.jsx';
 import routes from '../src/routes.jsx';
 import { api, setToken, setActiveCompanyId } from '../src/services/api.js';
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }));
-vi.mock('../src/services/api.js', () => ({ api: { login: vi.fn() }, setToken: vi.fn(), setActiveCompanyId: vi.fn(), getRole: () => 'admin' }));
+vi.mock('../src/services/api.js', () => ({ api: { login: vi.fn(), resetPassword: vi.fn() }, setToken: vi.fn(), setActiveCompanyId: vi.fn(), getRole: () => 'admin' }));
 const onLogin = vi.fn();
 const setup = () => render(<MemoryRouter initialEntries={['/login']}><Routes>
   <Route path="/login" element={<LoginPage onLogin={onLogin} />} />
@@ -62,4 +62,22 @@ it.each([['fixture-session', '/dashboard'], [null, '/login']])('redirects retire
     <Route path={destination} element={<p>Expected destination</p>} />
   </Routes></MemoryRouter>);
   await waitFor(() => expect(screen.getByText('Expected destination')).toBeTruthy());
+});
+
+it('requires matching passwords and returns to login after redeeming the code',async()=>{
+  api.resetPassword.mockResolvedValueOnce({status:'updated'});
+  setup();
+  fireEvent.click(screen.getByText('reset.haveCode'));
+  const change=(name,value)=>fireEvent.change(screen.getByLabelText('reset.'+name),{target:{value}});
+  change('code',' abc ');
+  change('new','temporary example');
+  change('repeat','different example');
+  const submit=screen.getByRole('button',{name:'reset.title'});
+  fireEvent.click(submit);
+  expect(api.resetPassword).not.toHaveBeenCalled();
+  change('repeat','temporary example');
+  fireEvent.click(submit);
+  await screen.findByText('reset.done');
+  expect(api.resetPassword).toHaveBeenCalledWith({token:'abc',password:'temporary example'});
+  expect(api.login).not.toHaveBeenCalled();
 });

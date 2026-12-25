@@ -257,7 +257,7 @@ const UsersAdminPage = () => {
                   {user.membership_active ? t('buttons.deactivate') : t('buttons.activate')}
                 </button>
 
-                <button
+                {isSuperAdmin && <button
                   type="button"
                   className="ghost users-action-btn"
                   onClick={() => runAction(async () => {
@@ -269,7 +269,7 @@ const UsersAdminPage = () => {
                   })}
                 >
                   {t('pages.users.generateReset')}
-                </button>
+                </button>}
               </div>
             </li>
           ))}

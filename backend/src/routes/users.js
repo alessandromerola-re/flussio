@@ -396,13 +396,14 @@ router.put('/:id', requirePermission('users_manage'), async (req, res) => {
 });
 
 router.post('/:id/reset-password-token', requirePermission('users_manage'), async (req, res) => {
+  if (!req.user.is_super_admin) return res.status(403).json({error_code:'FORBIDDEN'});
   const resetEnabled = String(process.env.RESET_EMAIL_ENABLED || 'false').toLowerCase() === 'true';
   const client = await getClient();
 
   try {
     await client.query('BEGIN');
     const userResult = await client.query(
-      'SELECT user_id FROM user_companies WHERE user_id = $1 AND company_id = $2',
+      'SELECT u.id FROM users u JOIN user_companies m ON m.user_id=u.id WHERE u.id=$1 AND m.company_id=$2 AND u.is_active AND m.is_active FOR UPDATE OF u',
       [req.params.id, req.companyId]
     );
     if (userResult.rowCount === 0) {
@@ -410,12 +411,13 @@ router.post('/:id/reset-password-token', requirePermission('users_manage'), asyn
       return res.status(404).json({ error_code: 'NOT_FOUND' });
     }
 
+    await client.query('DELETE FROM password_reset_tokens WHERE user_id=$1 AND used_at IS NULL',[req.params.id]);
     const token = crypto.randomBytes(24).toString('hex');
     const expiresAt = new Date(Date.now() + 1000 * 60 * 60);
 
     await client.query(
       'INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES ($1, $2, $3)',
-      [req.params.id, token, expiresAt]
+      [req.params.id, crypto.createHash('sha256').update(token).digest('hex'), expiresAt]
     );
 
     await writeAuditLog({

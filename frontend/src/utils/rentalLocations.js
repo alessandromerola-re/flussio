@@ -34,3 +34,14 @@ export function matches(search, fields) {
   const values = fields.filter(Boolean).join(' ').toLowerCase();
   return search.toLowerCase().trim().split(/\s+/).every(word => values.includes(word));
 }
+
+// Preserve every result and its original order inside each priority group.
+export function prioritizeUnits(items, search, unitOf = item => item) {
+  const key = keyOf(search);
+  if (!key) return items;
+  const rank = item => {
+    const unit = unitOf(item);
+    return [unit.unit_number, unit.external_id, unit.name].some(v=>keyOf(v)===key) ? 0 : 1;
+  };
+  return items.sort((a,b)=>rank(a)-rank(b));
+}

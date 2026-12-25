@@ -15,6 +15,8 @@ const LoginPage = ({ onLogin, brandLogoUrl }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [reset,setReset] = useState(false);
+  const [changed,setChanged] = useState(false);
   const passwordId = useId();
   const loginLock = useRef(false);
   const generation = useRef(0);
@@ -43,6 +45,24 @@ const LoginPage = ({ onLogin, brandLogoUrl }) => {
     }
   };
 
+  async function submitReset(event) {
+    event.preventDefault();
+    if (loginLock.current) return;
+    const fields = new FormData(event.currentTarget);
+    const next = fields.get('next');
+    if (next !== fields.get('repeat')) return setError(t('reset.mismatch'));
+    loginLock.current=true;
+    setLoading(true);
+    setError(null);
+    try {
+      await api.resetPassword({token:fields.get('code').trim(),password:next});
+      setReset(false);
+      setPassword('');
+      setChanged(true);
+    } catch { setError(t('reset.failed')); }
+    finally { loginLock.current=false; setLoading(false); }
+  }
+
   return (
     <div className="auth-container auth-layout">
       <aside className="auth-welcome" aria-label={t('pages.login.welcomeTitle')}>
@@ -69,7 +89,15 @@ const LoginPage = ({ onLogin, brandLogoUrl }) => {
       </aside>
 
       <div className="auth-form-column">
-        <form className="card auth-form" onSubmit={handleSubmit} aria-busy={loading}>
+        {reset ? <form key="reset" className="card auth-form" onSubmit={submitReset}>
+          <h2>{t('reset.title')}</h2>
+          <label>{t('reset.code')}<input type="password" autoComplete="one-time-code" name="code" required /></label>
+          <label>{t('reset.new')}<input type="password" autoComplete="new-password" name="next" minLength={12} required /></label>
+          <label>{t('reset.repeat')}<input type="password" autoComplete="new-password" name="repeat" required /></label>
+          {error && <div role="alert" className="error">{error}</div>}
+          <button type="submit" className="login-submit" disabled={loading}>{t('reset.title')}</button>
+          <button type="button" className="ghost" disabled={loading} onClick={()=>{setReset(false);setError(null);}}>{t('reset.back')}</button>
+        </form> : <form key="login" className="card auth-form" onSubmit={handleSubmit} aria-busy={loading}>
           <div className="auth-mobile-brand">
             <BrandMark logoUrl={brandLogoUrl} alt="Flussio" />
             <span className="auth-badge">{t('pages.login.protectedBadge')}</span>
@@ -142,11 +170,14 @@ const LoginPage = ({ onLogin, brandLogoUrl }) => {
             {loading ? t('common.loading') : t('buttons.login')}
           </button>
 
+          {changed && <p role="status">{t('reset.done')}</p>}
+          <button type="button" className="ghost" disabled={loading}
+            onClick={()=>{setReset(true);setChanged(false);setError(null);}}>{t('reset.haveCode')}</button>
           <details className="auth-helper-card">
             <summary>{t('pages.login.firstAccessTitle')}</summary>
             <p>{t('pages.login.firstAccessText')}</p>
           </details>
-        </form>
+        </form>}
 
       </div>
     </div>

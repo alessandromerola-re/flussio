@@ -95,7 +95,7 @@ test('concurrent retries post exactly once and keep immutable receipt lines', as
   assert.deepEqual(responses.map(r=>r.status).sort(),[200,201]);
   receipt = responses[0].body.receipts[0];
   assert.equal(receipt.id,responses[1].body.receipt_id);
-  assert.match(receipt.code,/^\d{4}-[A-Z2-9]{10}$/);
+  assert.match(receipt.code,/^\d{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
   assert.equal(receipt.operator_id,operator);
   assert.equal(receipt.operator_name,'Luca Rossi');
   assert.equal(receipt.internal_number,1);

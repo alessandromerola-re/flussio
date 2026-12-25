@@ -9,7 +9,9 @@ import Modal from '../components/Modal.jsx';
 import { Operations, ReceiptActions } from './RentalOutflows.jsx';
 import { amountInWords, balance, eligibleCash, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
 
-function PrintedCopy({ receipt, archive, label }) {
+import { ReceiptMark, ReceiptReader, printedMonths } from './ReceiptCode.jsx';
+
+function PrintedCopy({ receipt, archive, label, brandLogoUrl }) {
   const { snapshot:s, code, issued_on, cents, method, internal_number, operator_name } = receipt;
   return <section className="rent-copy">
     <header>
@@ -19,15 +21,16 @@ function PrintedCopy({ receipt, archive, label }) {
     <p>{label('receivedFrom')} <b>{s.tenant}</b></p>
     <p>{label(receipt.kind==='deposit'?'depositFor':'rentFor')} <b>{s.unit}</b> {s.location}</p>
     {s.owners && <p>{label('owners')} · {s.owners}</p>}
-    {receipt.kind!=='deposit' && <p>{label('periods')} · {periods(s.lines)}</p>}
+    {receipt.kind!=='deposit' && <p className="receipt-months">{label('periods')} · {printedMonths(s.lines)}</p>}
     <div className="copy-amount"><div><b>{label('method_'+method)}</b> · {amountInWords(cents)}</div>
       <strong>{euro(cents)}</strong></div>
-    <footer><span>{archive ? label('internalNumber')+' '+internal_number+' · '+operator_name : label('stampSpace')}</span>
+    <footer><ReceiptMark code={code} logo={brandLogoUrl}/>
+      {archive && <span>{label('internalNumber')} {internal_number} · {operator_name}</span>}
       <span>{label('signature')} __________________________</span></footer>
   </section>;
 }
 
-export function ReceiptDialog({ receipt, label, close, registry, writable, choose, inspect }) {
+export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, writable, choose, inspect }) {
   const linked = (registry?.outflows || []).filter(f=>(registry.can_adjust_month || f.actor_id===registry.operator_id)
     && f.items.some(i=>i.receipt_id===receipt.id));
   const { snapshot:s } = receipt;
@@ -62,7 +65,7 @@ export function ReceiptDialog({ receipt, label, close, registry, writable, choos
       </div>
     </Modal>
     {!receipt.carry && !receipt.reversed && createPortal(<div className="rent-print-sheet" aria-hidden="true">
-      <PrintedCopy {...{receipt,label}} /><PrintedCopy {...{receipt,label}} archive />
+      <PrintedCopy {...{receipt,label,brandLogoUrl}} /><PrintedCopy {...{receipt,label,brandLogoUrl}} archive />
     </div>,document.body)}
   </>;
 }
@@ -107,6 +110,7 @@ function ReceiptList({ rows,label,open,cash=false,heldOnly=false,search,setSearc
     <div className="rent-tools">
       <input type="search" aria-label={label('search')} placeholder={label('searchReceipts')}
         value={search} onChange={e=>setSearch(e.target.value)} />
+      {!cash && <ReceiptReader {...{rows,open,label}}/>}
       {!cash && <select aria-label={label('filter')} value={filter} onChange={e=>setFilter(e.target.value)}>
         <option value="">{label('allDocuments')}</option>
         <option value="rent">{label('rentKind')}</option>

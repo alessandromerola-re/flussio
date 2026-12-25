@@ -1,3 +1,4 @@
+import { prioritizeUnits } from '../utils/rentalLocations.js';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { openingMark } from '../utils/rentalOpening.js';
@@ -79,6 +80,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
   const crossYear = tab==='contracts' && scope!=='year';
   const rows = crossYear ? filtered.filter(p=>scope==='all' || (p.ended && p.lines.some(l=>!l.current)))
     : registerRows(registry, year, filters, partyName).filter(row => visible(row.unit) && (register || row.contract));
+  if (register) prioritizeUnits(rows,search,row=>row.unit);
   const outsideYear = register && !rows.length && filtered.length>0;
   const endedByRow = register && endedDebts(rows,filtered,year);
   const arrears = outsideYear ? filtered.flatMap(p=>p.lines.filter(l=>!l.current)) : [];

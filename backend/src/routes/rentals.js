@@ -122,6 +122,14 @@ async function registry(db, company, user, internal=false) {
   return state;
 }
 
+router.get('/permissions', requireModuleRead(capabilities), async (req,res)=>{
+  try {
+    res.set('Cache-Control','no-store');
+    const {can_collect,can_manage_contracts} = await operators({query},req.companyId,req.user);
+    return res.json({can_collect,can_manage_contracts});
+  } catch (error) { return sendModuleError(res,error); }
+});
+
 router.get('/', requireModuleRead(capabilities), async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');

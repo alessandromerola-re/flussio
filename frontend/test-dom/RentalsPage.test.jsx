@@ -9,7 +9,7 @@ import itLabels from '../src/i18n/it.json';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => itLabels[key] || key }) }));
 vi.mock('../src/services/api.js', () => ({ api: {
-  getRentals: vi.fn(), rentalCarryMovements: vi.fn(), saveRentalCarry:vi.fn(), saveRentalOpening:vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
+  getRentals: vi.fn(), rentalPermissions: vi.fn(), rentalCarryMovements: vi.fn(), saveRentalCarry:vi.fn(), saveRentalOpening:vi.fn(), rentalOutflow:vi.fn(), collectRent: vi.fn(), saveHandover: vi.fn(), saveRentalOperator: vi.fn(), saveRentalContract: vi.fn(), saveRentalParty: vi.fn(), saveRentalUnit: vi.fn(),
 } }));
 const parties = [
   { id: 1, kind: 'person', role: 'owner', first_name: 'Ada', last_name: 'Test' },
@@ -1230,4 +1230,18 @@ it('grants contract management independently of cash collection',async()=>{
   fireEvent.click(screen.getByLabelText(itLabels['rentals.canManageContracts']));
   fireEvent.click(button('Salva'));
   expect(api.saveRentalOperator).toHaveBeenCalledWith(6,{name:'Leo Test',enabled:false,manage_contracts:true});
+});
+
+it('revokes editing and collection on focus without a page reload',async()=>{
+  api.getRentals.mockResolvedValueOnce({...finance,operator_id:9,manage_cash:false,can_manage_contracts:true,can_collect:true});
+  api.rentalPermissions.mockResolvedValue({can_manage_contracts:false,can_collect:false});
+  setup();
+  fireEvent.click(await screen.findByText('Apri contratto'));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.focus(window);
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(screen.getByText('Apri contratto'));
+  const dialog=within(screen.getByRole('dialog'));
+  expect(dialog.queryByText('Registra incasso')).toBeNull();
+  expect(dialog.queryByText(itLabels['rentals.action_rate'])).toBeNull();
 });

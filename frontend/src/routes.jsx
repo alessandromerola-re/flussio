@@ -43,7 +43,7 @@ const routes = ({ setTokenState, token, onBrandingChanged, brandLogoUrl }) => [
   ...['/immobiliare/locazioni','/real-estate'].map(path=>({path,element:<RentalsRedirect />})),
   ...Object.values(rentalPaths).map(path=>({
     path,
-    element: token ? <CapabilityRoute capability="properties"><RentalsPage /></CapabilityRoute> : <Navigate to="/login" replace />,
+    element: token ? <CapabilityRoute capability="properties"><RentalsPage brandLogoUrl={brandLogoUrl} /></CapabilityRoute> : <Navigate to="/login" replace />,
   })),
   {
     path: '/registry',

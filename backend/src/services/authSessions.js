@@ -145,6 +145,7 @@ export const resolveAccessContext = async (client, user) => {
 export const issueAccessToken = (user, defaultCompanyId) => jwt.sign(
   {
     user_id: user.id,
+    reset_id: user.reset_id || null,
     email: user.email,
     is_super_admin: user.is_super_admin === true,
     default_company_id: defaultCompanyId,
@@ -173,7 +174,8 @@ export const rotateRefreshSession = async (token) => {
   try {
     await client.query('BEGIN');
     const sessionResult = await client.query(
-      `SELECT s.id AS session_id, s.remember, u.*
+      `SELECT s.id AS session_id, s.remember, u.*,
+         (SELECT MAX(id) FROM password_reset_tokens WHERE user_id=u.id AND used_at IS NOT NULL) AS reset_id
        FROM auth_sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = $1
