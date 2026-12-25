@@ -230,6 +230,7 @@ const request = async (path, options = {}, retriedAfterRefresh = false, context 
 };
 
 export const api = {
+  resetPassword: payload => request('/auth/reset-password', {method:'POST',body:JSON.stringify(payload)}),
   login: (payload) => request('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   getCompanies: () => request('/companies'),
@@ -252,6 +253,7 @@ export const api = {
   createContact: (payload) => request('/contacts', { method: 'POST', body: JSON.stringify(payload) }),
   updateContact: (id, payload) => request(`/contacts/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteContact: (id) => request(`/contacts/${id}`, { method: 'DELETE' }),
+  rentalPermissions: () => request('/rentals/permissions', {cache:'no-store'}),
   getRentals: () => request('/rentals', { cache: 'no-store' }),
   saveHandover: (id,payload) => request('/rentals/handovers'+(id ? '/'+id : ''), {
     method:id ? 'PUT' : 'POST',body:JSON.stringify(payload),

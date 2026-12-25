@@ -15,8 +15,9 @@ export const authMiddleware = async (req, res, next) => {
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     const userResult = await query(
-      'SELECT id, is_active, is_super_admin FROM users WHERE id = $1',
-      [payload.user_id]
+      `SELECT id, is_active, is_super_admin FROM users WHERE id=$1
+       AND (SELECT MAX(id) FROM password_reset_tokens WHERE user_id=$1 AND used_at IS NOT NULL) IS NOT DISTINCT FROM $2::integer`,
+      [payload.user_id,payload.reset_id ?? null]
     );
     if (userResult.rowCount === 0 || userResult.rows[0].is_active !== true) {
       return sendError(res, 401, 'UNAUTHORIZED', 'Authentication required.');

@@ -113,6 +113,19 @@
   .rent-copy small { display: block; font-size: 9pt; }
   .copy-amount { border-block: 1px solid #8494a9; }
   .copy-amount strong { font-size: 16pt; white-space: nowrap; }
-  .rent-copy footer { padding-top: 8mm; font-size: 10pt; }
+  .rent-copy footer { padding: 1mm 0 0; font-size: 10pt; }
+  .rent-copy .receipt-months { line-height: 1.18; margin: 0; }
+  .rent-copy:has(.receipt-months) :is(header,.copy-amount) { padding-block: 2mm; }
+  .receipt-mark {
+    position: relative; display:grid; place-items:center;
+    width: 35mm; height: 35mm; flex: none;
+    border-radius: 50%; border: .6mm dashed #213147;
+  }
+  .receipt-mark svg { width: 28mm; height: 28mm; }
+  .receipt-mark img {
+    position: absolute; width: 4mm; height: 4mm; object-fit: contain;
+    padding: .25mm; border-radius: 50%; background: white;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
   .rent-copy footer span:last-child { white-space: nowrap; }
 }

@@ -161,7 +161,7 @@ export async function disburse(db,company,body,state) {
   const target = await db.query(`SELECT id FROM accounts WHERE company_id=$1 AND id=$2 AND type=$3 AND is_active FOR UPDATE`,
     [company,account,receipt.method]);
   if (!target.rowCount) fail('RENTAL_ACCOUNT',409);
-  const code='U-'+await newCode(db,state.today.slice(0,4));
+  const code='U-'+await newCode(db,state.today.slice(0,4),{outflow:true});
   const amount=(cents/100).toFixed(2);
   const lease = {tenant:ownerName || receipt.snapshot.tenant,unit:items.length===1 ? receipt.snapshot.unit : null,
     property_id:items.every(x=>x.r.snapshot.property_id===receipt.snapshot.property_id) ? receipt.snapshot.property_id : null};

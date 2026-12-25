@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { getClient } from '../db/index.js';
@@ -27,7 +28,7 @@ router.post('/login', async (req, res) => {
   try {
     client = await getClient();
     await client.query('BEGIN');
-    const result = await client.query('SELECT * FROM users WHERE email = $1', [email]);
+    const result = await client.query(`SELECT u.*, (SELECT MAX(id) FROM password_reset_tokens WHERE user_id=u.id AND used_at IS NOT NULL) AS reset_id FROM users u WHERE email=$1 FOR SHARE OF u`, [email]);
 
     if (result.rowCount === 0) {
       await client.query('ROLLBACK');
@@ -72,6 +73,40 @@ router.post('/login', async (req, res) => {
   } finally {
     client?.release();
   }
+});
+
+// Only newly issued, hashed, single-use codes are accepted.
+router.post('/reset-password', async (req,res)=>{
+  const {token,password} = req.body || {};
+  const invalid = ()=>res.status(400).json({error_code:'RESET_INVALID'});
+  if (typeof token!=='string' || !/^[a-f0-9]{48}$/.test(token) ||
+      typeof password!=='string' || password.trim().length<12 || Buffer.byteLength(password)>72) return invalid();
+  const digest = crypto.createHash('sha256').update(token).digest('hex');
+  let client;
+  try {
+    client=await getClient();
+    await client.query('BEGIN');
+    const {rows:[user]}=await client.query(
+      `SELECT u.id FROM users u JOIN password_reset_tokens t ON t.user_id=u.id
+       WHERE t.token=$1 AND t.used_at IS NULL AND t.expires_at>NOW() AND u.is_active
+       FOR UPDATE OF u`,[digest]);
+    if (user) {
+      const result=await client.query(
+        'UPDATE password_reset_tokens SET used_at=NOW() WHERE user_id=$1 AND token=$2 AND used_at IS NULL AND expires_at>clock_timestamp()',
+        [user.id,digest]);
+      if (result.rowCount===1) {
+        await client.query('UPDATE users SET password_hash=$1 WHERE id=$2',[await bcrypt.hash(password,10),user.id]);
+        await client.query('UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[user.id]);
+        await client.query('COMMIT');
+        return res.json({status:'updated'});
+      }
+    }
+    await client.query('ROLLBACK');
+    return invalid();
+  } catch {
+    await client?.query('ROLLBACK').catch(()=>{});
+    return res.status(500).json({error_code:'SERVER_ERROR'});
+  } finally { client?.release(); }
 });
 
 router.post('/refresh', async (req, res) => {
