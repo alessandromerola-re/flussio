@@ -579,6 +579,62 @@ async function openHome(state,path='/real-estate/rentals') {
   await screen.findByRole('button',{name:'Registro'});
 }
 
+it('filters arrears by status and building and returns from the right lease without losing the selection',async()=>{
+  await openHome({...homeState(),contracts:[{...lease,end_date:'2024-08-31'}]});
+  fireEvent.click(button('Rendiconti'));
+  fireEvent.click(button('Morosità'));
+  const panel=within(screen.getByRole('region',{name:'Morosità'}));
+  expect(panel.getByText('Prova SRL · Box 12')).toBeTruthy();
+  fill(panel.getByLabelText('Tutti gli stati'),'active');
+  expect(panel.queryByText('Prova SRL · Box 12')).toBeNull();
+  fill(panel.getByLabelText('Tutti gli stati'),'ended');
+  fill(panel.getByLabelText(itLabels['rentals.allBuildings']),'a/1');
+  fireEvent.click(panel.getByText('Prova SRL · Box 12'));
+  expect(panel.getByText(/08\/2024 · 60,00/)).toBeTruthy();
+  fireEvent.click(button('Apri contratto'));
+  expect(within(screen.getByRole('dialog')).getByText('Prova SRL')).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Chiudi'}));
+  expect(panel.getByLabelText('Tutti gli stati').value).toBe('ended');
+});
+
+it('prints only one owner and selected months, combines accounts and opens receipts in read-only mode',async()=>{
+  const bank={...slip,id:15,code:'BANK-15',account_id:2,method:'bank',snapshot:{...slip.snapshot,account:'Banca'}};
+  const line=month=>({month,share:'50',gross:3000,expense:0,cents:3000});
+  const due={owner_id:1,receipt_id:9,account_id:1,cents:6000,lines:[line('2024-06'),line('2024-07')]};
+  await openHome({...homeState(),receipts:[{...slip,account_id:1},bank],owner_due:[due,{...due,receipt_id:15,account_id:2},{...due,owner_id:2}]});
+  fireEvent.click(button('Rendiconti'));
+  fireEvent.click(button('Rendiconto periodico'));
+  fill(screen.getByLabelText('Competenza dal mese'),'2024-07');
+  fill(screen.getByLabelText('Al mese'),'2024-06');
+  expect(screen.getByRole('alert').textContent).toContain('mese finale');
+  fill(screen.getByLabelText('Al mese'),'2024-07');
+  const heading=screen.getByText('Test Ada · #1',{selector:'strong'});
+  fireEvent.click(heading);
+  const group=within(heading.closest('details'));
+  expect(group.getByText(/Residuo cassa 30,00.*Residuo banca 30,00/)).toBeTruthy();
+  fireEvent.click(group.getByRole('button',{name:/BANK-15/}));
+  const dialog=within(screen.getByRole('dialog'));
+  expect(dialog.queryByRole('button',{name:'Storna ricevuta'})).toBeNull();
+  fireEvent.click(dialog.getByRole('button',{name:'Chiudi'}));
+  let sheet;
+  const print=vi.spyOn(window,'print').mockImplementation(()=>{sheet=document.querySelector('.rent-print-sheet').textContent;});
+  try { fireEvent.click(group.getByRole('button',{name:'Stampa rendiconto'})); }
+  finally { print.mockRestore(); }
+  for(const text of ['Test Ada','60,00','BANK-15','07/2024','50%']) expect(sheet).toContain(text);
+  expect(sheet).not.toContain('06/2024');
+  expect(sheet).not.toContain('Prova SRL · #2');
+  expect(document.querySelector('.rent-print-sheet')).toBeNull();
+  expect(api.rentalOutflow).not.toHaveBeenCalled();
+});
+
+it('keeps owner reports out of the operator view',async()=>{
+  await openHome({...homeState(),manage_cash:false,can_adjust_month:false});
+  fireEvent.click(button('Rendiconti'));
+  for(const name of ['Morosità','Rendiconto periodico','Versamenti ai proprietari']) {
+    expect(screen.queryByRole('button',{name})).toBeNull();
+  }
+});
+
 it('opens the manager dashboard and drills down to a read-only receipt, the account and the register',async()=>{
   await openHome(homeState());
   expect(button('Cruscotto').getAttribute('aria-pressed')).toBe('true');
