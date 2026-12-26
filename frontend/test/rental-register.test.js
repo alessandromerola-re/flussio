@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { locationOptions, unitName } from '../src/utils/rentalLocations.js';
+import { exactUnit, locationOptions, unitGroups, unitName } from '../src/utils/rentalLocations.js';
 import { monthlyPlan, registerRows, vacantUnits } from '../src/utils/rentalRegister.js';
 
 test('location choices are local, normalized and never take an ambiguous address from a different park', () => {
@@ -15,6 +15,28 @@ test('location choices are local, normalized and never take an ambiguous address
   assert.deepEqual(choices.address, ['Via Alfa', 'Via Beta']);
   assert.deepEqual(locationOptions(units, {}).address, []);
   assert.equal(unitName({ kind: 'Box', building: ' A/4 ', unit_number: '11' }, key => key), 'Box A/4 n. 11');
+});
+
+test('prioritizes the exact unit number over tenant matches and counts properties, not leases', () => {
+  const other = {property_id:1, unit_number:'6B'};
+  const box = {property_id:2, unit_number:'019', kind:'garage'};
+  const units = [other, box, box];
+  for (const search of ['019', '19', '  bOx   019 ', 'Garage n. 19']) {
+    const main = unitGroups(units,search,false);
+    assert.equal(main.exact,1);
+    assert.equal(main.other,1);
+    assert.deepEqual(units.filter(main.includes),[box,box]);
+    assert.deepEqual(units.filter(unitGroups(units,search,true).includes),[other]);
+  }
+});
+
+test('never strips letters, parts of a plate or leading zeros from an alphanumeric code', () => {
+  const box = {kind:'garage',unit_number:'021A',name:'Box Sud 021A',external_id:'IMM-000021'};
+  for (const q of ['21','021','21A','Box 021','000021']) assert.equal(exactUnit(q,box),false);
+  for (const q of ['021a','imm-000021','box sud 021a']) assert.equal(exactUnit(q,box),true);
+  assert.equal(exactUnit('Box 021',{unit_number:'21',kind:'shop'}),false);
+  assert.equal(exactUnit('Box 000',{unit_number:'0',kind:'garage'}),true);
+  assert.equal(exactUnit('',{}),false);
 });
 
 test('whole months, no rounding drift, open terms and unknown amounts', () => {

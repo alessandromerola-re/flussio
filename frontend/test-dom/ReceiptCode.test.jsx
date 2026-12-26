@@ -4,15 +4,10 @@ import { it, expect } from 'vitest';
 import { scanReceiptSheet } from '../src/utils/scanReceiptSheet.js';
 import jsQR from 'jsqr';
 import { ReceiptMark, printedMonths, findReceipt } from '../src/pages/ReceiptCode.jsx';
-import { prioritizeUnits } from '../src/utils/rentalLocations.js';
 
 it('renders named months by year without inventing months in gaps',()=>{
   const lines=['2025-12','2026-01','2026-02','2026-05'].map(month=>({month}));
   expect(printedMonths(lines)).toBe('Dicembre 2025 · Gennaio-Febbraio-Maggio 2026');
-});
-
-it('prioritizes the exact unit number over tenant matches',()=>{
-  expect(prioritizeUnits([{unit_number:'6B'},{unit_number:'019'}],'019')[0].unit_number).toBe('019');
 });
 
 function raster(code) {

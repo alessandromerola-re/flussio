@@ -752,6 +752,138 @@ it('keeps the tenant, contracts and plate search in context when inspecting, edi
   expect(screen.getByRole('dialog').textContent).toContain('123456');
 });
 
+function searchFixture() {
+  const garage = {...unit, name:'Box Nord n. 021', unit_number:'021', building:'Nord'};
+  const current = {...lease, id:41, tenant:'Rossi Ada', start_date:'2025-12-01',
+    first_due:'2025-12-01',monthly_rent:'70.00'};
+  const former = {...lease, id:42, tenant:'Ex conduttore', tenant_id:3, first_due:'2024-08-01',
+    end_date:'2024-08-31',plates:['EX123ZZ']};
+  const partial = {...lease, id:43, tenant:'Test021 SRL', tenant_id:4, property_id:9, plates:[]};
+  return {...finance, can_manage_contracts:false, manage_cash:false,
+    units:[garage,{...unit, property_id:9,external_id:'IMM-000009'}], contracts:[partial,former,current]};
+}
+
+it('keeps exact units and individual balances separate in the register and the collection picker',async()=>{
+  api.getRentals.mockResolvedValueOnce(searchFixture());
+  setup();
+  const search = await screen.findByRole('searchbox');
+  const matches = () => within(screen.getByRole('region',{name:'Contratti trovati'}));
+  for (const q of ['21','021','Box 021']) {
+    fill(search,q);
+    const [active, ended] = matches().getAllByRole('button');
+    expect(active.textContent).toMatch(/In corso.*Rossi Ada.*840,00.*Mese corrente.*70,00/);
+    expect(ended.textContent).toMatch(/Cessato.*Ex conduttore.*60,00/);
+    expect(screen.queryByText('Box 12')).toBeNull();
+    expect(screen.queryByRole('button',{name:/Arretrati complessivi/})).toBeNull();
+    expect(button(/Corrispondenze esatte 1/).getAttribute('aria-pressed')).toBe('true');
+  }
+  fireEvent.click(matches().getByRole('button',{name:/In corso/}));
+  expect(button(/Arretrati complessivi.*12 Mensilità.*840,00/)).toBeTruthy();
+  fireEvent.click(button('Registra incasso'));
+  const picker = within(screen.getByRole('dialog'));
+  expect(picker.getByRole('searchbox').value).toBe('Box 021');
+  expect(picker.queryByText(/Test021 SRL/)).toBeNull();
+  fireEvent.click(picker.getByRole('button',{name:/Cessato.*Ex conduttore/}));
+  expect(screen.getByRole('button',{name:/^08\/2024/,pressed:true})).toBeTruthy();
+  fireEvent.click(button('Cambia contratto'));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/In corso.*Rossi Ada/}));
+  expect(screen.getByRole('button',{name:/^12\/2025/,pressed:true})).toBeTruthy();
+  fireEvent.click(button('Annulla'));
+  expect(search.value).toBe('Box 021');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('switches to partial results explicitly, resets on new input and still finds plates and inverted names',async()=>{
+  api.getRentals.mockResolvedValueOnce(searchFixture());
+  setup();
+  const search = await screen.findByRole('searchbox');
+  fill(search,'021');
+  fireEvent.click(button('Altri risultati 1'));
+  expect(screen.getByRole('table').textContent).toContain('Test021 SRL');
+  expect(screen.queryByText('Box Nord n. 021')).toBeNull();
+  fireEvent.click(button('Registra incasso'));
+  const picker = within(screen.getByRole('dialog'));
+  expect(picker.getByRole('button',{name:/Test021 SRL/})).toBeTruthy();
+  expect(picker.queryByRole('button',{name:/Rossi Ada/})).toBeNull();
+  fill(picker.getByRole('searchbox'),'21');
+  expect(picker.getByRole('button',{name:/Rossi Ada/})).toBeTruthy();
+  fireEvent.click(picker.getByRole('button',{name:'Chiudi finestra'}));
+  fill(search,'ada rossi');
+  expect(screen.getByRole('table').textContent).toContain('Rossi Ada');
+  fill(search,'ex123zz');
+  expect(button(/Cessato.*Ex conduttore.*60,00/)).toBeTruthy();
+  expect(screen.queryByText('Rossi Ada')).toBeNull();
+  fill(search,'21');
+  expect(button('Corrispondenze esatte 1').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(button('Azzera filtri'));
+  expect(screen.getByRole('table').textContent).toContain('Test021 SRL');
+  expect(screen.getByRole('table').textContent).toContain('Rossi Ada');
+});
+
+it('requires a choice for identical box numbers and carries the building filter into collection',async()=>{
+  const state = searchFixture();
+  state.units.push({...state.units[0],property_id:10,unit_number:'21',building:'Sud',external_id:'IMM-000010'});
+  state.contracts.push({...state.contracts[2],property_id:10,id:51,tenant:'Rossi Ada'});
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fill(await screen.findByRole('searchbox'),'Box 021');
+  expect(button('Corrispondenze esatte 2')).toBeTruthy();
+  expect(button(/In corso.*Rossi Ada.*Sud.*IMM-000010/)).toBeTruthy();
+  expect(button(/In corso.*Rossi Ada.*Nord.*IMM-000008/)).toBeTruthy();
+  fill(screen.getByLabelText(itLabels['rentals.allBuildings']),'sud');
+  fireEvent.click(button('Registra incasso'));
+  const picker=within(screen.getByRole('dialog'));
+  expect(picker.getByRole('button',{name:/Rossi Ada.*Sud/})).toBeTruthy();
+  expect(picker.queryByRole('button',{name:/Rossi Ada.*IMM-000008/})).toBeNull();
+  fireEvent.click(picker.getByRole('button',{name:'Rimuovi filtri qui'}));
+  expect(picker.getAllByRole('button',{name:/In corso.*Rossi Ada/})).toHaveLength(2);
+  fireEvent.click(picker.getByRole('button',{name:'Chiudi finestra'}));
+  expect(screen.getByLabelText(itLabels['rentals.allBuildings']).value).toBe('sud');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('keeps the active, former and upcoming tenant identifiable when changing year and searching as a viewer',async()=>{
+  const state = searchFixture();
+  state.contracts[2].end_date='2026-12-31';
+  state.contracts.push({...state.contracts[2],id:99,tenant:'Nuovo',tenant_id:6,start_date:'2027-01-01',first_due:'2027-01-01',end_date:null});
+  api.getRentals.mockResolvedValueOnce(state);
+  setup({role:'viewer'});
+  fill(await screen.findByRole('searchbox'),'21');
+  fireEvent.click(button('Anno successivo'));
+  expect(button(/In corso.*Rossi Ada.*840,00/)).toBeTruthy();
+  expect(button(/Futuro.*Nuovo.*0,00/)).toBeTruthy();
+  fireEvent.click(button(/Cessato.*Ex conduttore.*60,00/));
+  expect(screen.queryByRole('button',{name:/Registra incasso/})).toBeNull();
+  fireEvent.click(button('Immobili 2'));
+  fill(screen.getByRole('searchbox'),'Box 21');
+  expect(button(/Box Nord.*Cessato.*Ex conduttore.*In corso.*Rossi Ada/)).toBeTruthy();
+  expect(screen.queryByText('Box 12')).toBeNull();
+  fireEvent.click(button('Contratti'));
+  fill(screen.getByRole('searchbox'),'021');
+  expect(screen.getByRole('table').textContent).toContain('Nuovo');
+  expect(screen.getByRole('table').textContent).not.toContain('Test021 SRL');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('never substitutes an unrelated tenant when the exact box is vacant or under review', async()=>{
+  const state = searchFixture();
+  state.contracts = [state.contracts[0],{...state.contracts[2],first_due:null}];
+  state.units.push({...unit, property_id:10, unit_number:'22', name:'Box 22',external_id:'IMM-000010'});
+  state.contracts[0].tenant='Test021 022';
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Registra incasso'}));
+  const picker=within(screen.getByRole('dialog'));
+  for (const q of ['021','022']) {
+    fill(picker.getByRole('searchbox'),q);
+    expect(picker.getByText(itLabels['rentals.noEligibleLease'])).toBeTruthy();
+    expect(picker.queryByRole('button',{name:/Test021/})).toBeNull();
+    fireEvent.click(picker.getByRole('button',{name:/Altri risultati/}));
+    expect(picker.getByRole('button',{name:/Test021/})).toBeTruthy();
+  }
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
 it('keeps an ended debt separate from both later tenants and collects only the old contract',async()=>{
   const former={...lease,tenant:'Ex inquilino',tenant_id:3,end_date:'2024-08-31'};
   const next={...lease,id:22,start_date:'2026-01-01',first_due:'2026-01-01',end_date:'2026-05-31'};

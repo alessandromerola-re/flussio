@@ -1,4 +1,5 @@
-import { prioritizeUnits } from '../utils/rentalLocations.js';
+import { matches, matchesUnit, unitGroups } from '../utils/rentalLocations.js';
+import { LeaseStatus, MatchGroups } from './RentalSearch.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
@@ -11,7 +12,6 @@ import { balances } from '../utils/rentalBalances.js';
 import { cashHistory } from '../utils/rentalReview.js';
 import { monthLabel } from '../utils/rentalReceipts.js';
 import { ManagerOverview, PartyProfile } from './RentalOverview.jsx';
-import { matches } from '../utils/rentalLocations.js';
 import RentalOpening, { OpeningSource } from './RentalOpening.jsx';
 import { vacantUnits } from '../utils/rentalRegister.js';
 import RentalRegister from './RentalRegister.jsx';
@@ -27,21 +27,22 @@ import '../styles/rentalOverview.css';
 
 const sections = Object.keys(rentalPaths);
 
-function RentalList({ registry, isUnits, search, filter, open, label, vacancy }) {
+function RentalList({ registry, isUnits, search, filter, open, label, vacancy, other, setOther }) {
   const { parties, units } = registry;
   const byId = new Map(parties.map(p => [p.id, p]));
   const names = unit => unit.shares.map(s => partyName(byId.get(s.party_id)));
   const contracts = registry.contracts || [];
   const leases = item=>contracts.filter(c=>c.property_id===item.property_id);
   const plates = p=>contracts.filter(c=>c.tenant_id===p.id).flatMap(c=>c.plates||[]);
-  const items = isUnits ? units.filter(u =>
-    (!vacancy.active || vacancy.units.has(u.property_id)) && (!filter || !u.shares.length) && matches(search, [u.name, u.address, u.external_id, u.complex,
-      u.building, u.unit_number, u.municipality, u.sheet, u.parcel, u.subunit, u.cadastral_code,
+  const candidates = isUnits ? units.filter(u =>
+    (!vacancy.active || vacancy.units.has(u.property_id)) && (!filter || !u.shares.length) && matchesUnit(search, u, [
+      u.sheet, u.parcel, u.subunit, u.cadastral_code,
       u.category, label(u.kind), ...names(u), ...leases(u).flatMap(c=>[c.tenant,...(c.plates||[])])])) :
     parties.filter(p => (!filter || p.role === filter || p.role === 'both') &&
       matches(search, [partyName(p), p.tax_id, p.vat_number, p.phone, p.email, p.address, ...plates(p)]))
       .sort((a, b) => partyName(a).localeCompare(partyName(b), 'it'));
-  if (isUnits) prioritizeUnits(items, search);
+  const groups = isUnits && search && unitGroups(candidates, search, other);
+  const items = groups ? candidates.filter(groups.includes) : candidates;
   if (!items.length) {
     const empty = isUnits ? 'noUnits' : 'noParties';
     return <div className="rent-empty" role="status">
@@ -50,6 +51,7 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy })
     </div>;
   }
   return <div className="rent-list">
+    <MatchGroups groups={groups} label={label} onChange={setOther}/>
     <div className="rent-row rent-columns" aria-hidden="true">
       <span>{label(isUnits ? 'unit' : 'identity')}</span>
       <span>{label(isUnits ? 'location' : 'contacts')}</span>
@@ -60,7 +62,9 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy })
       {isUnits ? <>
         <span><strong>{item.name}</strong>{vacancy.badge(item)}<small>{[item.external_id, label(item.kind), !item.is_active && label('inactive')].filter(Boolean).join(' · ')}</small></span>
         <span>{unitLocation(item) || '—'}<small>{item.address}</small>
-          {leases(item).map(c=><small key={c.id}>{c.tenant} · {c.start_date && monthLabel(c.start_date)} – {c.end_date ? monthLabel(c.end_date) : label('openEnded')}</small>)}</span>
+          {leases(item).map(c=><small key={c.id}>
+            {groups && <LeaseStatus contract={c} today={registry.today} label={label}/>} {c.tenant} · {c.start_date && monthLabel(c.start_date)} – {c.end_date ? monthLabel(c.end_date) : label('openEnded')}
+          </small>)}</span>
         <span>{item.shares.length ? item.shares.map(s =>
           <span key={s.party_id} className="rent-owner">{partyName(byId.get(s.party_id))} <b>{Number(s.share).toLocaleString('it-IT', { maximumFractionDigits: 4 })}%</b></span>
         ) : <span className="rent-badge">{label('toComplete')}</span>}</span>
@@ -94,7 +98,12 @@ export default function RentalsPage({brandLogoUrl}) {
   const [park,setPark] = useState('');
   const [building,setBuilding] = useState('');
   const [semester,setSemester] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setQuery] = useState('');
+  const [other, setOther] = useState(false);
+  function setSearch(value) {
+    setQuery(value);
+    setOther(false);
+  }
   const [onlyFree, setOnlyFree] = useState(false);
   const [filter, setFilter] = useState('');
   const [editor, setEditor] = useState(null);
@@ -146,7 +155,7 @@ export default function RentalsPage({brandLogoUrl}) {
     active: onlyFree && (tab === 'register' || tab === 'units'),
     reset: () => setOnlyFree(false),
     toggle: registry?.today && <button type="button" className="rent-vacancy" aria-pressed={onlyFree}
-      onClick={()=>setOnlyFree(value=>!value)}>{label('onlyFree')} ({monthLabel(registry.today)})</button>,
+      onClick={()=>{setOther(false); setOnlyFree(value=>!value);}}>{label('onlyFree')} ({monthLabel(registry.today)})</button>,
     badge: unit => onlyFree && free.has(unit.property_id) && <small className="rent-free">
       {label('freeMonth')} {monthLabel(registry.today)}
       {free.get(unit.property_id) && ' / '+label('leasedFrom')+' '+monthLabel(free.get(unit.property_id))}
@@ -262,7 +271,8 @@ export default function RentalsPage({brandLogoUrl}) {
         </button> :
         <button className="rent-primary" type="button" onClick={() => show({})}>{label('newUnit')}</button>)}
       {canCollect && (tab==='register' || financial) &&
-        <button type="button" className="rent-primary" onClick={()=>setPayment({})}>{label('collect')}</button>}
+        <button type="button" className="rent-primary" onClick={()=>setPayment(tab==='register'
+          ? {year, filters:{search,park,building,owner,other,free:onlyFree ? free : null}} : {})}>{label('collect')}</button>}
       {registry && writable && (showList || (tab === 'register' && !canCollect)) && <button className="rent-primary" type="button" onClick={() => show({})}>
         <span aria-hidden="true">＋</span> {label(isUnits ? 'newUnit' : 'newParty')}
       </button>}
@@ -298,20 +308,20 @@ export default function RentalsPage({brandLogoUrl}) {
             <input type="search" value={search} aria-label={label('search')} placeholder={label(isUnits ? 'searchUnits' : 'searchParties')}
               onChange={event => setSearch(event.target.value)} />
             {isUnits && vacancy.toggle}
-            <select aria-label={label('filter')} value={filter} onChange={event => setFilter(event.target.value)}>
+            <select aria-label={label('filter')} value={filter} onChange={event => { setOther(false); setFilter(event.target.value); }}>
               <option value="">{label(isUnits ? 'allUnits' : 'allParties')}</option>
               {isUnits ? <option value="incomplete">{label('toComplete')}</option> :
                 <><option value="owner">{label('owners')}</option><option value="tenant">{label('tenants')}</option></>}
             </select>
           </div>
-          <RentalList {...{ registry, isUnits, search, filter, label, vacancy }} open={isUnits ? show : p=>setPersonId(p.id)} />
+          <RentalList {...{ registry, isUnits, search, filter, label, vacancy, other, setOther }} open={isUnits ? show : p=>setPersonId(p.id)} />
         </div> : <RentalRegister {...{ vacancy, registry, label, tab, year, setYear, search, setSearch, openContract, writable:manageContracts,
-          park, setPark, building, setBuilding, semester, setSemester,
+          park, setPark, building, setBuilding, semester, setSemester, other, setOther,
           positions, collect, owner, setOwner }} profile={setPersonId} openReceipt={setReceipt} openSource={setSource} open={show} />}
         {source && <OpeningSource {...{source,label}} close={()=>setSource(null)}/>}
         {person && <PartyProfile {...{person,registry,positions,label,openContract,collect}}
           close={()=>setPersonId(null)} edit={writable ? ()=>show(person) : null} openReceipt={setReceipt}/>}
-        {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,collectible,positions,refreshConflict }} close={()=>setPayment(null)} saved={collected} />}
+        {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,positions,refreshConflict }} close={()=>setPayment(null)} saved={collected} />}
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
         {receipt && <ReceiptDialog brandLogoUrl={brandLogoUrl} {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners}
           choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}

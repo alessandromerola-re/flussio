@@ -4,7 +4,9 @@ import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
 import { monthlyPlan } from '../utils/rentalRegister.js';
 import { paymentRange } from '../utils/rentalReview.js';
-import { matches } from '../utils/rentalLocations.js';
+import { registerMatches } from '../utils/rentalBalances.js';
+import { partyName } from './RentalForms.jsx';
+import { ContractMatches, LeaseStatus, MatchGroups } from './RentalSearch.jsx';
 import { balance, centsOf, dayLabel, euro, monthLabel, oldestDue, periods, receiptIndex, requestKey, totalCents, yearOptions } from '../utils/rentalReceipts.js';
 
 function AccountSummary({positions,contract,registry,label}) {
@@ -126,6 +128,7 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
     dismissible={!busy} closeOnOverlay={false}>
     <h2>{label(confirm ? 'reviewPayment' : 'collect')}</h2>
     <div className="lease-title">
+      <LeaseStatus contract={contract} today={today} label={label}/>
       <strong>{contract.tenant}</strong>
       <span>{[unit.name,unit.complex,unit.building,unit.unit_number,unit.external_id].filter(Boolean).join(' · ')}</span>
       {!!contract.plates?.length && <small>{label('plateShort')} · {contract.plates.join(', ')}</small>}
@@ -219,23 +222,30 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
   </Modal>;
 }
 
-export default function RentalPayment({ registry, positions, collectible, initial, label, close, saved, refreshConflict }) {
+export default function RentalPayment({ registry, positions, initial, label, close, saved, refreshConflict }) {
   const [contract,setContract] = useState(initial.contract);
-  const [search,setSearch] = useState('');
+  const [filters,setFilters] = useState(initial.filters || {});
   const unitFor = c=>registry.units.find(u=>u.property_id===c.property_id);
   if (contract) return <PaymentForm {...{ registry, positions, contract, label, close, saved, refreshConflict }}
     unit={unitFor(contract)} month={initial.month} chooseAgain={!initial.contract ? ()=>setContract(null) : null} />;
-  const results = collectible
-    .map(c=>({ c,unit:unitFor(c) })).filter(({c,unit})=>matches(search,
-      [c.tenant,unit.name,unit.complex,unit.building,unit.unit_number,unit.external_id,...(c.plates||[])]));
+  const {search = '', park, building, owner, free} = filters;
+  const ownerMatch = owner && registry.parties.find(p=>p.id===Number(owner));
+  const scope = [park, building, ownerMatch ? partyName(ownerMatch) : owner, free && label('onlyFree')].filter(Boolean);
+  const year = initial.year || Number(registry.today.slice(0,4));
+  const {filtered, groups} = search || scope.length
+    ? registerMatches(registry, positions, year, filters, partyName) : {filtered:positions};
+  // Never fall back to a partial match if an exact unit has no eligible lease.
+  const results = filtered.filter(p=>!p.review);
   return <Modal isOpen title={label('collect')} className="rent-modal" onClose={close}>
     <h2>{label('collect')}</h2>
+    {!!scope.length && <div className="rent-line">
+      <span className="rent-note">{label('registerFilters')} · {scope.join(' · ')}</span>
+      <button className="rent-text" type="button" onClick={()=>setFilters({search})}>{label('clearRegisterFilters')}</button>
+    </div>}
     <input className="payment-search" type="search" aria-label={label('search')} placeholder={label('findContract')}
-      value={search} onChange={e=>setSearch(e.target.value)} />
-    {!results.length && <p>{label('noResults')}</p>}
-    {results.map(({c,unit})=><button type="button" className="payment-option" key={c.id} onClick={()=>setContract(c)}>
-      <strong>{c.tenant} · {unit.name}</strong>
-      <small>{[unit.complex,unit.external_id,...(c.plates||[]),dayLabel(c.start_date)+' – '+(c.end_date?dayLabel(c.end_date):label('openEnded'))].filter(Boolean).join(' · ')}</small>
-    </button>)}
+      value={search} onChange={e=>setFilters({...filters,search:e.target.value,other:false})} />
+    <MatchGroups {...{groups,label}} onChange={other=>setFilters({...filters,other})}/>
+    {!results.length && <p>{label('noEligibleLease')}</p>}
+    <ContractMatches positions={results} today={registry.today} label={label} choose={setContract}/>
   </Modal>;
 }
