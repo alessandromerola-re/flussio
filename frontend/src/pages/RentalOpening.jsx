@@ -238,7 +238,7 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
 }
 
 export default function RentalOpening({canPost,initial,registry,positions,writable,label,search,setSearch,setRegistry,openReceipt}) {
-  const [carry,setCarry]=useState(false);
+  const [carry,setCarry]=useState(!!initial?.carryId);
   const [park,setPark]=useState('');
   const [status,setStatus]=useState('');
   const [selected,setSelected]=useState(()=>positions.find(p=>p.contract.id===initial) || null);
@@ -256,7 +256,7 @@ export default function RentalOpening({canPost,initial,registry,positions,writab
     <button aria-pressed={!carry} onClick={()=>setCarry(false)}>{label('carryBook')}</button>
     <button aria-pressed={carry} onClick={()=>setCarry(true)}>{label('carryTitle')}</button>
   </div>;
-  if (carry) return <>{choices}<RentalCarryovers key={registry.company_id} {...{registry,label,positions,setRegistry,openReceipt,canPost}}/></>;
+  if (carry) return <>{choices}<RentalCarryovers key={registry.company_id} initial={initial?.carryId} {...{registry,label,positions,setRegistry,openReceipt,canPost}}/></>;
   return <>{choices}<div className="rent-panel">
     <div className="rent-tools">
       <input type="search" aria-label={label('search')} placeholder={label('findContract')} value={search} onChange={e=>setSearch(e.target.value)}/>

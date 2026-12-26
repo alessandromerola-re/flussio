@@ -1,5 +1,7 @@
+export const rentalHome = '/real-estate/rentals';
 export const rentalPaths = {
-  register: '/real-estate/rentals',
+  overview: rentalHome+'/overview',
+  register: rentalHome+'/register',
   units: '/real-estate/properties',
   parties: '/real-estate/rentals/contacts',
   contracts: '/real-estate/contracts',
@@ -11,5 +13,6 @@ export const rentalPaths = {
 
 export function rentalSection(path) {
   const clean=path.replace(/\/+$/, '').toLowerCase();
+  if (clean===rentalHome) return 'home';
   return Object.keys(rentalPaths).find(key=>rentalPaths[key]===clean);
 }

@@ -567,6 +567,102 @@ const adminFinance={...finance,can_adjust_month:true,owner_due:[],outflows:[],re
 const op={id:1,code:'U-2026-PROVA',actor_id:5,actor_name:'Ada Leone',reason:'Nota',created_at:'2026-12-20T08:12:34Z',
   issued_on:'2026-12-20',movement_id:44,account_id:1,cents:12000,items:[{receipt_id:9,cents:12000,lines:slip.snapshot.lines}]};
 
+const homeState=()=>({...adminFinance,company_id:7,
+  contracts:[{...lease,end_date:'2027-01-15'}],
+  receipts:[{...slip,account_id:1,kind:'rent',balance_cents:12000}],
+  rental_postings:[{id:23,code:slip.code,cents:12000,type:'income',entries:[
+    {account_id:1,method:'cash',direction:'in',cents:12000}]}],
+});
+async function openHome(state,path='/real-estate/rentals') {
+  api.getRentals.mockResolvedValueOnce(state);
+  render(<MemoryRouter initialEntries={[path]}><RentalsPage /></MemoryRouter>);
+  await screen.findByRole('button',{name:'Registro'});
+}
+
+it('opens the manager dashboard and drills down to a read-only receipt, the account and the register',async()=>{
+  await openHome(homeState());
+  expect(button('Cruscotto').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('In pari')).toBeTruthy();
+  fireEvent.click(screen.getByText('Canoni incassati lordi'));
+  fireEvent.click(button(/2026-ABCD23FGH7.*Movimento #23/));
+  const dialog=within(screen.getByRole('dialog'));
+  expect(dialog.queryByRole('button',{name:'Storna ricevuta'})).toBeNull();
+  expect(dialog.getByText(/Ricevuta · 2026-ABCD/)).toBeTruthy();
+  fireEvent.click(dialog.getByRole('button',{name:'Chiudi'}));
+  fireEvent.click(button(/^Banca 0,00/));
+  expect(screen.queryByText('Canoni incassati lordi')).toBeNull();
+  fireEvent.click(button(/^Cassa 120,00/));
+  fill(screen.getByLabelText('Conto di prima nota'),'1');
+  expect(screen.getByText('Canoni incassati lordi')).toBeTruthy();
+  fireEvent.click(button('Registro'));
+  expect(button('Registro').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(button('Cruscotto'));
+  expect(screen.getByText('In pari')).toBeTruthy();
+  expect(api.getRentals).toHaveBeenCalledTimes(1);
+});
+
+it.each(['/real-estate/rentals','/real-estate/rentals/overview'])('keeps the secretary on the register at %s',async path=>{
+  await openHome({...homeState(),can_adjust_month:false,manage_cash:false},path);
+  expect(button('Registro').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByText('Cruscotto')).toBeNull();
+  expect(screen.queryByText('Controlli del responsabile')).toBeNull();
+  expect(screen.queryByText('Quadratura')).toBeNull();
+});
+
+it('opens only the requested pending handover with a fresh count and preserves the confirmation guard',async()=>{
+  const state=homeState();
+  state.receipts[0]={...state.receipts[0],operator_id:6,holder_id:6,pending:true,handover_id:3};
+  state.handovers=[{id:3,sender_id:6,receipt_ids:[9],status:'pending',prepared_at:'2026-12-19T13:00:00Z',cents:12000}];
+  await openHome(state);
+  fireEvent.click(screen.getByText('Residuo in cassa e banca'));
+  expect(button(/2026-ABCD.*Leo Test.*Riservato per consegne/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Consegne in attesa'));
+  fireEvent.click(button(/Consegna #3.*Leo Test/));
+  const dialog=within(screen.getByRole('dialog',{name:'Consegna #3'}));
+  expect(dialog.getByRole('button',{name:/Confermo di aver/}).disabled).toBe(true);
+  expect(api.saveHandover).not.toHaveBeenCalled();
+});
+
+it('flags an unmatched movement and refreshes the whole dashboard without posting',async()=>{
+  const state=homeState();
+  state.rental_postings[0].entries[0].cents--;
+  await openHome(state);
+  expect(screen.getByRole('status').textContent).toContain('Da verificare');
+  expect(screen.getByText('Scostamento da prima nota').parentElement.textContent).toContain('0,01');
+  fireEvent.click(screen.getByText('Anomalie'));
+  expect(screen.getByText(/Verifica movimento e conto/)).toBeTruthy();
+  expect(screen.getByText(/#1 119,99/)).toBeTruthy();
+  api.getRentals.mockResolvedValueOnce(homeState());
+  fireEvent.click(button('Aggiorna'));
+  await screen.findByText('In pari');
+  expect(api.getRentals).toHaveBeenCalledTimes(2);
+  expect(api.rentalOutflow).not.toHaveBeenCalled();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('links a contract expiry and a suspended opening directly to the correct records',async()=>{
+  const state=homeState();
+  state.contracts[0].opening={status:'draft',cutoff:'2025-01',entries:{},version:1,contract_revision:1};
+  await openHome(state);
+  fireEvent.click(screen.getByText('Scadenze nei prossimi 30 giorni'));
+  fireEvent.click(button(/Box 12.*15\/01\/2027/));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Chiudi finestra'}));
+  fireEvent.click(screen.getByText('Storico da verificare'));
+  fireEvent.click(button(/Box 12.*Bozza/));
+  expect(screen.getByRole('dialog',{name:'Situazione iniziale'})).toBeTruthy();
+  expect(api.saveRentalOpening).not.toHaveBeenCalled();
+});
+
+it('opens the selected draft balance without counting it as a new receipt',async()=>{
+  await openHome({...homeState(),carryovers:[carryDraft]});
+  expect(button(/^Residuo locazioni 120,00/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Storico da verificare'));
+  fireEvent.click(button(/SI-34.*Box 12/));
+  expect(screen.getByRole('dialog',{name:'Saldi iniziali'})).toBeTruthy();
+  expect(api.saveRentalCarry).not.toHaveBeenCalled();
+});
+
 it('uses Italian month labels and collects a deposit separately with two print copies',async()=>{
   api.getRentals.mockResolvedValueOnce({...adminFinance,receipts:[]});
   const deposit={...slip,kind:'deposit',snapshot:{...slip.snapshot,lines:[]}};

@@ -158,11 +158,13 @@ test('a linked cash entry cannot be reused, cancelled balances release the link'
   const a=await create(data(first,link)),b=await create(data(second,link));
   const result=await post(act(a));
   assert.equal(result.status,200);
+  assert.ok(result.body.rental_postings.some(p=>p.id===movement && p.code==='SI-'+a.id));
   assert.equal((await request(search)).body.items.length,0);
   assert.equal((await post(act(b))).status,409);
   const cancelled=await post(act(result.body.carryovers.find(r=>r.id===a.id),'cancel'));
   assert.equal(cancelled.status,200);
   const released=cancelled.body.carryovers.find(r=>r.id===a.id);
+  assert.ok(!cancelled.body.rental_postings.some(p=>p.id===movement));
   assert.equal(released.movement_id,null);
   assert.equal((await request(search)).body.items[0].id,movement);
   assert.equal(released.details.movement_id,movement);
