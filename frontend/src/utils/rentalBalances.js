@@ -36,8 +36,10 @@ export function balances(registry) {
           position.review = true;
           position.reason ||= 'RENTAL_AMOUNT';
         }
-        if (cents>0 && !paid.has(contract.id+'/'+month) && !openingMark(contract,month)) {
-          position.lines.push({ month, cents, current:month===cutoff });
+        if (cents>0 && !paid.has(contract.id+'/'+month)) {
+          const mark = openingMark(contract,month);
+          if (mark==='toCheck' || mark==='openingDraft') position.pendingOpening=true;
+          if (!mark) position.lines.push({ month, cents, current:month===cutoff });
         }
       });
     }

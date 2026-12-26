@@ -174,6 +174,11 @@
 .lease-prices > div { border-bottom: 1px solid var(--rent-line); min-height: 44px; }
 .lease-prices span { flex: 1; }
 .lease-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); margin: 0; gap: .8rem; }
+.lease-figures { padding: .85rem 1rem; border: 1px solid #d5e4f6; border-radius: 12px; font-variant-numeric: tabular-nums; }
+.lease-figures .lease-summary { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.lease-figures dd { color: #174499; font-size: 1.06rem; }
+.lease-figures p { font-size: .89rem; margin-block: .6rem 0; }
+.lease-figures small { display: block; color: #50627b; margin-top: .5rem; }
 .lease-summary dt { font-size: .82rem; color: #52657d; }
 .lease-summary dd { margin: .25rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .lease-history { list-style: none; padding: 0; margin: 0; overflow-wrap: anywhere; }

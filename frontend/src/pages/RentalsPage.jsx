@@ -347,6 +347,7 @@ export default function RentalsPage({brandLogoUrl}) {
           setPayment({ contract:contractEditor.item,month:contractEditor.month });
           setContractEditor(null);
         } : null} item={contractEditor.item} selectedMonth={contractEditor.month}
+          position={positions.find(p=>p.contract.id===contractEditor.item.id)}
           {...{ registry, label, setRegistry }} writable={manageContracts} close={() => setContractEditor(null)} saved={contractSaved} />}
         {editor && <Editor {...{ registry, writable, label, setRegistry }} item={editor} close={() => setEditor(null)} saved={saved} />}
       </>}
