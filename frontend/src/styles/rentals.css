@@ -73,6 +73,11 @@
 .rent-note { font-size: .9rem; color: #52657d; margin: .5rem 0; }
 .rent-saved, .rent-ok { color: #076449; }
 .rent-warning, .rent-check { color: #ac291e; }
+.lease-conflict {
+  padding: .8rem 1rem; border-inline-start: 4px solid #b84026; border-radius: 6px;
+  color: #852819; background: #fff3ef; overflow-wrap: anywhere;
+}
+.lease-conflict ul { margin: .35rem 0; padding-inline-start: 1.25rem; }
 .rent-page .rent-modal { width: min(700px, 100%); color: #172945; }
 .rent-modal h2 { margin: 0 2rem 1.2rem 0; overflow-wrap: anywhere; font-size: 1.35rem; }
 .rent-modal h3 { margin: 0; font-size: 1rem; }
