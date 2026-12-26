@@ -275,9 +275,10 @@ export default function RentalPayment({ registry, positions, initial, label, clo
   const unitFor = c=>registry.units.find(u=>u.property_id===c.property_id);
   if (contract) return <PaymentForm {...{ registry, positions, contract, label, close, saved, refreshConflict }}
     unit={unitFor(contract)} month={initial.month} chooseAgain={!initial.contract ? ()=>setContract(null) : null} />;
-  const {search = '', park, building, owner, free} = filters;
+  const {search = '', park, building, owner, free, balanceFilter} = filters;
   const ownerMatch = owner && registry.parties.find(p=>p.id===Number(owner));
-  const scope = [park, building, ownerMatch ? partyName(ownerMatch) : owner, free && label('onlyFree')].filter(Boolean);
+  const scope = [park, building, ownerMatch ? partyName(ownerMatch) : owner, free && label('onlyFree'),
+    balanceFilter && label(balanceFilter)].filter(Boolean);
   const year = initial.year || Number(registry.today.slice(0,4));
   const {filtered, groups} = search || scope.length
     ? registerMatches(registry, positions, year, filters, partyName) : {filtered:positions};

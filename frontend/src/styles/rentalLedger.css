@@ -1,0 +1,178 @@
+.rent-mode {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px;
+  background: #edf2fa; max-width: 100%; flex-wrap: wrap;
+}
+.rent-mode button {
+  flex: 1 1 auto; background: transparent; color: #405673; font-size: .88rem;
+  font-weight: 600; padding: .5rem .85rem; border: 1px solid transparent; border-radius: 8px;
+}
+.rent-mode button[aria-pressed=true] {
+  background: white; color: var(--rent-blue); border-color: #bed0ef; box-shadow: 0 1px 3px #15356714;
+}
+.rent-register {
+  --ledger-red: #aa313b; --ledger-amber: #854d03; --ledger-soft: #edf4ff;
+  --ledger-green: #087457; --ledger-purple: #6251a0;
+}
+.ledger-card, .ledger-detail, .ledger-sheet { font-variant-numeric: tabular-nums; }
+.ledger-sheet .annual-rents thead th { text-align: center; }
+.ledger-sheet .annual-rents thead th:first-child { text-align: left; }
+.ledger-sheet .annual-rents :is(th,td) { overflow-wrap: anywhere; white-space: normal; }
+.ledger-sheet .annual-rents tbody td { text-align: center; padding: 0; vertical-align: middle; }
+.ledger-sheet .annual-rents tbody th { vertical-align: middle; }
+.ledger-sheet .annual-rents tr.ledger-active :is(th,td),
+.ledger-sheet .annual-rents tbody tr td.ledger-current { background: var(--ledger-soft); }
+.ledger-sheet .annual-rents tbody tr.ledger-active th { box-shadow: inset 4px 0 #245be3; }
+.ledger-sheet .annual-rents thead th[aria-current] { background: #2359d5; color: white; }
+.ledger-sheet .annual-rents tbody td.ledger-current { border-inline: 1px solid #c6d9fc; }
+.ledger-sheet .annual-rents tbody th button { min-width: 0; width: 100%; max-width: none; padding: .35rem .55rem; gap: .1rem; }
+.ledger-sheet .annual-rents tbody th .ledger-unit[aria-pressed=true] strong { color: var(--rent-blue); }
+.ledger-sheet .annual-rents tbody th .lease-person { align-content: center; }
+.ledger-sheet .ledger-unit:hover strong, .ledger-sheet .ledger-residual:hover { text-decoration: underline; }
+.ledger-sheet .annual-rents tbody button.ledger-residual {
+  min-width: 0; max-width: none; width: 100%; padding: .4rem; text-align: right;
+  font-weight: 700; font-size: .9rem; white-space: normal; overflow-wrap: anywhere;
+}
+.ledger-sheet .annual-rents tbody button.ledger-residual.pastDue { color: var(--ledger-red); }
+.ledger-sheet .annual-rents tbody button.ledger-residual.currentOpen { color: var(--ledger-amber); }
+.ledger-sheet .annual-rents tbody button.ledger-residual small { font-size: .72rem; }
+.ledger-sheet .annual-rents tbody th button.ledger-debt, .ledger-previous .ledger-debt {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  background: #fff5dd; color: #804000; border-left: 3px solid #ce7404;
+  text-align: left; font-weight: 600; font-size: .77rem; gap: .1rem .5rem;
+  padding: .3rem .55rem; white-space: normal; border-radius: 4px; overflow-wrap: anywhere;
+}
+.ledger-sheet .annual-rents tbody th button.ledger-debt.ended, .ledger-previous .ledger-debt.ended {
+  background: #fff0ed; color: #842e20; border-color: #b4402c;
+}
+.ledger-sheet .ledger-debt small, .ledger-previous .ledger-debt small { color: inherit; font-size: .74rem; }
+.ledger-sheet .ledger-debt:hover, .ledger-previous .ledger-debt:hover { text-decoration: underline; }
+
+.ledger-legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; padding: .7rem 1rem;
+  color: #475b76; background: #f7f9fc; border-block: 1px solid var(--rent-line); font-size: .8rem;
+}
+.ledger-legend:empty, .ledger-context:empty { display: none; }
+.ledger-legend b { margin-right: .18rem; }
+.ledger-legend .paid b, .ledger-month.paid .ledger-mark, .ledger-month.paid .ledger-state { color: var(--ledger-green); }
+.ledger-legend .openingPaid b, .ledger-month:is(.openingPaid,.openingAdvance) :is(.ledger-mark,.ledger-state) { color: var(--ledger-purple); }
+.ledger-legend .pastDue b { color: var(--ledger-red); }
+.ledger-legend :is(.currentOpen,.toCheck) b { color: var(--ledger-amber); }
+.ledger-month.pastDue .ledger-figure, .ledger-tiles .ledger-month.pastDue {
+  background: #fff0ef; color: var(--ledger-red);
+}
+.ledger-month.currentOpen .ledger-figure, .ledger-tiles .ledger-month.currentOpen {
+  background: #fff4d8; color: var(--ledger-amber);
+}
+.ledger-month:is(.toCheck,.openingDraft) .ledger-figure, .ledger-tiles .ledger-month:is(.toCheck,.openingDraft) {
+  background: #fff6db; color: #774a03;
+}
+.ledger-sheet .annual-rents tbody .ledger-month {
+  display: flex; width: 100%; max-width: none; min-width: 0; align-items: center; justify-content: center;
+  font-size: .84rem; font-weight: 500; background: transparent; color: #324865;
+  border-radius: 0; padding: 0; min-height: 48px; text-align: center;
+}
+.ledger-sheet .ledger-month .ledger-figure {
+  display: flex; align-items: center; justify-content: center; gap: .22rem;
+  padding: .3rem .08rem; margin-inline: 2px; line-height: 1.15; border-radius: 6px;
+  width: 100%; min-height: 32px; min-width: 0; flex-wrap: wrap;
+}
+.ledger-sheet .ledger-figure span { font-size: inherit; }
+.ledger-sheet .ledger-mark { font-weight: 700; }
+.ledger-sheet .ledger-month:is(.pastDue,.currentOpen) .ledger-figure { font-weight: 650; }
+.ledger-sheet .annual-rents tbody .ledger-month.outside { color: #8494ab; }
+.ledger-sheet .annual-rents tbody button.ledger-month:hover .ledger-figure,
+.ledger-tiles button.ledger-month:hover { box-shadow: inset 0 0 0 1px var(--rent-blue); }
+.ledger-sheet .annual-rents tbody button:focus-visible { outline-offset: -3px; }
+
+.ledger-card { padding: 1rem; }
+.ledger-picker { display: grid; grid-template-columns: 48px minmax(0,1fr) 48px; gap: .75rem; }
+.ledger-picker .ghost { color: var(--rent-blue); font-size: 1.6rem; padding: 0; line-height: 1; }
+.ledger-picker .ghost:disabled { opacity: .4; }
+.ledger-picker select { width: 100%; font-weight: 600; text-align: center; min-height: 48px; text-overflow: ellipsis; }
+.ledger-context { display: flex; gap: .5rem; flex-wrap: wrap; padding-top: .65rem; color: #52657e; font-size: .86rem; }
+.ledger-tiles {
+  display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .65rem; margin-top: 1rem;
+}
+.ledger-tiles .ledger-month {
+  display: flex; flex-direction: column; justify-content: space-between; gap: .45rem; align-items: start;
+  text-align: left; background: #f4f7fb; color: #344967; border-radius: 10px;
+  min-height: 8rem; padding: .85rem; min-width: 0; overflow-wrap: anywhere;
+}
+.ledger-tiles .ledger-month.is-current { border-top: 4px solid #245be3; padding-top: calc(.85rem - 4px); }
+.ledger-tiles .ledger-name { font-size: .95rem; font-weight: 600; text-transform: capitalize; }
+.ledger-tiles .ledger-month .ledger-figure { font-size: clamp(1rem,2cqw,1.35rem); font-weight: 700; }
+.ledger-tiles .ledger-state { font-size: .83rem; font-weight: 600; }
+.ledger-tiles .ledger-month.outside { color: #69798f; }
+.ledger-detail { padding: 1rem 1.15rem; overflow-wrap: anywhere; border-top: 1px solid var(--rent-line); }
+.ledger-detail h3 { margin: 0; font-size: 1.07rem; }
+.ledger-actions { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: center; }
+.ledger-caption, .ledger-detail dt, .ledger-previous { font-size: .83rem; color: #4a607d; }
+.ledger-caption { margin-top: .25rem; }
+.ledger-detail dl { margin: 1rem 0 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.ledger-detail dl div { padding: 0 1rem; border-left: 1px solid var(--rent-line); }
+.ledger-detail dl div:first-child { padding-left: 0; border-left: none; }
+.ledger-detail dd { margin: .25rem 0 0; font-size: 1.2rem; font-weight: 650; }
+.ledger-detail dd.has-amount { color: var(--ledger-red); }
+.ledger-detail dl div:nth-child(3) dd.has-amount { color: var(--ledger-amber); }
+.ledger-detail dl div:last-child dd { color: var(--rent-blue); }
+.ledger-previous {
+  display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap;
+  border-top: 1px solid var(--rent-line); padding-top: .75rem; margin-top: 1rem;
+}
+
+@media screen {
+  .ledger-sheet .annual-rents { width: 100%; min-width: 690px; table-layout: fixed; }
+  .ledger-sheet .annual-rents thead th { padding: .7rem .1rem; font-size: .82rem; z-index: 2; }
+  .ledger-sheet .annual-rents th:first-child { width: 22%; padding: 0; }
+  .ledger-sheet .annual-rents thead th:first-child { padding: .55rem .7rem; z-index: 3; }
+  .ledger-sheet .annual-rents thead th:last-child { width: 11.5%; }
+  .ledger-sheet .annual-rents thead th:not(:first-child,:last-child) { text-transform: capitalize; }
+  .ledger-identity:has(.lease-person) { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); align-items: center; }
+  .ledger-sheet .annual-rents tbody th .ledger-identity button { padding: .35rem .4rem; }
+  .ledger-sheet .annual-rents tbody th .ledger-identity .ledger-unit { padding-left: .65rem; }
+  .ledger-sheet .annual-rents tbody th .ledger-identity .lease-person { font-size: .83rem; }
+  .ledger-sheet .annual-rents tbody th .ledger-identity small { font-size: .72rem; }
+  @media (pointer: coarse) {
+    .ledger-sheet .annual-rents { min-width: 810px; }
+  }
+  .ledger-sheet .annual-rents.ledger-half { min-width: 500px; }
+  @container (max-width: 960px) {
+    .ledger-sheet .annual-rents th:first-child { width: 20%; }
+    .ledger-identity:has(.lease-person) { display: block; }
+    .ledger-sheet .annual-rents tbody th .ledger-identity .lease-person { padding-left: .65rem; }
+    .ledger-tiles { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .ledger-tiles .ledger-month { min-height: 6.8rem; }
+    .ledger-sheet .annual-rents tbody .ledger-month, .ledger-sheet .annual-rents thead th { font-size: .77rem; }
+    .ledger-sheet .ledger-month .ledger-figure { margin: 0 1px; gap: .1rem; }
+    .ledger-sheet .annual-rents tbody button.ledger-residual small { font-size: .7rem; }
+    .ledger-sheet .annual-rents tbody button.ledger-residual { font-size: .81rem; }
+  }
+  @container (max-width: 680px) {
+    .ledger-tiles { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem; }
+    .ledger-detail dl { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 1rem; }
+    .ledger-detail dl div:nth-child(odd) { padding-left: 0; border-left: none; }
+    .ledger-card, .ledger-detail { padding: .7rem; }
+    .ledger-tiles .ledger-month { padding-inline: .5rem; }
+    .ledger-tiles .ledger-name, .ledger-tiles .ledger-state { font-size: .8rem; }
+    .ledger-picker { gap: .35rem; }
+    .ledger-actions .rent-primary { flex: 1 1 auto; }
+    .rent-mode { flex: 1 0 100%; }
+  }
+  @container (max-width: 365px) {
+    .ledger-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
+}
+@media print {
+  .ledger-picker, .ledger-actions, .ledger-sheet ~ .ledger-detail { display: none; }
+  .ledger-sheet .annual-rents tbody .ledger-month, .ledger-sheet .ledger-month .ledger-figure {
+    min-height: 0; margin: 0; padding: 0; font-size: 7pt;
+  }
+  .ledger-sheet .annual-rents tbody th button, .ledger-sheet .annual-rents tbody button.ledger-residual {
+    min-height: 0; padding: 1pt; font-size: 7pt; gap: 0;
+  }
+  .ledger-legend { background: white; padding: 5pt; font-size: 8pt; }
+  .ledger-card { padding: 0; }
+  .ledger-tiles .ledger-month { min-height: 54pt; padding: 6pt; border: 1px solid #aaa; }
+  .ledger-tiles .ledger-month .ledger-figure { font-size: 11pt; }
+  .ledger-detail { break-inside: avoid; }
+}

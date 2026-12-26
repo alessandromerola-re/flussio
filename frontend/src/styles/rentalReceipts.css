@@ -1,22 +1,8 @@
 .rent-register { container-type: inline-size; }
-.rent-sheet tbody .lease-month.paid { background: #dff6ed; color: #07593f; font-weight: 700; }
-.rent-sheet tbody .lease-month.paid:hover { background: #c5f0df; }
 
 /* Use the panel width: at 1024 px the navigation sidebar takes ~250 px. */
 @media screen {
   @container (min-width: 640px) and (max-width: 940px) {
-    .rent-sheet .annual-rents { table-layout: fixed; width: 100%; min-width: 0; font-size: .79rem; }
-    .rent-sheet .annual-rents th:first-child { width: 19%; }
-    .rent-sheet .annual-rents thead th:last-child { width: 11.5%; }
-    .rent-sheet .annual-rents :is(th,td) {
-      padding-inline: 1px; white-space: normal; text-align: center;
-      overflow-wrap: anywhere; box-sizing: border-box;
-    }
-    .rent-sheet .annual-rents tbody th button { min-width: 0; width: 100%; padding: .5rem .3rem; }
-    .rent-sheet .annual-rents tbody .lease-month {
-      width: 100%; min-width: 0; padding: .3rem 0; min-height: 48px;
-      text-align: center; white-space: normal; font-size: .78rem;
-    }
     .rent-register .rent-tools { padding-inline: .75rem; gap: .55rem; }
   }
   @media (min-width: 700px) and (max-width: 1120px) {

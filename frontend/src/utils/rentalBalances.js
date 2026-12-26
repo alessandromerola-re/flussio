@@ -81,9 +81,13 @@ export function registerMatches(registry, positions, year, filters, partyName) {
   const visible = row => !filters.free || filters.free.has(row.unit.property_id);
   const rows = registerRows(registry, year, filters, partyName).filter(visible);
   const filtered = filterPositions(positions.filter(visible), registry.parties, filters, partyName);
-  if (!keyOf(filters.search)) return { rows, filtered };
-  const groups = unitGroups([...rows, ...filtered].map(row => row.unit), filters.search, filters.other);
-  const selected = row => groups.includes(row.unit);
+  // Resolve exact box numbers first. A status filter must never silently
+  // replace an exact match with an unrelated partial match.
+  const groups = keyOf(filters.search) ? unitGroups([...rows, ...filtered].map(row => row.unit), filters.search, filters.other) : undefined;
+  const status = filters.balanceFilter;
+  const matchingUnits = status && new Set(filtered.filter(p => status==='unitsReview' ? p.review :
+    p.lines.some(l => status==='unitsCurrent' ? l.current : !l.current)).map(p=>p.unit.property_id));
+  const selected = row => (!groups || groups.includes(row.unit)) && (!matchingUnits || matchingUnits.has(row.unit.property_id));
   return { groups, rows: rows.filter(selected), filtered: filtered.filter(selected) };
 }
 

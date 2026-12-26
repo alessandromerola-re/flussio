@@ -24,6 +24,7 @@ import { OperationDialog, OutflowForm } from './RentalOutflows.jsx';
 import '../styles/rentalReceipts.css';
 import '../styles/rentalSettlements.css';
 import '../styles/rentalOverview.css';
+import '../styles/rentalLedger.css';
 
 const sections = Object.keys(rentalPaths);
 
@@ -98,6 +99,9 @@ export default function RentalsPage({brandLogoUrl}) {
   const [park,setPark] = useState('');
   const [building,setBuilding] = useState('');
   const [semester,setSemester] = useState('');
+  const [byUnit,setByUnit] = useState(false);
+  const [selectedRow,setSelectedRow] = useState('');
+  const [balanceFilter,setBalanceFilter] = useState('');
   const [search, setQuery] = useState('');
   const [other, setOther] = useState(false);
   function setSearch(value) {
@@ -210,6 +214,7 @@ export default function RentalsPage({brandLogoUrl}) {
       setPark('');
       setBuilding('');
       setSemester('');
+      setBalanceFilter('');
     }
     setOwner('');
     if (tab!==next) navigate(rentalPaths[next]);
@@ -272,7 +277,7 @@ export default function RentalsPage({brandLogoUrl}) {
         <button className="rent-primary" type="button" onClick={() => show({})}>{label('newUnit')}</button>)}
       {canCollect && (tab==='register' || financial) &&
         <button type="button" className="rent-primary" onClick={()=>setPayment(tab==='register'
-          ? {year, filters:{search,park,building,owner,other,free:onlyFree ? free : null}} : {})}>{label('collect')}</button>}
+          ? {year, filters:{search,park,building,owner,other,balanceFilter,free:onlyFree ? free : null}} : {})}>{label('collect')}</button>}
       {registry && writable && (showList || (tab === 'register' && !canCollect)) && <button className="rent-primary" type="button" onClick={() => show({})}>
         <span aria-hidden="true">＋</span> {label(isUnits ? 'newUnit' : 'newParty')}
       </button>}
@@ -317,6 +322,7 @@ export default function RentalsPage({brandLogoUrl}) {
           <RentalList {...{ registry, isUnits, search, filter, label, vacancy, other, setOther }} open={isUnits ? show : p=>setPersonId(p.id)} />
         </div> : <RentalRegister {...{ vacancy, registry, label, tab, year, setYear, search, setSearch, openContract, writable:manageContracts,
           park, setPark, building, setBuilding, semester, setSemester, other, setOther,
+          byUnit, setByUnit, selectedRow, setSelectedRow, balanceFilter, setBalanceFilter,
           positions, collect, owner, setOwner }} profile={setPersonId} openReceipt={setReceipt} openSource={setSource} open={show} />}
         {source && <OpeningSource {...{source,label}} close={()=>setSource(null)}/>}
         {person && <PartyProfile {...{person,registry,positions,label,openContract,collect}}
