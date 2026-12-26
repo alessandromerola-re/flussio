@@ -6,6 +6,11 @@ export const monthLabel = key => key.slice(5,7)+'/'+key.slice(0,4);
 export const dayLabel = date => date.split('-').reverse().join('/');
 export const totalCents = lines => lines.reduce((sum,line)=>sum+line.cents,0);
 
+export function cashCountLabel(count, includesOpening) {
+  if (includesOpening) return count === 1 ? 'carryItem' : 'carryItems';
+  return count === 1 ? 'receipt' : 'receipts';
+}
+
 export const balance = r => r.balance_cents ?? r.cents;
 export const centsOf = text => /^\d{1,10}([.,]\d{1,2})?$/.test(text)
   ? Math.round(Number(text.replace(',','.'))*100) : 0;

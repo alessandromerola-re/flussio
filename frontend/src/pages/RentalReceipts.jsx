@@ -8,7 +8,7 @@ import RentalCashCount from './RentalCashCount.jsx';
 import RentalTotals, { ReceiptAmount } from './RentalTotals.jsx';
 import Modal from '../components/Modal.jsx';
 import { Operations, ReceiptActions } from './RentalOutflows.jsx';
-import { amountInWords, balance, eligibleCash, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
+import { amountInWords, balance, cashCountLabel, eligibleCash, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
 
 import { ReceiptMark, ReceiptReader, printedMonths } from './ReceiptCode.jsx';
 
@@ -254,7 +254,7 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
         return <button type="button" key={id} onClick={()=>{setSelected(id);setSearch('');}} aria-pressed={id===selected}>
           <span>{id===operator_id ? label('myCash')+' · ' : ''}{name}</span>
           <strong>{euro(total)}</strong>
-          <small>{label(entries.some(r=>r.carry)?'carryItems':entries.length===1?'receipt':'receipts')} · {entries.length}</small>
+          <small>{label(cashCountLabel(entries.length,entries.some(r=>r.carry)))} · {entries.length}</small>
           {entries.some(r=>r.kind==='deposit') && <small>{label('ofDeposits')} · {euro(entries.filter(r=>r.kind==='deposit').reduce((s,r)=>s+balance(r),0))}</small>}
         </button>;
       })}

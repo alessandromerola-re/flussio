@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import app from '../src/app.js';
 import { close, query, resetDb, seedLegacyModules } from './_db.js';
@@ -129,6 +130,62 @@ test('effective rates, privileged exceptions, cancellation, audit trail and conc
   assert.equal((await request('/contracts',{ ...lease,first_due:'',start_date:'2027-06-01' })).status,201);
   assert.equal((await change({action:'term',revision:6,end_date:null})).status,409);
   assert.equal((await query('SELECT * FROM transactions')).rowCount,0);
+});
+
+test('garage workflow: delegate, reload, collect, hand over and reconcile without duplicate postings', async () => {
+  const permissions = manage_contracts => request('/operators/' + operator,
+    { name:'Segreteria', enabled:true, manage_contracts },supervisor,'PUT');
+  const { rows:[cash] } = await query("INSERT INTO accounts(company_id,name,type) VALUES ($1,'Cassa garage','cash') RETURNING id",[company]);
+  const owner = (await request('/parties',{ ...tenant, role:'owner', last_name:'Garage' },supervisor)).body.saved_id;
+  const property_id = (await request('/units',{ name:'Garage di prova', kind:'garage',
+    shares:[{party_id:owner,share:100}] },supervisor)).body.saved_id;
+  const draft = {property_id, tenant_id:lease.tenant_id, start_date:'2023-12-10', first_due:'2024-01',
+    end_date:'2024-02-12', monthly_rent:'60'};
+  assert.equal((await permissions(false)).status,200);
+  assert.equal((await request('/contracts',draft)).status,403);
+  assert.equal((await permissions(true)).status,200);
+  const created = await request('/contracts',draft);
+  assert.equal(created.status,201);
+  const id = created.body.saved_id;
+  const path = '/contracts/' + id;
+  const change = {action:'rate',revision:1,month:'2024-02',amount:'75,50',reason:'Adeguamento di prova'};
+  assert.equal((await request(path,change,operator,'PUT')).status,200);
+  const conflict = await request('/contracts',{...draft,start_date:'2024-02-13',end_date:null,first_due:'2024-03'});
+  assert.equal(conflict.status,409);
+  assert.equal(conflict.body.error_code,'RENTAL_OVERLAP');
+  const reload = async actor => (await request('',null,actor)).body;
+  const contracts = (await reload(supervisor)).contracts.filter(c=>c.property_id===property_id);
+  assert.equal(contracts.length,1);
+  assert.equal(contracts[0].first_due,'2024-01-01');
+  assert.deepEqual(contracts[0].history.map(h=>h.action),['rental.rate','rental.create']);
+  assert.equal(contracts[0].history[0].meta.reason,change.reason);
+  assert.equal((await query('SELECT * FROM transactions')).rowCount,0);
+
+  assert.equal((await permissions(false)).status,200);
+  const desk = await reload(operator);
+  assert.equal(desk.can_collect,true);
+  assert.equal(desk.can_manage_contracts,false);
+  assert.equal(desk.manage_cash,false);
+  assert.equal((await request(path,{...change,revision:2},operator,'PUT')).status,403);
+  const payment = {contract_id:id,revision:2,months:['2024-01','2024-02'],method:'cash',
+    account_id:cash.id,cents:13550,request_key:randomUUID().replaceAll('-','')};
+  assert.equal((await request('/receipts',payment,viewer)).status,403);
+  const receipt = await request('/receipts',payment);
+  assert.equal(receipt.status,201);
+  const receiptId = receipt.body.receipt_id;
+  const pending = await request('/handovers',{receipt_ids:[receiptId],cents:payment.cents});
+  assert.equal(pending.status,201);
+  const batch = pending.body.handovers.find(h=>h.receipt_ids.includes(receiptId));
+  const accept = (actor,cents) => request('/handovers/'+batch.id,{action:'received',cents},actor,'PUT');
+  assert.equal((await accept(operator,13550)).status,403);
+  assert.equal((await accept(supervisor,13500)).status,400);
+  assert.equal((await reload(supervisor)).owner_due.length,0);
+  assert.equal((await accept(supervisor,13550)).status,200);
+  const final = await reload(supervisor);
+  assert.equal(final.receipts.find(r=>r.id===receiptId).holder_id,supervisor);
+  assert.deepEqual(final.owner_due.map(r=>[r.owner_id,r.cents]),[[owner,13550]]);
+  assert.equal((await query('SELECT * FROM transactions')).rowCount,1);
+  assert.equal((await query('SELECT balance FROM accounts WHERE id=$1',[cash.id])).rows[0].balance,'135.50');
 });
 
 test('existing contracts are preserved and module state is enforced', async () => {

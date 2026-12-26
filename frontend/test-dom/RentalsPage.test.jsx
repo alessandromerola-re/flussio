@@ -262,6 +262,65 @@ const lease = { id: 21, revision: 1, property_id: 8, tenant_id: 2, tenant: 'Prov
   start_date: '2022-05-10', first_due: '2024-06-01', end_date: null, monthly_rent:'60.00',
   deposit:'120.00', plates:['AA123BB'], keys_given:2, remotes_given:1, prices:[], history:[] };
 
+it('blocks overlapping months while typing, rechecks another unit and preserves the form', async()=>{
+  api.getRentals.mockResolvedValueOnce({...registry, contracts:[lease],
+    units:[unit,{...unit,property_id:9,name:'Box 13'}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Contratti'}));
+  fireEvent.click(button('Nuovo contratto'));
+  const dialog=within(screen.getByRole('dialog'));
+  const input=k=>dialog.getByLabelText(itLabels['rentals.'+k]);
+  fill(input('unit'),'8');
+  fill(input('tenant'),'2');
+  fill(input('rentEuro'),'75,50');
+  expect(dialog.queryByRole('alert')).toBeNull();
+  fill(input('start_date'),'2026-02-01');
+  expect(dialog.getByRole('alert').textContent).toMatch(/già locato.*10\/05\/2022.*Senza scadenza/);
+  expect(input('start_date').getAttribute('aria-describedby')).toBe(dialog.getByRole('alert').id);
+  fill(input('first_due'),'2026-03');
+  expect(button('Riepilogo').disabled).toBe(true);
+  fireEvent.submit(input('start_date').form);
+  expect(screen.queryByText('Conferma e salva')).toBeNull();
+  fill(input('unit'),'9');
+  expect(dialog.queryByRole('alert')).toBeNull();
+  expect(button('Riepilogo').disabled).toBe(false);
+  fill(input('unit'),'8');
+  fill(input('first_due'),'');
+  fill(input('start_date'),'2022-02-01');
+  fill(input('end_date'),'2022-05-01');
+  expect(button('Riepilogo').disabled).toBe(true);
+  fill(input('end_date'),'2022-04-30');
+  expect(dialog.queryByRole('alert')).toBeNull();
+  fireEvent.click(button('Riepilogo'));
+  expect(screen.getByText('30/04/2022')).toBeTruthy();
+  expect(screen.getByText(/75,50/)).toBeTruthy();
+  fireEvent.click(button('Annulla'));
+  expect(api.saveRentalContract).not.toHaveBeenCalled();
+});
+
+it('includes a future lease outside the current year when extending or reopening a lease',async()=>{
+  const current={...lease,end_date:'2026-12-15'};
+  const next={...lease,id:22,start_date:'2027-03-19',first_due:'2027-03-01'};
+  api.getRentals.mockResolvedValueOnce({...registry,today:'2026-12-01',contracts:[current,next]});
+  setup();
+  fireEvent.click(await screen.findByText('Apri contratto'));
+  fireEvent.click(button('Scadenza e proroga'));
+  const dialog=within(screen.getByRole('dialog'));
+  const end=dialog.getByLabelText(itLabels['rentals.end_date']);
+  expect(dialog.queryByRole('alert')).toBeNull();
+  fill(end,'');
+  expect(dialog.getByRole('alert').textContent).toContain('19/03/2027');
+  fill(end,'2027-03-01');
+  expect(button('Riepilogo').disabled).toBe(true);
+  fill(end,'2027-02-28');
+  expect(dialog.queryByRole('alert')).toBeNull();
+  fill(dialog.getByLabelText('Motivo della modifica'),'Proroga di prova');
+  fireEvent.click(button('Riepilogo'));
+  expect(screen.getByRole('dialog',{name:'Riepilogo contratto'}).textContent).toContain('28/02/2027');
+  fireEvent.click(button('Annulla'));
+  expect(api.saveRentalContract).not.toHaveBeenCalled();
+});
+
 it('previews the default first month and keeps a corrected comma amount when returning to the form',async()=>{
   setup();
   fireEvent.click(await screen.findByRole('button',{name:'Contratti'}));
@@ -496,6 +555,17 @@ it('preserves the selected issuer for movement searches and filters outflows by 
   expect(screen.queryByText(/Ristampa ultima valida/)).toBeNull();
   fireEvent.click(button('Ieri'));
   expect(screen.queryByText(/Storico uscite/)).toBeNull();
+});
+
+it('distinguishes an opening balance from a numbered receipt in the handover history and detail',async()=>{
+  const fund={...slip,id:34,carry:true,code:'SI-34',handover_id:6,kind:'deposit',operator_id:6,holder_id:5};
+  const batch={id:6,sender_id:6,receipt_ids:[34],status:'received',prepared_at:'2026-12-19T13:00:00Z',cents:fund.cents};
+  api.getRentals.mockResolvedValueOnce({...adminFinance,opening_funds:[fund],receipts:[],handovers:[batch]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(screen.getByText('Storico consegne'));
+  fireEvent.click(button(/Consegna #6.*1 voce/));
+  expect(within(screen.getByRole('dialog')).getByText('1 voce')).toBeTruthy();
 });
 
 it('requires a separate exact denomination count for a handover and clears it on a mode change',async()=>{

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import { Editor, PartyEditor, partyName, unitLocation, useForm } from './RentalForms.jsx';
 import { requestKey } from '../utils/rentalReceipts.js';
 import RentalLeaseFigures, { LeaseStatus } from './RentalLeaseFigures.jsx';
 import { rentAt } from '../utils/rentalRegister.js';
+import { overlappingLeases } from '../utils/rentalContractSummary.js';
 
 const decimal = n => String(n ?? '').replace('.', ',');
 const monthLabel = m => m ? m.slice(5, 7) + '/' + m.slice(0, 4) : '—';
@@ -152,11 +153,29 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
     const result = await api.saveRentalContract(item.id, payload);
     saved(result, editing ? (price ? month : null) : payload.first_due);
   };
-  const endField = field('end_date', { type:'date', min: [item.start_date || values.start_date || '1900-01-01', item.first_due || ''].sort().at(-1), max:'9999-12-31' });
+  const warningId = useId();
+  const overlaps = action === 'create' || action === 'term'
+    ? overlappingLeases(registry.contracts, {
+        id: item.id, property_id: values.property_id,
+        start_date: editing ? item.start_date : values.start_date, end_date: values.end_date,
+      })
+    : [];
+  const conflict = overlaps.length > 0;
+  const dateProps = { type:'date', max:'9999-12-31', 'aria-describedby': conflict ? warningId : undefined };
+  const endField = <>
+    {field('end_date', { ...dateProps, min: [item.start_date || values.start_date || '1900-01-01', item.first_due || ''].sort().at(-1) })}
+    {conflict && <div id={warningId} className="rent-wide lease-conflict" role="alert">
+      <strong>{label('leaseOverlap')}</strong>
+      <ul>{overlaps.map(c => <li key={c.id}>
+        {c.start_date ? dateLabel(c.start_date) : label('leaseUnknownStart')} – {c.end_date ? dateLabel(c.end_date) : label('openEnded')}
+      </li>)}</ul>
+      {label('leaseOverlapHint')}
+    </div>}
+  </>;
   return <>
     <Editor key={action} writable={writable || (!action && !!collect)} {...{ close, label }} title={label(editing ? 'contract' : 'newContract')}
       preview={action && <ContractReview {...{action,values,item,registry,label,euro,fromBook,cutoff}} removing={Boolean(canRemove && remove)}/>}
-      save={submit} inspect={!action} blocked={!editing && (!units.length || !tenants.length)}>
+      save={submit} inspect={!action} blocked={conflict || (!editing && (!units.length || !tenants.length))}>
       {!editing ? <>
         <label className="rent-wide">{label('unit')}
           <select required value={values.property_id} onChange={e => change('property_id',e.target.value)}>
@@ -173,7 +192,7 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
           </label>
           <button type="button" className="rent-text" onClick={() => setAdding(true)}>＋ {label('newTenant')}</button>
         </div>
-        {field('start_date', { type:'date', required:true, min:'1900-01-01', max:'9999-12-31' })}
+        {field('start_date', { ...dateProps, required:true, min:'1900-01-01' })}
         {endField}
         {field('monthly_rent', { ...amountField, required:true, caption:'rentEuro', placeholder:'60,00' })}
         {field('first_due', { type:'month', min:values.start_date.slice(0,7) || '1900-01', max:values.end_date.slice(0,7) || '9999-12' })}
