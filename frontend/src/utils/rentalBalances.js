@@ -1,6 +1,6 @@
 import { openingMark } from './rentalOpening.js';
-import { matches, keyOf } from './rentalLocations.js';
-import { monthKey, monthlyPlan, sharesAt } from './rentalRegister.js';
+import { matchesUnit, keyOf, unitGroups } from './rentalLocations.js';
+import { monthKey, monthlyPlan, sharesAt, registerRows } from './rentalRegister.js';
 import { receiptIndex, totalCents } from './rentalReceipts.js';
 
 // Check the full managed intervals before filtering, including future
@@ -68,11 +68,23 @@ export function filterPositions(positions, parties, {park,building,owner,search}
       const months = [start,...(u.ownership || []).map(p=>p.month).filter(m=>m>start && m<=end)];
       if (!months.some(m=>sharesAt(u,m).some(s=>s.party_id===Number(owner)))) return [];
     }
-    if (!matches(search || '',[u.name,u.address,u.external_id,u.complex,u.building,u.unit_number,u.municipality,
+    if (!matchesUnit(search || '', u, [
       c.tenant,...(c.plates||[]),...shares.map(s=>byId.get(s.party_id))])) return [];
     const lines = owner ? position.lines.filter(l=>sharesAt(u,l.month).some(s=>s.party_id===Number(owner))) : position.lines;
     return [{ ...position, lines }];
   });
+}
+
+// The grid covers one year, balances cover all years. Resolve the match group
+// once across both, including vacant units and non-collectible contracts.
+export function registerMatches(registry, positions, year, filters, partyName) {
+  const visible = row => !filters.free || filters.free.has(row.unit.property_id);
+  const rows = registerRows(registry, year, filters, partyName).filter(visible);
+  const filtered = filterPositions(positions.filter(visible), registry.parties, filters, partyName);
+  if (!keyOf(filters.search)) return { rows, filtered };
+  const groups = unitGroups([...rows, ...filtered].map(row => row.unit), filters.search, filters.other);
+  const selected = row => groups.includes(row.unit);
+  return { groups, rows: rows.filter(selected), filtered: filtered.filter(selected) };
 }
 
 export function groupBalances(positions, select) {

@@ -1,4 +1,4 @@
-import { keyOf, matches } from './rentalLocations.js';
+import { keyOf, matchesUnit } from './rentalLocations.js';
 
 export const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 export const monthKey = (year, month) => year + '-' + String(month).padStart(2, '0');
@@ -65,8 +65,8 @@ export function registerRows(registry, year, filters, partyName) {
       (r.contract.end_date && r.contract.start_date > r.contract.end_date));
     const collisions = MONTHS.map((_, i) => contracts.filter(r => r.months[i] !== undefined).length > 1);
     if (!contracts.length) contracts.push({ contract: null, months: monthlyPlan(null, year) });
-    return contracts.filter(({ contract }) => matches(filters.search || '', [unit.name, unit.external_id,
-      unit.complex, unit.building, unit.unit_number, unit.address, unit.municipality, ...owners, contract?.tenant, ...(contract?.plates || [])]))
+    return contracts.filter(({ contract }) => matchesUnit(filters.search || '', unit,
+      [...owners, contract?.tenant, ...(contract?.plates || [])]))
       .map(({ contract, months }) => {
         if (filters.owner) months = months.map((v,i)=>includesOwner(unit,i) ? v : undefined);
         const conflict = months.some((v, i) => v !== undefined && collisions[i]);

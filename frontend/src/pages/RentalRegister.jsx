@@ -1,12 +1,12 @@
-import { prioritizeUnits } from '../utils/rentalLocations.js';
+import { ContractMatches, LeaseStatus, MatchGroups } from './RentalSearch.jsx';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { openingMark } from '../utils/rentalOpening.js';
 import { Arrears } from './RentalOverview.jsx';
-import { filterPositions, forecastLines, groupBalances } from '../utils/rentalBalances.js';
+import { filterPositions, forecastLines, groupBalances, registerMatches } from '../utils/rentalBalances.js';
 import { MONTHS, monthKey, registerRows } from '../utils/rentalRegister.js';
 import { receiptIndex, totalCents } from '../utils/rentalReceipts.js';
-import { keyOf, uniqueNames } from '../utils/rentalLocations.js';
+import { keyOf, uniqueNames, unitGroups } from '../utils/rentalLocations.js';
 import { partyName, unitLocation } from './RentalForms.jsx';
 
 function ArrearsButton({lines,contract,collect,label,period,euro,openContract,ended}) {
@@ -57,7 +57,7 @@ function YearPicker({ year, update, label }) {
 
 export default function RentalRegister({ vacancy, registry, label, open, openContract, openReceipt, openSource, writable, tab, year, setYear, search,
   park, setPark, building, setBuilding, semester, setSemester,
-  setSearch, positions, collect, profile, owner, setOwner }) {
+  setSearch, positions, collect, profile, owner, setOwner, other, setOther }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
   const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
@@ -70,17 +70,18 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
   const owners = registry.parties.filter(p => p.role !== 'tenant').sort((a,b) => partyName(a).localeCompare(partyName(b), locale));
   const register = tab === 'register';
   const report = tab === 'statements';
-  const filters = { park, building, owner, search };
-  const visible = unit => !vacancy.active || vacancy.units.has(unit.property_id);
-  const filtered = filterPositions(positions.filter(p=>visible(p.unit)),registry.parties,filters,partyName);
+  const filters = { park, building, owner, search, other, free:vacancy.active ? vacancy.units : null };
+  const results = register && registerMatches(registry, positions, year, filters, partyName);
+  const filtered = register ? results.filtered : filterPositions(positions,registry.parties,filters,partyName);
   // Use the entire contract even when the visible grid is filtered by year or owner.
   const priorByContract = new Map(positions.filter(p=>!p.ended || p.contract.end_date.slice(0,4)>String(year)).map(p=>[p.contract.id,
     p.lines.filter(l=>!l.current && l.month.slice(0,4)<String(year))]));
   const review = new Set(positions.filter(p=>p.review).map(p=>p.contract.id));
   const crossYear = tab==='contracts' && scope!=='year';
-  const rows = crossYear ? filtered.filter(p=>scope==='all' || (p.ended && p.lines.some(l=>!l.current)))
-    : registerRows(registry, year, filters, partyName).filter(row => visible(row.unit) && (register || row.contract));
-  if (register) prioritizeUnits(rows,search,row=>row.unit);
+  const candidates = register ? results.rows : crossYear ? filtered.filter(p=>scope==='all' || (p.ended && p.lines.some(l=>!l.current)))
+    : registerRows(registry, year, filters, partyName).filter(row => row.contract);
+  const groups = register ? results.groups : keyOf(search) && unitGroups(candidates.map(r=>r.unit), search, other);
+  const rows = !register && groups ? candidates.filter(r=>groups.includes(r.unit)) : candidates;
   const outsideYear = register && !rows.length && filtered.length>0;
   const endedByRow = register && endedDebts(rows,filtered,year);
   const arrears = outsideYear ? filtered.flatMap(p=>p.lines.filter(l=>!l.current)) : [];
@@ -123,7 +124,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
   }
   return <div className="rent-panel rent-register">
     <div className="rent-tools">
-      {tab==='contracts' && <select aria-label={label('contractScope')} value={scope} onChange={e=>setScope(e.target.value)}>
+      {tab==='contracts' && <select aria-label={label('contractScope')} value={scope} onChange={e=>{setOther(false); setScope(e.target.value);}}>
         <option value="year">{label('selectedYear')}</option>
         <option value="all">{label('allYears')}</option>
         <option value="ended">{label('endedDue')}</option>
@@ -142,15 +143,15 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
       <button className="ghost" type="button" onClick={() => window.print()}>{label('print')}</button>
     </div>
     <div className="rent-tools rent-filters">
-      <select aria-label={label('allParks')} value={park} onChange={e => { setPark(e.target.value); setBuilding(''); }}>
+      <select aria-label={label('allParks')} value={park} onChange={e => { setOther(false); setPark(e.target.value); setBuilding(''); }}>
         <option value="">{label('allParks')}</option>
         {parks.map(p => <option key={p} value={keyOf(p)}>{p}</option>)}
       </select>
-      <select aria-label={label('allBuildings')} value={building} onChange={e => setBuilding(e.target.value)}>
+      <select aria-label={label('allBuildings')} value={building} onChange={e => { setOther(false); setBuilding(e.target.value); }}>
         <option value="">{label('allBuildings')}</option>
         {buildings.map(b => <option key={b} value={keyOf(b)}>{b}</option>)}
       </select>
-      <select aria-label={label('allOwners')} value={owner} onChange={e => setOwner(e.target.value)}>
+      <select aria-label={label('allOwners')} value={owner} onChange={e => { setOther(false); setOwner(e.target.value); }}>
         <option value="">{label('allOwners')}</option>
         {owners.map(p => <option key={p.id} value={p.id}>{partyName(p)} · #{p.id}</option>)}
       </select>
@@ -158,8 +159,10 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
       {(park || building || owner || search || vacancy.active) && <button className="rent-text" type="button"
         onClick={() => { setPark(''); setBuilding(''); setOwner(''); setSearch(''); vacancy.reset(); }}>{label('clearFilters')}</button>}
     </div>
-    {register && registry.today && positions.length>0 && <Arrears positions={filtered} today={registry.today}
-      {...{year,collect,profile,label,openContract}}/>}
+    <MatchGroups groups={groups} label={label} onChange={setOther}/>
+    {register && registry.today && positions.length>0 && (groups
+      ? <ContractMatches key={search} positions={filtered} today={registry.today} {...{year,collect,profile,label,openContract}}/>
+      : <Arrears positions={filtered} today={registry.today} {...{year,collect,profile,label,openContract}}/>)}
     <div className="rent-register-note">
       <strong>{label(tab)} · {crossYear ? label(scope==='all'?'allYears':'endedDue') : year}
         {register && semester && ' · '+label(semester==='first'?'firstHalf':'secondHalf')}</strong>
@@ -196,6 +199,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
             <th scope="row">
               <button type="button" onClick={() => contract?.tenant_id && contract.first_due ? openContract(contract) : open(unit)}>
                 <strong>{unit.name}</strong>
+                {groups && contract && <LeaseStatus contract={contract} today={registry.today} label={label}/>}
                 {register && vacancy.badge(unit)}
                 <small>{unitLocation(unit) || unit.external_id}</small>
                 {register && !contract?.tenant_id && <span>{contract ? contract.tenant || label('unknownTenant') : label('notLinked')}</span>}

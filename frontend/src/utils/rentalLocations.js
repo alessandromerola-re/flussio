@@ -35,13 +35,31 @@ export function matches(search, fields) {
   return search.toLowerCase().trim().split(/\s+/).every(word => values.includes(word));
 }
 
-// Preserve every result and its original order inside each priority group.
-export function prioritizeUnits(items, search, unitOf = item => item) {
+// Only numeric unit identifiers have insignificant leading zeroes. A plate,
+// cadastral reference, tenant name or building containing "021" is not box 21.
+export function exactUnit(search, unit) {
   const key = keyOf(search);
-  if (!key) return items;
-  const rank = item => {
-    const unit = unitOf(item);
-    return [unit.unit_number, unit.external_id, unit.name].some(v=>keyOf(v)===key) ? 0 : 1;
-  };
-  return items.sort((a,b)=>rank(a)-rank(b));
+  if (!key) return false;
+  const number = keyOf(unit.unit_number);
+  if ([number, keyOf(unit.external_id), keyOf(unit.name)].includes(key)) return true;
+  const match = /^(?:(box|garage)\s+(?:n\.?\s*)?)?(\d+)$/.exec(key);
+  if (!match || (match[1] && unit.kind !== 'garage')) return false;
+  return number.replace(/^0+(?=\d)/, '') === match[2].replace(/^0+(?=\d)/, '');
+}
+
+export function matchesUnit(search, unit, fields) {
+  return exactUnit(search, unit) || matches(search, [unit.name, unit.external_id, unit.complex,
+    unit.building, unit.unit_number, unit.address, unit.municipality, ...fields]);
+}
+
+// Count properties once even if the register contains several leases or years.
+export function unitGroups(units, search, showOther) {
+  const exact = new Set();
+  const other = new Set();
+  for (const unit of units) {
+    (exactUnit(search, unit) ? exact : other).add(unit.property_id);
+  }
+  const secondary = Boolean(exact.size && other.size && showOther);
+  const selected = !exact.size || secondary ? other : exact;
+  return { exact: exact.size, other: other.size, secondary, includes: unit => selected.has(unit.property_id) };
 }
