@@ -227,6 +227,8 @@ const App = () => {
   const currentItem = allNavItems.find((item) => (item.icon==='rentals' && rentalSection(location.pathname)) ||
     location.pathname === item.path || location.pathname.startsWith(`${item.path}/`));
   const activeCompany = companies.find((company) => String(company.id) === String(activeCompanyId));
+  // The list saved at login can predate an administrator's role change.
+  const activeRole = String(modules.profile?.company_id) === String(activeCompanyId) ? modules.profile?.role : '';
   const userInitial = (currentUser.email || 'F').trim().charAt(0).toUpperCase();
   const showCompanySelector = companies.length > 1;
 
@@ -307,7 +309,7 @@ const App = () => {
             <details className="user-menu">
               <summary>
                 <span className="user-avatar" aria-hidden="true">{userInitial}</span>
-                <span className="user-summary-copy"><strong>{currentUser.email || t('common.user')}</strong><small>{activeCompany?.role || ''}</small></span>
+                <span className="user-summary-copy"><strong>{currentUser.email || t('common.user')}</strong><small>{activeRole}</small></span>
                 <AppIcon name="chevron" size={18} />
               </summary>
               {renderAccountControls()}
@@ -337,7 +339,7 @@ const App = () => {
                 <div className="drawer-account">
                   <div className="drawer-user">
                     <span className="user-avatar" aria-hidden="true">{userInitial}</span>
-                    <span className="user-summary-copy"><strong>{currentUser.email || t('common.user')}</strong><small>{activeCompany?.role || ''}</small></span>
+                    <span className="user-summary-copy"><strong>{currentUser.email || t('common.user')}</strong><small>{activeRole}</small></span>
                   </div>
                   {renderAccountControls()}
                 </div>

@@ -78,6 +78,20 @@ beforeEach(() => {
 });
 
 describe('App mobile-first shell', () => {
+  it('displays the verified company role on desktop and mobile after a change without another login', async () => {
+    api.getCurrentCapabilities.mockResolvedValue(moduleProfile({role:'viewer'}));
+    renderApp();
+    await screen.findByText('Dashboard content');
+    expect(screen.getByText('viewer', {selector:'small'})).toBeTruthy();
+    api.getCurrentCapabilities.mockResolvedValue(moduleProfile({role:'operatore'}));
+    fireEvent.focus(window);
+    await screen.findByText('operatore', {selector:'small'});
+    fireEvent.click(screen.getByRole('button', {name:'Apri menu account'}));
+    const drawer = screen.getByRole('dialog', {name:'Menu principale'});
+    expect(within(drawer).getByText('operatore', {selector:'small'})).toBeTruthy();
+    expect(screen.queryByText('viewer', {selector:'small'})).toBeNull();
+  });
+
   it('exposes grouped navigation and the five-item quick mobile navigation', async () => {
     renderApp();
     expect(screen.getByRole('navigation', { name: 'Navigazione rapida' })).toBeTruthy();
