@@ -56,17 +56,6 @@
   white-space: normal; overflow-wrap: anywhere; min-height: 44px;
   color: #1747ac; background: white; border: 1px solid #90abec; font-weight: 650;
 }
-.rent-sheet tbody th button.rent-prior-years {
-  display: grid; width: 100%; padding: .5rem .65rem; min-height: 44px; gap: .15rem;
-  background: #fff3da; color: #804000; font-size: .79rem; white-space: normal;
-  text-align: left; border-left: 3px solid #ce7404;
-}
-.rent-sheet tbody th button.rent-prior-years:hover { background: #ffe8b5; }
-.rent-sheet .rent-prior-years span { color: inherit; font-size: .76rem; }
-.rent-sheet tbody th button.rent-ended-debt {
-  margin-top: .25rem; background: #fff0ed; color: #842e20; border-left-color: #b4402c;
-}
-.rent-sheet tbody th button.rent-ended-debt:hover { background: #ffddd6; }
 .rent-pay-summary { border: 1px solid var(--rent-line); border-radius: .65rem; margin-top: .7rem; overflow-wrap: anywhere; }
 .rent-pay-summary dl {
   margin: 0; padding: .7rem; display: grid; gap: .65rem;
@@ -91,11 +80,6 @@
 .rent-instalments > * { padding: .65rem; background: #f1f6fc; border-radius: 8px; font-size: .9rem; }
 .rent-sheet tbody .lease-person { color: var(--rent-blue); font-weight: 600; }
 .rent-sheet thead th { text-transform: none; }
-.rent-sheet .annual-rents thead th:not(:first-child,:last-child) { text-transform: capitalize; }
-.rent-sheet .annual-rents tbody th button { padding: .35rem .55rem; gap: .1rem; }
-.rent-sheet .annual-rents tbody th .lease-person { border-top: 1px solid var(--rent-line); border-radius: 0; }
-.rent-sheet .annual-rents tbody th .lease-link { font-size: .73rem; }
-.rent-sheet .annual-rents .lease-month { min-height: 48px; }
 .rent-sheet tbody :is(.lease-person,.lease-link):hover { text-decoration: underline; }
 .rent-sheet .rent-timeline small, .rent-open-list small, .rent-op-slip button small {
   display: block; color: #53617a; margin-top: .25rem;
@@ -136,6 +120,5 @@
     min-width: 0; min-height: 0; white-space: normal; overflow-wrap: anywhere; padding: 2pt;
   }
   .rent-register .rent-sheet thead { display: table-header-group; }
-  .rent-register .annual-rents tbody .lease-month { min-height: 0; }
   .rent-operation-copy .rent-share-lines > div { break-inside: avoid; }
 }

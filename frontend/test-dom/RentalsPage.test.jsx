@@ -893,6 +893,141 @@ function searchFixture() {
     units:[garage,{...unit, property_id:9,external_id:'IMM-000009'}], contracts:[partial,former,current]};
 }
 
+it('keeps the filtered lease, annual forecast and live balance when switching layouts and semesters',async()=>{
+  api.getRentals.mockResolvedValueOnce(searchFixture());
+  setup();
+  const search=await screen.findByRole('searchbox');
+  fill(search,'021');
+  const detail=()=>screen.getByRole('region',{name:'Dettaglio della selezione'});
+  const figures=()=>Array.from(detail().querySelectorAll('dd'),n=>n.textContent.split(/\s/)[0]);
+  expect(figures()).toEqual(['70,00','770,00','70,00','910,00']);
+  expect(detail().textContent).toMatch(/Rossi Ada.*Previsto nell’anno 2026 · 840,00.*Ex conduttore · 60,00/);
+  expect(screen.getByRole('columnheader',{name:/dic/i}).getAttribute('aria-current')).toBe('date');
+  fill(screen.getByLabelText('Vista del registro'),'first');
+  expect(screen.getAllByRole('columnheader')).toHaveLength(8);
+  fireEvent.click(button('Scheda box'));
+  expect(document.querySelectorAll('.ledger-tiles .ledger-month')).toHaveLength(12);
+  expect(button(/^Rossi Ada · 12\/2026/).textContent).toMatch(/dicembre.*70,00.*Mese corrente/i);
+  expect(button(/^Rossi Ada · 11\/2026/).textContent).toContain('! Scaduto');
+  expect(figures()).toEqual(['70,00','770,00','70,00','910,00']);
+  fireEvent.click(button(/Incassa sul contratto.*Rossi Ada/));
+  const payment=within(screen.getByRole('dialog'));
+  expect(payment.getByRole('button',{name:/^2 mesi.*140,00/})).toBeTruthy();
+  expect(payment.getByRole('region',{name:'Situazione del contratto'}).textContent).toContain('12/2025');
+  fireEvent.click(button('Annulla'));
+  fireEvent.click(button(/Arretrati contratto cessato.*Ex conduttore/));
+  expect(within(screen.getByRole('dialog')).getByText('Ex conduttore')).toBeTruthy();
+  fireEvent.click(button('Annulla'));
+  fireEvent.click(button('Griglia annuale'));
+  expect(screen.getByLabelText('Vista del registro').value).toBe('first');
+  expect(search.value).toBe('021');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('selects by property and lease ID across tenant changes, including in read-only mode',async()=>{
+  const first={...lease,end_date:'2026-03-31'};
+  const next={...lease,id:32,tenant:'Altra persona',tenant_id:3,start_date:'2026-04-01',first_due:'2026-04-01'};
+  api.getRentals.mockResolvedValueOnce({...finance,contracts:[first,next]});
+  setup({role:'viewer'});
+  fireEvent.click(await screen.findByRole('button',{name:'Scheda box'}));
+  const picker=screen.getByLabelText('Immobile e contratto');
+  expect(picker.value).toBe('8/21');
+  expect(button('Riga precedente').disabled).toBe(true);
+  fireEvent.click(button('Riga successiva'));
+  expect(picker.value).toBe('8/32');
+  expect(button('Riga successiva').disabled).toBe(true);
+  expect(document.querySelectorAll('.ledger-tiles .outside')).toHaveLength(3);
+  expect(screen.queryByRole('button',{name:/Incassa sul contratto|Registra incasso/})).toBeNull();
+  fireEvent.click(button(/^Altra persona · 04\/2026/));
+  expect(screen.getByRole('dialog').textContent).toContain('Altra persona');
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Griglia annuale'));
+  expect(document.querySelector('.ledger-active').textContent).toContain('Altra persona');
+  fireEvent.click(button('Scheda box'));
+  fireEvent.click(button('Anno precedente'));
+  expect(screen.getByLabelText('Immobile e contratto').value).toBe('8/21');
+  expect(document.querySelector('.ledger-tiles .is-current')).toBeNull();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('keeps the same property across years even if the contract ends and the first visible unit is different',async()=>{
+  const second={...lease,id:32,property_id:9,start_date:'2026-03-01',first_due:'2026-03-01',end_date:'2026-09-30'};
+  const later={...unit,property_id:9,name:'Box 13',unit_number:'13',external_id:'IMM-000009'};
+  api.getRentals.mockResolvedValueOnce({...finance,units:[unit,later],contracts:[lease,second]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:/^Box 13/}));
+  fireEvent.click(button('Scheda box'));
+  fireEvent.click(button('Anno successivo'));
+  expect(screen.getByLabelText('Immobile e contratto').value).toBe('9/vacant');
+  expect(document.querySelectorAll('.ledger-tiles .outside')).toHaveLength(12);
+  expect(screen.queryByRole('button',{name:/Incassa sul contratto/})).toBeNull();
+  expect(button(/Arretrati contratto cessato.*420,00/)).toBeTruthy();
+  fireEvent.click(button('Anno precedente'));
+  expect(screen.getByLabelText('Immobile e contratto').value).toBe('9/32');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('finds unresolved opening months without charging them or blocking other rent',async()=>{
+  const state=openingState('confirmed',{'2026-10':paper,'2026-11':{state:'due',cents:6000}});
+  state.contracts[0].first_due='2026-09-01';
+  state.contracts[0].opening.cutoff='2026-12';
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fill(await screen.findByLabelText('Situazione immobili'),'unitsReview');
+  expect(button(/^Prova SRL · 09\/2026/).textContent).toContain('?');
+  fireEvent.click(button('Scheda box'));
+  expect(button(/^Prova SRL · 09\/2026/).textContent).toContain('Da verificare');
+  const detail=screen.getByRole('region',{name:'Dettaglio della selezione'});
+  expect(detail.textContent).toContain(itLabels['rentals.pendingOpeningNotice']);
+  expect(Array.from(detail.querySelectorAll('dd'),n=>n.textContent.split(/\s/)[0])).toEqual(['0,00','60,00','60,00','120,00']);
+  fireEvent.click(button(/Incassa sul contratto/));
+  const payment=within(screen.getByRole('dialog'));
+  expect(payment.getByRole('region',{name:'Situazione del contratto'}).textContent).toContain('11/2026');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('keeps receipt, paper, advance, suspended and future states separate in the card',async()=>{
+  const state=openingState('confirmed',{'2026-11':paper,'2027-01':paper});
+  state.receipts=[{...slip,snapshot:{...slip.snapshot,lines:[{month:'2026-10',cents:6000}]}}];
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Scheda box'}));
+  expect(button(/^Prova SRL · 12\/2026/).textContent).toContain('Da verificare');
+  fireEvent.click(button(/^Prova SRL · 10\/2026.*Pagato/));
+  expect(screen.getByRole('dialog',{name:'Ricevuta'}).textContent).toContain(slip.code);
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button(/^Prova SRL · 11\/2026.*Pagato su carta/));
+  expect(within(screen.getByRole('dialog')).getByText(paper.source)).toBeTruthy();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Anno successivo'));
+  expect(button(/^Prova SRL · 01\/2027/).textContent).toContain('Pagato in anticipo');
+  expect(button(/^Prova SRL · 02\/2027/).textContent).toContain('Previsto');
+  fireEvent.click(button(/^Prova SRL · 02\/2027/));
+  expect(within(screen.getByRole('dialog')).getByRole('button',{name:/^02\/2027/,pressed:true})).toBeTruthy();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('applies the property status filter to both views and to collection without falling back to partial hits',async()=>{
+  const state=searchFixture();
+  state.contracts[2]={...state.contracts[2],first_due:'2027-01-01'};
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  const search=await screen.findByRole('searchbox');
+  fill(search,'021');
+  fill(screen.getByLabelText('Situazione immobili'),'unitsCurrent');
+  expect(screen.queryByRole('table')).toBeNull();
+  fireEvent.click(button('Scheda box'));
+  expect(screen.queryByText(/Test021 SRL/)).toBeNull();
+  fireEvent.click(button('Registra incasso'));
+  const picker=within(screen.getByRole('dialog'));
+  expect(picker.getByText(itLabels['rentals.noEligibleLease'])).toBeTruthy();
+  expect(picker.queryByText(/Test021 SRL/)).toBeNull();
+  fireEvent.click(picker.getByRole('button',{name:'Chiudi finestra'}));
+  fireEvent.click(button('Azzera filtri'));
+  expect(screen.getByLabelText('Situazione immobili').value).toBe('');
+  expect(screen.getByLabelText('Immobile e contratto')).toBeTruthy();
+});
+
 it('keeps exact units and individual balances separate in the register and the collection picker',async()=>{
   api.getRentals.mockResolvedValueOnce(searchFixture());
   setup();

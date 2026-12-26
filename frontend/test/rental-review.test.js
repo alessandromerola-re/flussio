@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { balances, filterPositions, groupBalances, ownerForecast } from '../src/utils/rentalBalances.js';
+import { balances, filterPositions, groupBalances, ownerForecast, registerMatches } from '../src/utils/rentalBalances.js';
 import { oldestDue, receiptIndex, totalCents, yearOptions } from '../src/utils/rentalReceipts.js';
 import { registerRows } from '../src/utils/rentalRegister.js';
 import { cashHistory, cashTotals, ownerStatement, paymentRange, receiptTotals, searchReceipts } from '../src/utils/rentalReview.js';
@@ -22,6 +22,21 @@ const receipt = (id,contract_id,months) => ({ id,contract_id,code:'R-'+id,method
 const receipts = [receipt(1,1,['2024-06','2024-07','2024-08','2024-09']),receipt(2,2,['2024-06','2024-07']),
   {...receipt(3,2,['2024-08']),reversed:true}];
 const registry = { today:'2026-12-19', contracts:[a,b], parties:[{id:4},{id:5}], units, receipts };
+
+test('opening review follows visible months, ownership and effective receipts',()=>{
+  const match=(status,receipts=[],owner='')=>{
+    const opening={status,cutoff:'2024-09',entries:{'2024-07':{state:'paid'},'2024-08':{state:'due'}}};
+    const state={...registry,contracts:[{...b,opening}],receipts};
+    return registerMatches(state,balances(state),2024,{balanceFilter:'unitsReview',owner},p=>String(p.id)).rows.length;
+  };
+  const june=receipt(7,2,['2024-06']);
+  assert.equal(match('confirmed'),1);
+  assert.equal(match('confirmed',[],'5'),0);
+  assert.equal(match('confirmed',[june]),0);
+  assert.equal(match('confirmed',[{...june,reversed:true}]),1);
+  assert.equal(match('draft',[],'5'),1);
+  assert.equal(match('cancelled'),0);
+});
 
 test('completed months, reversals, rates and one-off changes survive a future register year',()=>{
   const positions=balances(registry);
