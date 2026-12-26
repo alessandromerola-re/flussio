@@ -67,14 +67,18 @@
   margin-top: .25rem; background: #fff0ed; color: #842e20; border-left-color: #b4402c;
 }
 .rent-sheet tbody th button.rent-ended-debt:hover { background: #ffddd6; }
-.rent-pay-summary { border: 1px solid var(--rent-line); border-radius: .65rem; margin-block: .7rem; }
+.rent-pay-summary { border: 1px solid var(--rent-line); border-radius: .65rem; margin-top: .7rem; overflow-wrap: anywhere; }
 .rent-pay-summary dl {
   margin: 0; padding: .7rem; display: grid; gap: .65rem;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr));
+  grid-template-columns: repeat(3,minmax(0,1fr));
 }
 .rent-pay-summary dt { color: #52657c; font-size: .82rem; }
 .rent-pay-summary dd { margin: .15rem 0 0; font-weight: 650; }
 .rent-pay-summary .has-debt dd { color: #a33a0a; }
+.rent-pay-summary .rent-open-total dd { color: var(--rent-blue); }
+@media (max-width: 640px) {
+  .rent-pay-summary dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 .rent-pay-summary details { padding: .65rem; border-top: 1px solid var(--rent-line); overflow-wrap: anywhere; }
 .rent-pay-summary summary { cursor: pointer; color: #1747ac; }
 .rent-open-list { padding: 0 1rem 1rem; }
