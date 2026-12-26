@@ -1,0 +1,47 @@
+.rent-report, .rent-report-paper { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rent-report .rent-tools { justify-content: flex-start; gap: .65rem; align-items: flex-end; }
+.rent-report .rent-tools > :is(label, select) { flex: 1 1 12rem; min-width: 0; max-width: 100%; }
+.rent-report .rent-tools label { display: grid; gap: .35rem; font-size: .88rem; color: #435979; }
+.rent-report .rent-tools input[type=month] { width: 100%; box-sizing: border-box; }
+.rent-report .rent-note, .rent-report > .rent-warning { margin: .75rem 1.15rem; }
+.rent-report-metrics {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .8rem;
+  margin: .5rem 1rem; padding: 1rem; background: #edf4fe; border-radius: .75rem;
+}
+.rent-report-metrics dt { font-size: .85rem; color: #425779; }
+.rent-report-metrics dd { margin: .25rem 0 0; font-size: 1.12rem; font-weight: 680; }
+.rent-report-metrics div:last-child dd { color: #174caf; }
+.rent-report details { padding-inline: 1.15rem; border-top: 1px solid var(--rent-line); }
+.rent-report details[open] { padding-bottom: .95rem; }
+.rent-report details .rent-report-metrics { margin-inline: 0; }
+.rent-report summary { display: flex; align-items: center; gap: 1rem; padding-block: .85rem; cursor: pointer; }
+.rent-report summary:hover { background: #f7faff; }
+.rent-report summary::-webkit-details-marker { display:none; }
+.rent-report summary > span:first-child { flex: 1; }
+.rent-report summary > b { text-align: right; min-width: 6rem; color: #173c85; }
+.rent-report summary::after { content: '+'; color: var(--rent-blue); font-weight: 700; }
+.rent-report details[open] summary::after { content: '−'; }
+.rent-report small { display: block; color: #52657d; margin-top: .3rem; }
+.rent-report-source { margin-top: .85rem; border-top: 1px solid #dfe6ef; padding: .55rem 0; }
+.rent-report-source button.rent-text { text-align: left; padding: .25rem 0; }
+.rent-report-source table { width: 100%; border-collapse: collapse; margin-block: .6rem; }
+.rent-report-source :is(th,td) { text-align: right; padding: .48rem .4rem; border-bottom: 1px solid #e8edf5; }
+.rent-report-source th { color: #435979; font-size: .88em; }
+.rent-report-source th:first-child { text-align: left; }
+.rent-report-source td:last-child { font-weight: 650; }
+@media screen and (max-width: 680px) {
+  .rent-report-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rent-report summary { display: grid; grid-template-columns: 1fr auto auto; gap: .55rem; }
+  .rent-report summary > span:first-child { grid-column: 1 / -1; }
+  .rent-report summary::after { justify-self: end; }
+  .rent-report-source { overflow-x: auto; }
+  .rent-report-source table { font-size: .84rem; min-width: 28rem; }
+}
+@media print {
+  .rent-report-paper .rent-report-metrics { margin: 3mm 0; padding: 2mm; border: 1px solid #dfe6ef; }
+  .rent-report-paper .rent-report-metrics dd { font-size: 11pt; }
+  .rent-report-source { break-inside: avoid; }
+  .rent-report-source small { display: block; }
+  .rent-report-source :is(tr,thead) { break-inside: avoid; }
+  .rent-report-source :is(th,td) { padding: 1.4mm; }
+}

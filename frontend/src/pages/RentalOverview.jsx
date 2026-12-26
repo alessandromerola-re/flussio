@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { groupBalances } from '../utils/rentalBalances.js';
 import { receiptTotals } from '../utils/rentalReview.js';
+import RentalLeaseFigures, { LeaseStatus } from './RentalLeaseFigures.jsx';
 import { balance, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
 import { partyName, unitLocation } from './RentalForms.jsx';
 
@@ -88,19 +89,21 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
     {owned.length>0 && <p>{label('units')} · {owned.map(u=>u.name).join(', ')}</p>}
     {rows.length>0 && <div className="payment-total">{label('allArrears')}
       <strong>{euro(totalCents(rows.flatMap(p=>p.lines.filter(l=>!l.current))))}</strong></div>}
-    {rows.map(({unit,contract:c,lines,review})=>{
+    {rows.map(position=>{
+      const {unit,contract:c,lines,review}=position;
       const documents = receipts.filter(r=>r.contract_id===c.id && !r.carry);
       const totals = receiptTotals(documents);
-      const deposits = receipts.filter(r=>r.contract_id===c.id && r.kind==='deposit' && !r.reversed);
       const overdue = lines.filter(l=>!l.current);
       return <section className="rent-profile" key={c.id}>
         <div className="rent-line"><strong>{unit.name} · {unitLocation(unit)}</strong>
           {c.first_due && <button className="rent-text" onClick={()=>openContract(c)}>{label('openContract')}</button>}
         </div>
-        <p>{c.start_date && dayLabel(c.start_date)} – {c.end_date ? dayLabel(c.end_date) : label('openEnded')}</p>
+        <p><LeaseStatus contract={c} today={registry.today} label={label}/> {c.start_date && dayLabel(c.start_date)} – {c.end_date ? dayLabel(c.end_date) : label('openEnded')}</p>
+        <p>{label('first_due')} · {c.first_due ? monthLabel(c.first_due) : '—'} · {label('initialRent')} · {c.monthly_rent==null ? '—' : euro(Math.round(Number(c.monthly_rent)*100))}</p>
         <p>{label('plateShort')} · {c.plates?.join(', ') || '—'}</p>
         <p>{label('keys_given')} · {c.keys_given ?? '—'} · {label('remotes_given')} · {c.remotes_given ?? '—'}</p>
-        <p>{label('depositShort')} · {euro(Math.round(Number(c.deposit || 0)*100))} · {label('held')} · {euro(deposits.reduce((s,r)=>s+balance(r),0))}</p>
+        <p>{label('depositShort')} · {euro(Math.round(Number(c.deposit || 0)*100))}</p>
+        <RentalLeaseFigures {...{registry,label,position}}/>
         {review ? <p className="rent-warning">{label('toCheck')}</p> : <>
           {overdue.length>0 && <details>
             <summary>{label('allArrears')} · {overdue.length} {label('periods')} · {euro(totalCents(overdue))}</summary>

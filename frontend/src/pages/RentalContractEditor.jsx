@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import { Editor, PartyEditor, partyName, unitLocation, useForm } from './RentalForms.jsx';
 import { requestKey } from '../utils/rentalReceipts.js';
+import RentalLeaseFigures, { LeaseStatus } from './RentalLeaseFigures.jsx';
 import { rentAt } from '../utils/rentalRegister.js';
 
 const decimal = n => String(n ?? '').replace('.', ',');
@@ -25,13 +26,59 @@ function Equipment({ field, label }) {
 
 function Summary({ item, label, euro }) {
   return <dl className="rent-wide lease-summary">
-    <div><dt>{label('period')}</dt><dd>{dateLabel(item.start_date)} – {item.end_date ? dateLabel(item.end_date) : label('openEnded')}</dd></div>
+    <div><dt>{label('leaseStart')}</dt><dd>{dateLabel(item.start_date)}</dd></div>
+    <div><dt>{label('leaseEnd')}</dt><dd>{item.end_date ? dateLabel(item.end_date) : label('openEnded')}</dd></div>
     <div><dt>{label('first_due')}</dt><dd>{monthLabel(item.first_due)}</dd></div>
     <div><dt>{label('initialRent')}</dt><dd>{euro(item.monthly_rent)}</dd></div>
     <div><dt>{label('depositShort')}</dt><dd>{euro(item.deposit)}</dd></div>
-    <div><dt>{label('plateShort')}</dt><dd>{item.plates.join(', ') || '—'}</dd></div>
+    <div><dt>{label('plateShort')}</dt><dd>{item.plates?.join(', ') || '—'}</dd></div>
     <div><dt>{label('equipment')}</dt><dd>{item.keys_given} · {item.remotes_given}</dd></div>
   </dl>;
+}
+
+function ContractReview({ action, values, item, registry, label, euro, fromBook, cutoff, removing }) {
+  const creating=action==='create';
+  const unit=registry.units.find(u=>u.property_id===Number(values.property_id));
+  const tenant=registry.parties.find(p=>p.id===Number(values.tenant_id));
+  const proposed = creating ? {...values, first_due:values.first_due || values.start_date.slice(0,7)} : {...item};
+  if (creating || action==='details') Object.assign(proposed,{
+    plates:toPlates(values.plateList), deposit:values.deposit || 0,
+    keys_given:values.keys_given || 0, remotes_given:values.remotes_given || 0,
+  });
+  if (action==='term') proposed.end_date=values.end_date;
+  const price = action==='rate' || action==='exception';
+  let previous, next;
+  if (price) {
+    const prices=item.prices.filter(p=>p.kind!==action || p.month!==values.month);
+    if (!removing) prices.push({month:values.month,kind:action,amount:values.amount.replace(',','.')});
+    previous=rentAt(item,values.month,action==='exception');
+    next=rentAt({...item,prices},values.month,action==='exception');
+  }
+  return <>
+    <div className="rent-wide lease-title">
+      <strong>{tenant ? partyName(tenant)+' · #'+tenant.id : item.tenant}</strong>
+      <span>{unit && unitTitle(unit)}</span>
+      <b>{label(creating ? 'newContract' : 'action_'+action)}</b>
+    </div>
+    <Summary item={proposed} {...{label,euro}}/>
+    {creating && proposed.first_due>values.start_date.slice(0,7) &&
+      <p className="rent-wide rent-warning">{label('excludedMonths')}</p>}
+    {creating && fromBook && <p className="rent-wide rent-note">
+      <b>{label('openingCutoff')} · {monthLabel(cutoff)}</b> · {label('openingDraftHint')}
+    </p>}
+    {action==='term' && <p className="rent-wide rent-note">
+      {label('leaseEnd')} · {item.end_date ? dateLabel(item.end_date) : label('openEnded')} → {values.end_date ? dateLabel(values.end_date) : label('openEnded')}
+    </p>}
+    {price && <div className="rent-wide lease-title">
+      <b>{label('from_'+action)} {monthLabel(values.month)}</b>
+      <span>{label('priorAmount')} · {euro(previous/100)}</span>
+      <strong>{label('leaseUpdatedRent')} · {euro(next/100)}</strong>
+      {removing && <span>{label('undo_'+action)}</span>}
+      <small>{label(action+'Hint')}</small>
+    </div>}
+    {!creating && <div className="rent-wide lease-title">{label('reason')} · {values.reason}</div>}
+    <p className="rent-wide rent-note">{label('leaseReviewNote')}</p>
+  </>;
 }
 
 function History({ item, label, euro, locale }) {
@@ -60,10 +107,10 @@ function History({ item, label, euro, locale }) {
   </details>;
 }
 
-export default function RentalContractEditor({ registry, setRegistry, label, item, close, saved, writable, selectedMonth, collect }) {
+export default function RentalContractEditor({ registry, setRegistry, label, item, position, close, saved, writable, selectedMonth, collect }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
-  const euro = value => new Intl.NumberFormat(locale, { style:'currency', currency:'EUR' }).format(Number(value));
+  const euro = value => new Intl.NumberFormat(locale, { style:'currency', currency:'EUR' }).format(Number(String(value ?? 0).replace(',','.')));
   const editing = Boolean(item.id);
   const [fromBook,setFromBook]=useState(false);
   const [cutoff,setCutoff]=useState('2027-01');
@@ -105,9 +152,10 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
     const result = await api.saveRentalContract(item.id, payload);
     saved(result, editing ? (price ? month : null) : payload.first_due);
   };
-  const endField = field('end_date', { type:'date', min: item.start_date || values.start_date || '1900-01-01', max:'9999-12-31' });
+  const endField = field('end_date', { type:'date', min: [item.start_date || values.start_date || '1900-01-01', item.first_due || ''].sort().at(-1), max:'9999-12-31' });
   return <>
     <Editor key={action} writable={writable || (!action && !!collect)} {...{ close, label }} title={label(editing ? 'contract' : 'newContract')}
+      preview={action && <ContractReview {...{action,values,item,registry,label,euro,fromBook,cutoff}} removing={Boolean(canRemove && remove)}/>}
       save={submit} inspect={!action} blocked={!editing && (!units.length || !tenants.length)}>
       {!editing ? <>
         <label className="rent-wide">{label('unit')}
@@ -146,18 +194,20 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
       </> : <>
         <div className="rent-wide lease-title">
           <strong>{item.tenant}</strong>
+          <div><LeaseStatus contract={item} today={registry.today} label={label}/></div>
           <span>{unitTitle(registry.units.find(u => u.property_id === item.property_id))}</span>
           {selectedMonth && <b>{monthLabel(selectedMonth)} · {euro(rentAt(item,selectedMonth)/100)}</b>}
         </div>
         {!action && <>
           {collect && <button className="rent-wide rent-primary" type="button" onClick={collect}>{label('collect')}</button>}
+          <RentalLeaseFigures {...{registry,label,position}}/>
           <Summary {...{ item,label,euro }} />
           {writable && <div className="rent-wide lease-actions">
             {['rate', ...(manager ? ['exception'] : []), 'term', 'details'].map(key =>
               <button type="button" key={key} className={key === 'rate' && !collect ? 'rent-primary' : 'ghost'}
                 onClick={() => choose(key)}>{label('action_' + key)}</button>)}
           </div>}
-          {item.prices.length > 0 && <div className="rent-wide lease-prices">
+          {item.prices?.length > 0 && <div className="rent-wide lease-prices">
             <h3>{label('priceSchedule')}</h3>
             {item.prices.map(p => <div key={p.kind+p.month}>
               <span>{label('from_' + p.kind)} {monthLabel(p.month)}</span>
@@ -165,7 +215,7 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
               {writable && manager && <button className="rent-text" type="button" onClick={() => choose(p.kind,p.month)}>{label('editPrice')}</button>}
             </div>)}
           </div>}
-          <History {...{ item,label,euro,locale }} />
+          {item.history && <History {...{ item,label,euro,locale }} />}
         </>}
         {action && <>
           <div className="rent-wide rent-line">

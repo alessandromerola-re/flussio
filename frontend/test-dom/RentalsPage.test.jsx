@@ -262,6 +262,26 @@ const lease = { id: 21, revision: 1, property_id: 8, tenant_id: 2, tenant: 'Prov
   start_date: '2022-05-10', first_due: '2024-06-01', end_date: null, monthly_rent:'60.00',
   deposit:'120.00', plates:['AA123BB'], keys_given:2, remotes_given:1, prices:[], history:[] };
 
+it('previews the default first month and keeps a corrected comma amount when returning to the form',async()=>{
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Contratti'}));
+  fireEvent.click(button('Nuovo contratto'));
+  const dialog=()=>within(screen.getByRole('dialog'));
+  fill(dialog().getByLabelText(itLabels['rentals.tenant']),'2');
+  fill(dialog().getByLabelText(itLabels['rentals.start_date']),'2026-03-19');
+  fill(dialog().getByLabelText(itLabels['rentals.rentEuro']),'85,50');
+  fireEvent.click(button('Riepilogo'));
+  expect(dialog().getByText('03/2026')).toBeTruthy();
+  expect(dialog().getByText(/85,50/)).toBeTruthy();
+  fireEvent.click(button('Modifica'));
+  expect(dialog().getByLabelText(itLabels['rentals.rentEuro']).value).toBe('85,50');
+  fill(dialog().getByLabelText(itLabels['rentals.rentEuro']),'90,50');
+  fireEvent.click(button('Riepilogo'));
+  expect(dialog().getByText(/90,50/)).toBeTruthy();
+  fireEvent.click(button('Annulla'));
+  expect(api.saveRentalContract).not.toHaveBeenCalled();
+});
+
 it('opens a new agreement with a historical start and separates the deposit from the plan', async () => {
   setup();
   fireEvent.click(await screen.findByRole('button', { name:'Contratti' }));
@@ -278,7 +298,14 @@ it('opens a new agreement with a historical start and separates the deposit from
   fill(input('keys_given'),'2');
   fill(input('remotes_given'),'1');
   api.saveRentalContract.mockResolvedValueOnce({ ...registry,contracts:[lease],saved_id:21 });
-  fireEvent.click(modal.getByRole('button',{name:'Salva'}));
+  fireEvent.click(modal.getByRole('button',{name:'Riepilogo'}));
+  expect(api.saveRentalContract).not.toHaveBeenCalled();
+  const review=within(screen.getByRole('dialog',{name:'Riepilogo contratto'}));
+  expect(review.getByText('10/05/2022')).toBeTruthy();
+  expect(review.getByText('06/2024')).toBeTruthy();
+  expect(review.getByText(/restano fuori dal registro/)).toBeTruthy();
+  expect(review.getByText('AA123BB')).toBeTruthy();
+  fireEvent.click(review.getByRole('button',{name:'Conferma e salva'}));
   await screen.findByText('Contratto salvato. Registro aggiornato.');
   expect(api.saveRentalContract).toHaveBeenCalledWith(undefined,expect.objectContaining({
     property_id:8,tenant_id:'2',start_date:'2022-05-10',end_date:null,first_due:'2024-06',monthly_rent:'60',
@@ -301,7 +328,12 @@ it('opens a cell on its month, exposes the manager option and sends a revision w
   fill(modal.getByLabelText('Motivo della modifica'),'Accordo');
   api.saveRentalContract.mockResolvedValueOnce({ ...registry,contracts:[{ ...lease,revision:2,
     prices:[{month:year+'-06',amount:'30.00',kind:'exception'}] }] });
-  fireEvent.click(modal.getByRole('button',{name:'Salva'}));
+  fireEvent.click(modal.getByRole('button',{name:'Riepilogo'}));
+  expect(api.saveRentalContract).not.toHaveBeenCalled();
+  const review=within(screen.getByRole('dialog',{name:'Riepilogo contratto'}));
+  expect(review.getByText(/Canone dopo la modifica · 30,00/)).toBeTruthy();
+  expect(review.getByText(/Motivo della modifica · Accordo/)).toBeTruthy();
+  fireEvent.click(review.getByRole('button',{name:'Conferma e salva'}));
   await screen.findByText('30 *');
   expect(api.saveRentalContract).toHaveBeenCalledWith(21,expect.objectContaining({
     revision:1,action:'exception',amount:'30',month:year+'-06',reason:'Accordo',
@@ -578,6 +610,86 @@ async function openHome(state,path='/real-estate/rentals') {
   render(<MemoryRouter initialEntries={[path]}><RentalsPage /></MemoryRouter>);
   await screen.findByRole('button',{name:'Registro'});
 }
+
+it('filters arrears by status and building and returns from the right lease without losing the selection',async()=>{
+  await openHome({...homeState(),contracts:[{...lease,end_date:'2024-08-31'}]});
+  fireEvent.click(button('Rendiconti'));
+  fireEvent.click(button('Morosità'));
+  const panel=within(screen.getByRole('region',{name:'Morosità'}));
+  expect(panel.getByText('Prova SRL · Box 12')).toBeTruthy();
+  fill(panel.getByLabelText('Tutti gli stati'),'active');
+  expect(panel.queryByText('Prova SRL · Box 12')).toBeNull();
+  fill(panel.getByLabelText('Tutti gli stati'),'ended');
+  fill(panel.getByLabelText(itLabels['rentals.allBuildings']),'a/1');
+  fireEvent.click(panel.getByText('Prova SRL · Box 12'));
+  expect(panel.getByText(/08\/2024 · 60,00/)).toBeTruthy();
+  fireEvent.click(button('Apri contratto'));
+  expect(within(screen.getByRole('dialog')).getByText('Prova SRL')).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Chiudi'}));
+  expect(panel.getByLabelText('Tutti gli stati').value).toBe('ended');
+});
+
+it('prints only one owner and selected months, combines accounts and opens receipts in read-only mode',async()=>{
+  const bank={...slip,id:15,code:'BANK-15',account_id:2,method:'bank',snapshot:{...slip.snapshot,account:'Banca'}};
+  const line=month=>({month,share:'50',gross:3000,expense:0,cents:3000});
+  const due={owner_id:1,receipt_id:9,account_id:1,cents:6000,lines:[line('2024-06'),line('2024-07')]};
+  await openHome({...homeState(),receipts:[{...slip,account_id:1},bank],owner_due:[due,{...due,receipt_id:15,account_id:2},{...due,owner_id:2}]});
+  fireEvent.click(button('Rendiconti'));
+  fireEvent.click(button('Rendiconto periodico'));
+  fill(screen.getByLabelText('Competenza dal mese'),'2024-07');
+  fill(screen.getByLabelText('Al mese'),'2024-06');
+  expect(screen.getByRole('alert').textContent).toContain('mese finale');
+  fill(screen.getByLabelText('Al mese'),'2024-07');
+  const heading=screen.getByText('Test Ada · #1',{selector:'strong'});
+  fireEvent.click(heading);
+  const group=within(heading.closest('details'));
+  expect(group.getByText(/Residuo cassa 30,00.*Residuo banca 30,00/)).toBeTruthy();
+  fireEvent.click(group.getByRole('button',{name:/BANK-15/}));
+  const dialog=within(screen.getByRole('dialog'));
+  expect(dialog.queryByRole('button',{name:'Storna ricevuta'})).toBeNull();
+  fireEvent.click(dialog.getByRole('button',{name:'Chiudi'}));
+  let sheet;
+  const print=vi.spyOn(window,'print').mockImplementation(()=>{sheet=document.querySelector('.rent-print-sheet').textContent;});
+  try { fireEvent.click(group.getByRole('button',{name:'Stampa rendiconto'})); }
+  finally { print.mockRestore(); }
+  for(const text of ['Test Ada','60,00','BANK-15','07/2024','50%']) expect(sheet).toContain(text);
+  expect(sheet).not.toContain('06/2024');
+  expect(sheet).not.toContain('Prova SRL · #2');
+  expect(document.querySelector('.rent-print-sheet')).toBeNull();
+  expect(api.rentalOutflow).not.toHaveBeenCalled();
+});
+
+it('keeps owner reports out of the operator view',async()=>{
+  await openHome({...homeState(),manage_cash:false,can_adjust_month:false});
+  fireEvent.click(button('Rendiconti'));
+  for(const name of ['Morosità','Rendiconto periodico','Versamenti ai proprietari']) {
+    expect(screen.queryByRole('button',{name})).toBeNull();
+  }
+});
+
+it('shows actual rent, outstanding months and held deposit in both the lease and the tenant profile',async()=>{
+  const contract={...lease,first_due:'2026-10-01',prices:[{kind:'rate',month:'2026-11',amount:'80'}]};
+  const receipts=[
+    {...slip,cents:6000,snapshot:{...slip.snapshot,lines:[{month:'2026-10',cents:6000}]}},
+    {...slip,id:15,cents:10000,kind:'deposit',balance_cents:9000},
+    {...slip,id:16,reversed:true},
+  ];
+  api.getRentals.mockResolvedValueOnce({...finance,contracts:[contract],receipts});
+  setup({role:'viewer'});
+  fireEvent.click(await screen.findByRole('button',{name:'Anagrafiche 2'}));
+  fireEvent.click(screen.getByText('Prova SRL'));
+  const check=()=>{
+    const facts=within(screen.getByRole('dialog')).getByText('Canoni incassati in Flussio').closest('section');
+    expect(facts.textContent).toMatch(/Canone corrente 12\/2026.*80,00/);
+    expect(facts.textContent).toMatch(/Cauzione in custodia90,00/);
+    expect(facts.textContent).toMatch(/Flussio60,00/);
+    expect(facts.textContent).toMatch(/Residuo a oggi 19\/12\/2026160,00/);
+  };
+  check();
+  fireEvent.click(button('Apri contratto'));
+  check();
+  expect(within(screen.getByRole('dialog')).queryByText('Varia canone')).toBeNull();
+});
 
 it('opens the manager dashboard and drills down to a read-only receipt, the account and the register',async()=>{
   await openHome(homeState());
@@ -1727,7 +1839,11 @@ it('opens a protected draft directly from the new lease dialog',async()=>{
   fireEvent.click(input('openingFromBook'));
   expect(input('openingCutoff').value).toBe('2027-01');
   api.saveRentalContract.mockResolvedValueOnce({...openingState('draft',{}),saved_id:21});
-  fireEvent.click(modal.getByRole('button',{name:'Salva'}));
+  fireEvent.click(modal.getByRole('button',{name:'Riepilogo'}));
+  expect(api.saveRentalContract).not.toHaveBeenCalled();
+  const review=within(screen.getByRole('dialog',{name:'Riepilogo contratto'}));
+  expect(review.getByText(/Primo mese in Flussio · 01\/2027/)).toBeTruthy();
+  fireEvent.click(review.getByRole('button',{name:'Conferma e salva'}));
   const draft=within(await screen.findByRole('dialog',{name:'Situazione iniziale'}));
   expect(draft.getByLabelText('Anno').value).toBe('2024');
   expect(api.saveRentalContract.mock.calls[0][1].opening).toMatchObject({cutoff:'2027-01',company_id:7});

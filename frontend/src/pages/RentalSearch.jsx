@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { dayLabel, euro, totalCents } from '../utils/rentalReceipts.js';
 import { unitLocation } from './RentalForms.jsx';
 import { Arrears } from './RentalOverview.jsx';
+import { LeaseStatus, leaseStatus } from './RentalLeaseFigures.jsx';
+export { LeaseStatus };
 
 export function MatchGroups({ groups, label, onChange }) {
   if (!groups?.exact) return null;
@@ -17,22 +19,11 @@ export function MatchGroups({ groups, label, onChange }) {
   </div>;
 }
 
-function status(contract, today) {
-  if (!contract.start_date || !today || (contract.end_date && contract.end_date < contract.start_date)) return 'toCheck';
-  if (contract.end_date && contract.end_date < today) return 'ended';
-  return contract.start_date > today ? 'futureLease' : 'activeLease';
-}
-
-export function LeaseStatus({ contract, today, label }) {
-  const state = status(contract, today);
-  return <b className={'rent-lease-status '+state}>{label(state)}</b>;
-}
-
 // Use the company date, not the year being browsed or the device clock.
 export function ContractMatches({ positions, today, label, choose, ...detail }) {
   const [expanded, setExpanded] = useState(null);
   const priority = {activeLease:0, futureLease:1, ended:2, toCheck:3};
-  const rank = p => p.review ? priority.toCheck : priority[status(p.contract, today)];
+  const rank = p => p.review ? priority.toCheck : priority[leaseStatus(p.contract, today)];
   const ordered = [...positions].sort((a,b)=>rank(a)-rank(b) ||
     (b.contract.start_date || '').localeCompare(a.contract.start_date || ''));
   if (!ordered.length) return null;

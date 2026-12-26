@@ -142,7 +142,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
             <th scope="row">
               <button type="button" onClick={() => contract?.tenant_id && contract.first_due ? openContract(contract) : open(unit)}>
                 <strong>{unit.name}</strong>
-                {groups && contract && <LeaseStatus contract={contract} today={registry.today} label={label}/>}
+                {(groups || tab==='contracts') && contract && <LeaseStatus contract={contract} today={registry.today} label={label}/>}
                 <small>{unitLocation(unit) || unit.external_id}</small>
                 {search && !!contract?.plates?.length && <small>{contract.plates.join(', ')}</small>}
                 {contract?.tenant_id && contract.first_due && <small className="lease-link">{label('openContract')}</small>}

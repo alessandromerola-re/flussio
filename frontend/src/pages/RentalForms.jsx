@@ -27,13 +27,19 @@ export function useForm(initial, label) {
   return { values, change, field, patch: values => setValues(old => ({ ...old, ...values })) };
 }
 
-export function Editor({ title, writable, close, save, label, children, blocked = false, inspect = false }) {
+export function Editor({ title, writable, close, save, label, children, blocked = false, inspect = false, preview }) {
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(event) {
     event.preventDefault();
     event.stopPropagation();
     if (busy || blocked || inspect || !writable) return;
+    if (preview && !checking) {
+      setChecking(true);
+      return;
+    }
+    if (checking && (event.type !== 'click' || event.detail > 1)) return;
     setBusy(true);
     setError('');
     try {
@@ -43,14 +49,22 @@ export function Editor({ title, writable, close, save, label, children, blocked 
       setBusy(false);
     }
   }
-  return <Modal isOpen title={title} onClose={close} className="rent-modal" closeOnOverlay={false} dismissible={!busy}>
-    <h2>{title}</h2>
+  return <Modal key={String(checking)} isOpen title={checking ? label('contractReview') : title} onClose={close} className="rent-modal" closeOnOverlay={false} dismissible={!busy}>
+    <h2>{checking ? label('contractReview') : title}</h2>
     <form onSubmit={submit}>
-      <fieldset disabled={busy || !writable} className="rent-fields">{children}</fieldset>
+      <fieldset disabled={busy || !writable} className="rent-fields">{checking ? preview : children}</fieldset>
       {error && <p className="rent-warning" role="alert">{label(error)}</p>}
       <div className="modal-actions">
         <button className="ghost" type="button" onClick={close} disabled={busy}>{label(writable && !inspect ? 'cancel' : 'close')}</button>
-        {writable && !inspect && <button className="rent-primary" type="submit" disabled={busy || blocked}>{label(busy ? 'saving' : 'save')}</button>}
+        {checking && <button type="button" className="ghost" disabled={busy}
+          onClick={()=>{setChecking(false); setError('');}}>{label('backPayment')}</button>}
+        {writable && !inspect && (checking ?
+          <button type="button" className="rent-primary" onClick={submit} disabled={busy || blocked}>
+            {label(busy ? 'saving' : 'confirmLease')}
+          </button> :
+          <button className="rent-primary" type="submit" disabled={busy || blocked}>
+            {label(busy ? 'saving' : preview ? 'continuePayment' : 'save')}
+          </button>)}
       </div>
     </form>
   </Modal>;
