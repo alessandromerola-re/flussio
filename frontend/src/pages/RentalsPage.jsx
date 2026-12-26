@@ -22,6 +22,7 @@ import '../styles/rentals.css';
 import RentalSettlements from './RentalSettlements.jsx';
 import { OperationDialog, OutflowForm } from './RentalOutflows.jsx';
 import '../styles/rentalReceipts.css';
+import '../styles/rentalTill.css';
 import '../styles/rentalSettlements.css';
 import '../styles/rentalOverview.css';
 import '../styles/rentalLedger.css';
@@ -275,7 +276,7 @@ export default function RentalsPage({brandLogoUrl}) {
           <span aria-hidden="true">＋</span> {label('newContract')}
         </button> :
         <button className="rent-primary" type="button" onClick={() => show({})}>{label('newUnit')}</button>)}
-      {canCollect && (tab==='register' || financial) &&
+      {canCollect && (tab==='register' || tab==='receipts') &&
         <button type="button" className="rent-primary" onClick={()=>setPayment(tab==='register'
           ? {year, filters:{search,park,building,owner,other,balanceFilter,free:onlyFree ? free : null}} : {})}>{label('collect')}</button>}
       {registry && writable && (showList || (tab === 'register' && !canCollect)) && <button className="rent-primary" type="button" onClick={() => show({})}>
@@ -306,7 +307,7 @@ export default function RentalsPage({brandLogoUrl}) {
         {tab==='opening' ? <RentalOpening canPost={canPost} initial={shortcut} {...{registry,label,writable,positions,search,setSearch,setRegistry}} openReceipt={setReceipt} /> :
         showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner,refreshConflict}} writable={canPost} editUnit={show}
           shortcut={shortcut} open={setReceipt} saved={recorded}/> :
-        financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut }} writable={canPost} open={setReceipt}
+        financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut,collect }} writable={canPost} open={setReceipt}
           spend={()=>setOutflow({kind:'expense'})}
           saved={(data,msg='operatorSaved')=>{setRegistry(data);setMessage(msg);}} /> : showList ? <div className="rent-panel">
           <div className="rent-tools">

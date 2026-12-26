@@ -4,7 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { balances, filterPositions, groupBalances, ownerForecast, registerMatches } from '../src/utils/rentalBalances.js';
 import { oldestDue, receiptIndex, totalCents, yearOptions } from '../src/utils/rentalReceipts.js';
 import { registerRows } from '../src/utils/rentalRegister.js';
-import { cashHistory, cashTotals, ownerStatement, paymentRange, receiptTotals, searchReceipts } from '../src/utils/rentalReview.js';
+import { cashHistory, cashTotals, inWindow, issueWindow, latestReceipt, ownerStatement, paymentRange, receiptTotals, searchReceipts } from '../src/utils/rentalReview.js';
+import { countCash } from '../src/utils/rentalCashCount.js';
 
 const a = { id:1, property_id:10, tenant_id:3, start_date:'2022-05-01', first_due:'2024-06-01',
   end_date:'2026-02-28', plates:['AA123BB'], monthly_rent:'60', prices:[
@@ -22,6 +23,37 @@ const receipt = (id,contract_id,months) => ({ id,contract_id,code:'R-'+id,method
 const receipts = [receipt(1,1,['2024-06','2024-07','2024-08','2024-09']),receipt(2,2,['2024-06','2024-07']),
   {...receipt(3,2,['2024-08']),reversed:true}];
 const registry = { today:'2026-12-19', contracts:[a,b], parties:[{id:4},{id:5}], units, receipts };
+
+test('issue dates use company days and inclusive periods across New Year, leap days and DST',()=>{
+  const yesterday=day=>issueWindow(day,{period:'yesterday'}).start;
+  assert.equal(yesterday('2027-01-01'),'2026-12-31');
+  assert.equal(yesterday('2024-03-01'),'2024-02-29');
+  assert.equal(yesterday('2026-03-30'),'2026-03-29');
+  assert.equal(yesterday('2026-10-26'),'2026-10-25');
+  assert.equal(inWindow('2026-12-19',issueWindow(null,{period:'today'})),false);
+  const range=(from,to)=>issueWindow(null,{period:'period',from,to});
+  const days=['2026-12-18','2026-12-19','2026-12-20','2026-12-21'];
+  assert.deepEqual(days.filter(d=>inWindow(d,range(days[1],days[2]))),days.slice(1,3));
+  assert.equal(inWindow(days[1],range(days[2],days[1])),false);
+  assert.equal(inWindow(days[1],range('',days[1])),false);
+});
+
+test('latest receipt is selected by issue day then id, ignoring voids and opening funds',()=>{
+  const base=receipts[0];
+  const skip=[{...base,id:99,reversed:true},{...base,id:101,carry:true}];
+  assert.equal(latestReceipt(skip),null);
+  const later={...base,id:12};
+  assert.equal(latestReceipt([...skip,base,later,{...base,id:70,issued_on:'2024-07-31'}]),later);
+});
+
+test('cash counts distinguish blank, zero, invalid inputs and exact euro cents',()=>{
+  assert.deepEqual(countCash({500:''}),{invalid:false,total:null});
+  assert.deepEqual(countCash({500:'0'}),{invalid:false,total:0});
+  assert.equal(countCash({50000:'1',5000:'2',200:'1',50:'3',10:'2',5:'1',2:'3',1:'2'}).total,60383);
+  for (const bad of ['-1','1,2','1.5','1e2','10000000',' ']) {
+    assert.deepEqual(countCash({100:'1',1:bad}),{invalid:true,total:null});
+  }
+});
 
 test('opening review follows visible months, ownership and effective receipts',()=>{
   const match=(status,receipts=[],owner='')=>{
