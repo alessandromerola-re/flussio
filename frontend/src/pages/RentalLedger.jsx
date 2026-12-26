@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { MONTHS, monthKey } from '../utils/rentalRegister.js';
-import { dayLabel, monthLabel, receiptIndex, totalCents } from '../utils/rentalReceipts.js';
+import { dayLabel, monthLabel, totalCents } from '../utils/rentalReceipts.js';
 import { openingMark } from '../utils/rentalOpening.js';
 import { groupBalances } from '../utils/rentalBalances.js';
 import { unitLocation } from './RentalForms.jsx';
@@ -81,6 +81,7 @@ function Summary({row, position, previous, year, today, label, money, collect, o
       </div>
     </div>
     {position?.review && <p className="rent-check">{label(position.reason || 'toCheck')}</p>}
+    {row.pendingOpening && <p className="rent-check">{label('pendingOpeningNotice')}</p>}
     {known && <>
       {owner && <small>{label('fullBalance')}</small>}
       <dl>{metrics.map(([name,items])=><div key={name}>
@@ -96,7 +97,7 @@ function Summary({row, position, previous, year, today, label, money, collect, o
   </section>;
 }
 
-export default function RentalLedger({rows, registry, positions, filtered, year, semester, byUnit, selectedRow,
+export default function RentalLedger({rows, registry, positions, filtered, paid, year, semester, byUnit, selectedRow,
   setSelectedRow, label, locale, euro, search, groups, vacancy, owner, collect, open, openContract, openReceipt, openSource, profile, writable}) {
   const {today} = registry;
   const current = today?.slice(0,7);
@@ -104,7 +105,6 @@ export default function RentalLedger({rows, registry, positions, filtered, year,
   const decimal = new Intl.NumberFormat(locale,{maximumFractionDigits:2});
   const short = new Intl.DateTimeFormat(locale,{month:'short'});
   const long = new Intl.DateTimeFormat(locale,{month:'long'});
-  const paid = receiptIndex(registry.receipts);
   const positionsById = new Map(positions.map(p=>[p.contract.id,p]));
   const ended = endedDebts(rows,filtered,year);
   const visible = MONTHS.filter(m=>byUnit || !semester || (semester==='first' ? m<=6 : m>6));

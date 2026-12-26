@@ -126,7 +126,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
       </div>}
     </div> : !rows.length ? <div className="rent-empty" role="status">{label(vacancy.active || search || park || building || owner || balanceFilter || crossYear ? 'noResults' :
       register ? 'noUnits' : !report && !hasUnits ? 'addUnitFirst' : 'noContracts')}</div> : register ?
-      <RentalLedger {...{rows,registry,positions,filtered,year,semester,byUnit,selectedRow,setSelectedRow,
+      <RentalLedger paid={results.paid} {...{rows,registry,positions,filtered,year,semester,byUnit,selectedRow,setSelectedRow,
         label,locale,euro,search,groups,vacancy,owner,collect,open,openReceipt,openSource,openContract,profile,writable}}/> :
       <div className="rent-sheet" tabIndex={0} role="region" aria-label={label(tab)}>
       <table>

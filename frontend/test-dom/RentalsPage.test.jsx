@@ -967,6 +967,25 @@ it('keeps the same property across years even if the contract ends and the first
   expect(api.collectRent).not.toHaveBeenCalled();
 });
 
+it('finds unresolved opening months without charging them or blocking other rent',async()=>{
+  const state=openingState('confirmed',{'2026-10':paper,'2026-11':{state:'due',cents:6000}});
+  state.contracts[0].first_due='2026-09-01';
+  state.contracts[0].opening.cutoff='2026-12';
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fill(await screen.findByLabelText('Situazione immobili'),'unitsReview');
+  expect(button(/^Prova SRL · 09\/2026/).textContent).toContain('?');
+  fireEvent.click(button('Scheda box'));
+  expect(button(/^Prova SRL · 09\/2026/).textContent).toContain('Da verificare');
+  const detail=screen.getByRole('region',{name:'Dettaglio della selezione'});
+  expect(detail.textContent).toContain(itLabels['rentals.pendingOpeningNotice']);
+  expect(Array.from(detail.querySelectorAll('dd'),n=>n.textContent.split(/\s/)[0])).toEqual(['0,00','60,00','60,00','120,00']);
+  fireEvent.click(button(/Incassa sul contratto/));
+  const payment=within(screen.getByRole('dialog'));
+  expect(payment.getByRole('region',{name:'Situazione del contratto'}).textContent).toContain('11/2026');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
 it('keeps receipt, paper, advance, suspended and future states separate in the card',async()=>{
   const state=openingState('confirmed',{'2026-11':paper,'2027-01':paper});
   state.receipts=[{...slip,snapshot:{...slip.snapshot,lines:[{month:'2026-10',cents:6000}]}}];

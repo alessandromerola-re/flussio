@@ -11,6 +11,7 @@
   "rentals.unitsArrears": "With arrears",
   "rentals.unitsCurrent": "Current month outstanding",
   "rentals.unitsReview": "With data to check",
+  "rentals.pendingOpeningNotice": "The balance excludes draft and unresolved months from the opening records.",
   "rentals.previousRow": "Previous row",
   "rentals.nextRow": "Next row",
   "rentals.chooseRow": "Unit and lease",

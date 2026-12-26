@@ -11,6 +11,7 @@
   "rentals.unitsArrears": "Con arretrati",
   "rentals.unitsCurrent": "Mese corrente aperto",
   "rentals.unitsReview": "Con dati da verificare",
+  "rentals.pendingOpeningNotice": "I mesi in bozza o da verificare nella situazione iniziale sono esclusi dal residuo.",
   "rentals.previousRow": "Riga precedente",
   "rentals.nextRow": "Riga successiva",
   "rentals.chooseRow": "Immobile e contratto",
