@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
-import { balance, euro, periods } from '../utils/rentalReceipts.js';
+import { balance, cashCountLabel, euro, periods } from '../utils/rentalReceipts.js';
 import { countCash } from '../utils/rentalCashCount.js';
 import { Denominations } from './RentalCashCount.jsx';
 
@@ -13,7 +13,8 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
   const [busy,setBusy] = useState(false);
   const items = batch ? receipts.filter(r=>ids.includes(r.id)) : receipts;
   const net = r=>batch?.net_lines?.[r.id] ?? balance(r);
-  const total = batch ? batch.cents : items.filter(r=>ids.includes(r.id)).reduce((sum,r)=>sum+net(r),0);
+  const selected = batch ? items : items.filter(r=>ids.includes(r.id));
+  const total = batch ? batch.cents : selected.reduce((sum,r)=>sum+net(r),0);
   const manual = /^\d{1,10}([.,]\d{1,2})?$/.test(actual) ? Math.round(Number(actual.replace(',','.'))*100) : null;
   const counted = quantities ? countCash(quantities).total : manual;
   const title = batch ? label('handover')+' #'+batch.id : label('prepare');
@@ -50,7 +51,7 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
         <b>{euro(net(r))}</b>
       </div>)}
     </div>
-    <div className="payment-total">{ids.length} {label(items.some(r=>r.carry)?'carryItems':ids.length===1?'receipt':'receipts')} <strong>{euro(total)}</strong></div>
+    <div className="payment-total">{ids.length} {label(cashCountLabel(ids.length,selected.some(r=>r.carry)))} <strong>{euro(total)}</strong></div>
     {pending && canReceive && <>
       <button className="rent-text" type="button" disabled={busy} aria-pressed={!!quantities}
         onClick={()=>{setActual('');setQuantities(quantities ? null : {});}}>
@@ -87,9 +88,10 @@ export default function RentalHandovers({ registry, writable, label, open, saved
   if (!prepare && !handovers.length && !collect && !spend) return null;
   const log = handovers.map(batch=>{
     const first = receipts.find(r=>r.id===batch.receipt_ids[0]);
+    const includesOpening = receipts.some(r=>r.carry && batch.receipt_ids.includes(r.id));
     return <button className="payment-option" key={batch.id} onClick={()=>setDialog({batch})}>
       <strong>{first?.operator_name} · {euro(batch.cents)} · {label('batch_'+batch.status)}</strong>
-      <small>{label('handover')} #{batch.id} · {new Date(batch.prepared_at).toLocaleDateString('it-IT',{timeZone:'Europe/Rome'})} · {batch.receipt_ids.length} {label(receipts.some(r=>r.carry && batch.receipt_ids.includes(r.id))?'carryItems':batch.receipt_ids.length===1?'receipt':'receipts')}</small>
+      <small>{label('handover')} #{batch.id} · {new Date(batch.prepared_at).toLocaleDateString('it-IT',{timeZone:'Europe/Rome'})} · {batch.receipt_ids.length} {label(cashCountLabel(batch.receipt_ids.length,includesOpening))}</small>
     </button>;
   });
   return <>

@@ -557,6 +557,17 @@ it('preserves the selected issuer for movement searches and filters outflows by 
   expect(screen.queryByText(/Storico uscite/)).toBeNull();
 });
 
+it('distinguishes an opening balance from a numbered receipt in the handover history and detail',async()=>{
+  const fund={...slip,id:34,carry:true,code:'SI-34',handover_id:6,kind:'deposit',operator_id:6,holder_id:5};
+  const batch={id:6,sender_id:6,receipt_ids:[34],status:'received',prepared_at:'2026-12-19T13:00:00Z',cents:fund.cents};
+  api.getRentals.mockResolvedValueOnce({...adminFinance,opening_funds:[fund],receipts:[],handovers:[batch]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(screen.getByText('Storico consegne'));
+  fireEvent.click(button(/Consegna #6.*1 voce/));
+  expect(within(screen.getByRole('dialog')).getByText('1 voce')).toBeTruthy();
+});
+
 it('requires a separate exact denomination count for a handover and clears it on a mode change',async()=>{
   const pending={id:3,sender_id:6,receipt_ids:[9],status:'pending',prepared_at:'2026-12-19T13:00:00Z',cents:12000};
   const state={...adminFinance,receipts:[{...slip,operator_id:6,operator_name:'Leo Test',handover_id:3,pending:true}],

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Operations, ShareLines, useOutflow } from './RentalOutflows.jsx';
 import { partyName } from './RentalForms.jsx';
-import { balance, dayLabel, euro, periods, totalCents } from '../utils/rentalReceipts.js';
+import { balance, cashCountLabel, dayLabel, euro, periods, totalCents } from '../utils/rentalReceipts.js';
 import { ownerStatement } from '../utils/rentalReview.js';
 import RentalTotals, { ReceiptAmount } from './RentalTotals.jsx';
 import Modal from '../components/Modal.jsx';
@@ -119,7 +119,7 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
       {[...groups.values()].map(g=><button type="button" key={g.key} className="payment-option"
         onClick={()=>setSelected(g)}>
         <strong>{g.owner} · {euro(totalCents(g.rows))} ›</strong>
-        <small>{g.account} · {g.rows.length} {label(g.rows.some(r=>receipts.get(r.receipt_id)?.carry)?'carryItems':g.rows.length===1?'receipt':'receipts')}</small>
+        <small>{g.account} · {g.rows.length} {label(cashCountLabel(g.rows.length,g.rows.some(r=>receipts.get(r.receipt_id)?.carry)))}</small>
       </button>)}
     </div>
     {costsOnly.map(row=>{
