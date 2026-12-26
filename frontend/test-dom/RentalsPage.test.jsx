@@ -337,6 +337,7 @@ it('collects older months once after review and hides the private counter on the
   const select = within(screen.getByRole('dialog'));
   fireEvent.click(select.getByRole('button',{name:/Prova SRL/}));
   const modal = within(screen.getByRole('dialog'));
+  fireEvent.click(modal.getByRole('button',{name:'Selezione manuale'}));
   expect(modal.getByRole('button',{name:/^06\/2024/}).getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(modal.getByRole('button',{name:/^07\/2024/}));
   fireEvent.click(button(/Riepilogo · 120/));
@@ -436,6 +437,7 @@ it('uses Italian month labels and collects a deposit separately with two print c
   setup();
   fireEvent.click(await screen.findByRole('button',{name:'Registra incasso'}));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/Prova SRL/}));
+  fireEvent.click(button('Selezione manuale'));
   expect(button(/^06\/2024/).textContent).toMatch(/giu/i);
   fireEvent.click(button('Cauzione'));
   fill(screen.getByLabelText('Cauzione da incassare (€)'),'121');
@@ -548,6 +550,134 @@ const decemberState={...finance,today:'2026-12-23',contracts:[
   {...lease,first_due:'2025-12-01',monthly_rent:'70.00'}
 ]};
 
+async function openQuick(state, tenant=/Prova SRL.*Box 12/) {
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Registra incasso'}));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:tenant}));
+  return within(screen.getByRole('dialog'));
+}
+
+it('keeps quick choices on box 021 separate from the former lease and posts only after review',async()=>{
+  const state=searchFixture();
+  const pay=await openQuick(state,/In corso.*Rossi Ada/);
+  const summary=pay.getByRole('region',{name:'Situazione del contratto'});
+  expect(summary.textContent).toMatch(/840,00.*12 mensilità.*12\/2025.*Canone corrente70,00.*Mese corrente.*12\/2026.*70,00.*Totale aperto.*910,00/);
+  expect(pay.getByRole('button',{name:/^1 mese.*70,00/,pressed:true})).toBeTruthy();
+  expect(pay.queryByLabelText('Anno')).toBeNull();
+  fireEvent.click(button(/^2 mesi.*140,00/));
+  expect(pay.getByText('12/2025, 01/2026')).toBeTruthy();
+  fireEvent.click(button(/^Solo arretrati.*840,00/));
+  expect(pay.getByText('12/2025, 01–11/2026')).toBeTruthy();
+  fireEvent.click(button(/^Tutto a oggi.*910,00/));
+  expect(pay.getByText('12/2025, 01–12/2026')).toBeTruthy();
+  expect(pay.queryByRole('status')).toBeNull();
+  fireEvent.click(button(/Riepilogo · 910/));
+  expect(pay.getByText('12/2025')).toBeTruthy();
+  expect(pay.getByText('12/2026')).toBeTruthy();
+  expect(pay.queryByText('01/2027')).toBeNull();
+  expect(api.collectRent).not.toHaveBeenCalled();
+  fireEvent.click(button('Modifica'));
+  fireEvent.click(button(/^2 mesi/));
+  fill(pay.getByLabelText('Modalità di pagamento'),'bank');
+  fireEvent.click(button(/Riepilogo · 140/));
+  expect(api.collectRent).not.toHaveBeenCalled();
+  api.collectRent.mockRejectedValueOnce({code:'RENTAL_ALREADY_PAID'});
+  fireEvent.click(button(/Conferma incasso · 140/));
+  expect(api.collectRent).toHaveBeenCalledTimes(1);
+  expect(api.collectRent).toHaveBeenCalledWith(expect.objectContaining({
+    contract_id:41,months:['2025-12','2026-01'],cents:14000,method:'bank',account_id:2
+  }));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.collectRent).toHaveBeenCalledTimes(1);
+});
+
+it('reviews the whole open balance at historical rates before posting a single receipt',async()=>{
+  const state=newYearState();
+  const lines=[{month:'2025-02',cents:6000},{month:'2026-10',cents:7000},{month:'2027-01',cents:8000}];
+  const receipt={...slip,id:31,issued_on:state.today,cents:21000,snapshot:{...slip.snapshot,lines}};
+  const pay=await openQuick(state);
+  api.collectRent.mockResolvedValueOnce({...state,receipt_id:31,receipts:[...state.receipts,receipt]});
+  fireEvent.click(button(/^Tutto a oggi.*210,00/));
+  fireEvent.click(button(/Riepilogo · 210/));
+  expect(pay.queryByRole('alert')).toBeNull();
+  expect(api.collectRent).not.toHaveBeenCalled();
+  const submit=button(/Conferma incasso · 210/);
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await screen.findByRole('dialog',{name:'Ricevuta'});
+  expect(api.collectRent).toHaveBeenCalledTimes(1);
+  expect(api.collectRent).toHaveBeenCalledWith({
+    contract_id:21,revision:1,months:['2025-02','2026-10','2027-01'],cents:21000,
+    method:'cash',account_id:1,request_key:expect.any(String)
+  });
+});
+
+it('blocks quick totals above the receipt limit without truncating the selection',async()=>{
+  const pay=await openQuick({...finance,contracts:[{...lease,first_due:'2026-11-01',monthly_rent:'5000000000'}]});
+  expect(pay.getByRole('button',{name:/^2 mesi/}).disabled).toBe(true);
+  expect(pay.getByText(/supera il limite per ricevuta/)).toBeTruthy();
+  expect(pay.getByRole('button',{name:/^1 mese/,pressed:true}).disabled).toBe(false);
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('uses historical rates, skips paper and review months and keeps advances manual',async()=>{
+  const pay=await openQuick(newYearState());
+  fireEvent.click(button(/^2 mesi.*130,00/));
+  expect(pay.getByText('02/2025, 10/2026')).toBeTruthy();
+  fireEvent.click(button(/^Tutto a oggi.*210,00/));
+  expect(pay.getByText('02/2025, 10/2026, 01/2027')).toBeTruthy();
+  fireEvent.click(button('Cauzione'));
+  expect(pay.queryByRole('region',{name:'Dai mesi più vecchi'})).toBeNull();
+  fireEvent.click(button('Canoni'));
+  fireEvent.click(button('Selezione manuale'));
+  fill(pay.getByLabelText('Anno'),'2027');
+  fireEvent.click(pay.getByRole('button',{name:/^02\/2027/}));
+  expect(button(/Riepilogo · 290/)).toBeTruthy();
+  fireEvent.click(button(/^1 mese.*60,00/));
+  expect(pay.getByText('02/2025',{selector:'small'})).toBeTruthy();
+  expect(button(/Riepilogo · 60/)).toBeTruthy();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('skips paid and zero months and retains an exception in a quick two-month receipt',async()=>{
+  const c={...lease,first_due:'2026-09-01',prices:[
+    {kind:'exception',month:'2026-09',amount:'45.25'},
+    {kind:'exception',month:'2026-10',amount:'0'}
+  ]};
+  const paid={...slip,snapshot:{...slip.snapshot,lines:[{month:'2026-11',cents:6000}]}};
+  const pay=await openQuick({...finance,contracts:[c],receipts:[paid]});
+  fireEvent.click(button(/^2 mesi.*105,25/));
+  expect(pay.getByText('09/2026, 12/2026')).toBeTruthy();
+  fireEvent.click(button(/Riepilogo · 105,25/));
+  expect(pay.queryByRole('alert')).toBeNull();
+  expect(pay.getByText('09/2026').parentNode.textContent).toContain('45,25');
+  expect(pay.getByText('12/2026').parentNode.textContent).toContain('60,00');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('does not propose a future payment when the current month is the only one due',async()=>{
+  const pay=await openQuick({...finance,contracts:[{...lease,first_due:'2026-12-01'}]});
+  expect(pay.getByRole('region',{name:'Situazione del contratto'}).textContent)
+    .toMatch(/0,00.*Primo mese aperto12\/2026.*Totale aperto.*60,00/);
+  expect(pay.queryByRole('button',{name:/^2 mesi/})).toBeNull();
+  expect(pay.getByRole('button',{name:/^1 mese.*60,00/,pressed:true})).toBeTruthy();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('leaves a fully settled lease unselected and still allows a manual advance',async()=>{
+  const current={...slip,snapshot:{...slip.snapshot,lines:[{month:'2026-12',cents:6000}]}};
+  const pay=await openQuick({...finance,contracts:[{...lease,first_due:'2026-12-01'}],receipts:[current]});
+  expect(pay.getByRole('region',{name:'Situazione del contratto'}).textContent).toMatch(/Pagato.*Totale aperto.*0,00/);
+  expect(pay.queryByRole('region',{name:'Dai mesi più vecchi'})).toBeNull();
+  expect(button(/Riepilogo · 0,00/).disabled).toBe(true);
+  expect(pay.getByRole('button',{name:/^12\/2026/}).disabled).toBe(true);
+  fill(pay.getByLabelText('Anno'),'2027');
+  fireEvent.click(pay.getByRole('button',{name:/^01\/2027/}));
+  expect(button(/Riepilogo · 60/).disabled).toBe(false);
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
 async function openJanuary() {
   setup();
   fill(await screen.findByRole('combobox',{name:'Anno'}),'2027');
@@ -657,7 +787,7 @@ it('opens the earliest outstanding month directly and keeps deposits separate',a
   expect(pay.getByRole('button',{name:/^02\/2025/,pressed:true})).toBeTruthy();
   expect(pay.queryByRole('status')).toBeNull();
   fireEvent.click(pay.getByRole('button',{name:'Cauzione'}));
-  expect(pay.queryByText('Primo arretrato')).toBeNull();
+  expect(pay.queryByText('Primo mese aperto')).toBeNull();
 });
 
 it('requires an explicit override in January and keeps it off both printed copies',async()=>{
@@ -784,9 +914,11 @@ it('keeps exact units and individual balances separate in the register and the c
   expect(picker.getByRole('searchbox').value).toBe('Box 021');
   expect(picker.queryByText(/Test021 SRL/)).toBeNull();
   fireEvent.click(picker.getByRole('button',{name:/Cessato.*Ex conduttore/}));
+  fireEvent.click(button('Selezione manuale'));
   expect(screen.getByRole('button',{name:/^08\/2024/,pressed:true})).toBeTruthy();
   fireEvent.click(button('Cambia contratto'));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/In corso.*Rossi Ada/}));
+  fireEvent.click(button('Selezione manuale'));
   expect(screen.getByRole('button',{name:/^12\/2025/,pressed:true})).toBeTruthy();
   fireEvent.click(button('Annulla'));
   expect(search.value).toBe('Box 021');
@@ -1012,6 +1144,12 @@ it('allows exactly 120 selected instalments and blocks a 121st before review',as
   fireEvent.click(await screen.findByRole('button',{name:'Registra incasso'}));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:/Prova SRL/}));
   const payment=within(screen.getByRole('dialog'));
+  expect(payment.getByRole('button',{name:/Tutto a oggi/}).disabled).toBe(true);
+  expect(payment.getByRole('button',{name:/Solo arretrati/}).disabled).toBe(false);
+  fireEvent.click(payment.getByRole('button',{name:/Solo arretrati/}));
+  expect(payment.getByText(/Mesi selezionati · 120/)).toBeTruthy();
+  fireEvent.click(payment.getByRole('button',{name:/^1 mese/}));
+  fireEvent.click(payment.getByRole('button',{name:'Selezione manuale'}));
   fill(payment.getByLabelText('Anno'),'2033');
   fireEvent.click(payment.getByRole('button',{name:/^12\/2033/}));
   fireEvent.click(payment.getByRole('button',{name:/Seleziona mesi aperti/}));
