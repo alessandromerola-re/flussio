@@ -1,14 +1,14 @@
 import { CapabilityRoute } from './modules/ModuleNotice.jsx';
 import { lazy } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { rentalPaths } from './utils/rentalPaths.js';
+import { rentalHome, rentalPaths } from './utils/rentalPaths.js';
 
 import LoginPage from './pages/LoginPage.jsx';
 import { can, isRecurringEnabled } from './utils/permissions.js';
 
 function RentalsRedirect() {
   const {search,hash}=useLocation();
-  return <Navigate to={{pathname:rentalPaths.register,search,hash}} replace />;
+  return <Navigate to={{pathname:rentalHome,search,hash}} replace />;
 }
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
@@ -41,7 +41,7 @@ const routes = ({ setTokenState, token, moduleFeedback, onBrandingChanged, brand
     element: token ? <MovementsPage /> : <Navigate to="/login" replace />,
   },
   ...['/immobiliare/locazioni','/real-estate'].map(path=>({path,element:<RentalsRedirect />})),
-  ...Object.values(rentalPaths).map(path=>({
+  ...[rentalHome,...Object.values(rentalPaths)].map(path=>({
     path,
     element: token ? <CapabilityRoute capability="properties"><RentalsPage brandLogoUrl={brandLogoUrl} /></CapabilityRoute> : <Navigate to="/login" replace />,
   })),

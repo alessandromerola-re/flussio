@@ -75,9 +75,12 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
   </Modal>;
 }
 
-export default function RentalHandovers({ registry, writable, label, open, saved, collect, spend }) {
-  const [dialog,setDialog] = useState(null);
+export default function RentalHandovers({ registry, writable, label, open, saved, collect, spend, initial }) {
   const { receipts=[],handovers=[],operator_id,can_adjust_month:manager,can_collect } = registry;
+  const [dialog,setDialog] = useState(()=>{
+    const batch=handovers.find(h=>h.id===initial && h.status==='pending');
+    return manager && batch ? {batch} : null;
+  });
   const available = receipts.filter(r=>r.method==='cash' && r.operator_id===operator_id && !r.handover_id &&
     !r.reversed && !r.pending && balance(r)>0 && !r.settled);
   const prepare = writable && !manager && can_collect && available.length>0;

@@ -18,11 +18,23 @@ const capabilities = ['properties'];
 // A single consistent snapshot for the company. Never infer ownership from
 // properties.contact_id, which may instead identify a tenant or caretaker.
 async function registry(db, company, user, internal=false) {
+  const canAdjustMonth = await canAdjust(db, user);
+  const review = !internal && canAdjustMonth && !!user.is_super_admin;
   const result = await db.query(`
     SELECT
       $1::int AS company_id,
       (SELECT name FROM companies WHERE id=$1) AS company_name,
       (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date::text AS today,
+      -- Independent, company-scoped ledger evidence for the manager. Do not
+      -- expose unrelated transactions or full balances of mixed-use accounts.
+      CASE WHEN $4::boolean THEN COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id',t.id,'code',t.rental_code,'type',t.type,'cents',(t.amount_total*100)::bigint,
+        'entries',COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'account_id',a.id,'method',a.type,'direction',ta.direction,'cents',(ta.amount*100)::bigint))
+          FROM transaction_accounts ta JOIN accounts a ON a.id=ta.account_id AND a.company_id=$1
+          WHERE ta.transaction_id=t.id),'[]'::jsonb)) ORDER BY t.id DESC)
+        FROM transactions t WHERE t.company_id=$1 AND t.rental_code IS NOT NULL),'[]'::jsonb)
+      END AS rental_postings,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'sender_id',sender_id,'status',status,
         'receipt_ids',receipt_ids,'net_lines',net_lines,'prepared_at',prepared_at,'resolved_by',resolved_by,
         'resolved_name',(SELECT ${operatorNameSql} FROM users u LEFT JOIN rental_operators o
@@ -114,8 +126,9 @@ async function registry(db, company, user, internal=false) {
         FROM properties p WHERE p.company_id=$1 AND p.is_active
           AND NOT EXISTS (SELECT 1 FROM rental_units u WHERE u.company_id=$1 AND u.property_id=p.id)
         ), '[]'::jsonb) AS available
-  `, [company,user.user_id,!!user.is_super_admin]);
-  const state=financialView({ ...result.rows[0], ...await operators(db,company,user), can_adjust_month: await canAdjust(db, user) });
+  `, [company,user.user_id,!!user.is_super_admin,review]);
+  const state=financialView({ ...result.rows[0], ...await operators(db,company,user), can_adjust_month: canAdjustMonth });
+  if (!review) delete state.rental_postings;
   if (internal) return state;
   state.opening_funds=state.receipts.filter(r=>r.carry);
   state.receipts=state.receipts.filter(r=>!r.carry);

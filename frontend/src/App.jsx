@@ -3,7 +3,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import routes from './routes.jsx';
-import { rentalPaths, rentalSection } from './utils/rentalPaths.js';
+import { rentalHome, rentalSection } from './utils/rentalPaths.js';
 import {
   api,
   clearToken,
@@ -216,7 +216,7 @@ const App = () => {
       { id: 'core', label: t('nav.firstNote'), items: core },
       ...(modules.can('properties', 'read') ? [{
         id: 'real-estate', label: t('rentals.realEstate'),
-        items: [{ path: rentalPaths.register, label: t('rentals.title'), icon: 'rentals' }],
+        items: [{ path: rentalHome, label: t('rentals.title'), icon: 'rentals' }],
       }] : []),
       ...(administration.length ? [{ id: 'admin', label: t('nav.administration'), items: administration }] : []),
     ];

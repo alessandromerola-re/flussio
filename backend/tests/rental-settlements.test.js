@@ -158,10 +158,18 @@ test('multiple bank receipts settle only once and the operator cannot see the ma
   assert.equal(posted.status,201);
   assert.equal(posted.body.outflows[0].items.length,2);
   assert.equal(posted.body.outflows[0].cents,7200);
+  const payment=posted.body.outflows[0];
+  assert.deepEqual(posted.body.rental_postings.find(p=>p.id===payment.movement_id),{
+    id:payment.movement_id,code:payment.code,type:'expense',cents:7200,
+    entries:[{account_id:bank,method:'bank',direction:'out',cents:7200}],
+  });
+  assert.equal(pay.body.rental_postings,undefined);
+  assert.deepEqual((await request('',null,boss,'GET',other)).body.rental_postings,[]);
   assert.equal((await out(batch)).status,200);
   assert.equal((await out({...batch,request_key:nonce()})).status,409);
   assert.equal(await balance(bank),48);
   const scoped=(await request()).body;
+  assert.equal(scoped.rental_postings,undefined);
   assert.ok(scoped.outflows.length>0 && scoped.outflows.every(o=>o.actor_id===operator));
   assert.deepEqual(scoped.owner_due,[]);
   assert.equal(scoped.receipts[0].balance_cents,2400);

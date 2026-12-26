@@ -245,7 +245,7 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
       </RentalTotals>
       {!multiple && count}
     </div>
-    <RentalHandovers {...{registry,label,writable,open}} saved={data=>saved(data,'batchSaved')}
+    <RentalHandovers {...{registry,label,writable,open}} initial={shortcut?.batchId} saved={data=>saved(data,'batchSaved')}
       collect={personal && collect} spend={canSpend && spend}/>
     {multiple && <div className="cash-cards">
       {owners.map(([id,name])=>{

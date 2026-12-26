@@ -257,8 +257,11 @@ function Reconciliation({rows,registry,label}) {
   </section>;
 }
 
-export default function RentalCarryovers({positions,registry,label,canPost,setRegistry,openReceipt}) {
-  const [dialog,setDialog]=useState(null);
+export default function RentalCarryovers({positions,registry,label,canPost,setRegistry,openReceipt,initial}) {
+  const [dialog,setDialog]=useState(()=>{
+    const row=registry.carryovers?.find(c=>c.id===initial);
+    return row ? {row,key:row.id} : null;
+  });
   const [status,setStatus]=useState('');
   const [search,setSearch]=useState('');
   const [report,setReport]=useState(false);

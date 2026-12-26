@@ -12,6 +12,7 @@ import { balances } from '../utils/rentalBalances.js';
 import { cashHistory } from '../utils/rentalReview.js';
 import { monthLabel } from '../utils/rentalReceipts.js';
 import { ManagerOverview, PartyProfile } from './RentalOverview.jsx';
+import RentalDashboard from './RentalDashboard.jsx';
 import RentalOpening, { OpeningSource } from './RentalOpening.jsx';
 import { vacantUnits } from '../utils/rentalRegister.js';
 import RentalRegister from './RentalRegister.jsx';
@@ -26,6 +27,7 @@ import '../styles/rentalTill.css';
 import '../styles/rentalSettlements.css';
 import '../styles/rentalOverview.css';
 import '../styles/rentalLedger.css';
+import '../styles/rentalDashboard.css';
 
 const sections = Object.keys(rentalPaths);
 
@@ -95,7 +97,9 @@ export default function RentalsPage({brandLogoUrl}) {
   const [attempt, setAttempt] = useState(0);
   const navigate = useNavigate();
   const {pathname} = useLocation();
-  const tab = rentalSection(pathname) || 'register';
+  const manager = registry?.can_adjust_month && registry.manage_cash && Array.isArray(registry.owner_due);
+  const section = rentalSection(pathname) || 'register';
+  const tab = section==='home' || section==='overview' ? (manager?'overview':'register') : section;
   const [year, setYear] = useState(null);
   const [park,setPark] = useState('');
   const [building,setBuilding] = useState('');
@@ -286,7 +290,7 @@ export default function RentalsPage({brandLogoUrl}) {
     {loadError ? <div role="alert">{label('loadError')} <button type="button" onClick={() => setAttempt(n => n + 1)}>{label('retry')}</button></div>
       : !registry ? <p role="status">{label('loading')}</p> : <>
         <div className="rent-tabs rent-sections" role="group" aria-label={label('title')}>
-          {sections.map(key => <button key={key} type="button" aria-pressed={tab === key}
+          {sections.filter(key=>key!=='overview' || manager).map(key => <button key={key} type="button" aria-pressed={tab === key}
             onClick={() => switchTab(key)}>
             {label(key)}
             {['units','parties'].includes(key) && <span>{registry[key].length}</span>}
@@ -298,13 +302,16 @@ export default function RentalsPage({brandLogoUrl}) {
           : message.startsWith('RENTAL_')
           ? <p role="alert" className="rent-warning">{label(message)} {label('outRefreshed')}</p>
           : <p role="status" className="rent-saved">{label(message)}</p>)}
-        {tab==='register' && registry.can_adjust_month && registry.manage_cash && registry.owner_due &&
+        {tab==='register' && manager &&
           <ManagerOverview {...{registry,label}} navigate={switchTab}/>}
         {showSettlements && <div className="rent-tabs rent-payment-kind">
           <button aria-pressed={!owners} onClick={()=>setOwners(false)}>{label('forecast')}</button>
           <button aria-pressed={owners} onClick={()=>setOwners(true)}>{label('ownerPayouts')}</button>
         </div>}
-        {tab==='opening' ? <RentalOpening canPost={canPost} initial={shortcut} {...{registry,label,writable,positions,search,setSearch,setRegistry}} openReceipt={setReceipt} /> :
+        {tab==='overview' && manager ? <RentalDashboard {...{registry,positions,label,openContract,inspect}}
+          navigate={switchTab} openUnit={show} openReceipt={setReceipt}
+          refresh={()=>{setRegistry(null);setMessage('');setAttempt(n=>n+1);}} /> :
+        tab==='opening' ? <RentalOpening canPost={canPost} initial={shortcut} {...{registry,label,writable,positions,search,setSearch,setRegistry}} openReceipt={setReceipt} /> :
         showSettlements && owners ? <RentalSettlements {...{registry,label,inspect,owner,setOwner,refreshConflict}} writable={canPost} editUnit={show}
           shortcut={shortcut} open={setReceipt} saved={recorded}/> :
         financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut,collect }} writable={canPost} open={setReceipt}
@@ -330,7 +337,7 @@ export default function RentalsPage({brandLogoUrl}) {
           close={()=>setPersonId(null)} edit={writable ? ()=>show(person) : null} openReceipt={setReceipt}/>}
         {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,positions,refreshConflict }} close={()=>setPayment(null)} saved={collected} />}
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
-        {receipt && <ReceiptDialog brandLogoUrl={brandLogoUrl} {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners}
+        {receipt && <ReceiptDialog brandLogoUrl={brandLogoUrl} {...{receipt,label,registry,inspect}} writable={canPost && !operation && !owners && tab!=='overview'}
           choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}
         {outflow && canPost && <OutflowForm {...outflow} {...{registry,label,refreshConflict}} close={()=>setOutflow(null)} saved={recorded} />}
         {contractEditor && <RentalContractEditor collect={canCollect && collectible.some(c=>c.id===contractEditor.item.id) ? ()=>{
