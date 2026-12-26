@@ -2,20 +2,24 @@ import { useState } from 'react';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
 import { balance, euro, periods } from '../utils/rentalReceipts.js';
+import { countCash } from '../utils/rentalCashCount.js';
+import { Denominations } from './RentalCashCount.jsx';
 
 function TransferDialog({ batch, receipts, costs, label, open, close, saved, canReceive, canCancel }) {
   const [ids,setIds] = useState(batch?.receipt_ids || []);
   const [actual,setActual] = useState('');
+  const [quantities,setQuantities] = useState(null);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const items = batch ? receipts.filter(r=>ids.includes(r.id)) : receipts;
   const net = r=>batch?.net_lines?.[r.id] ?? balance(r);
   const total = batch ? batch.cents : items.filter(r=>ids.includes(r.id)).reduce((sum,r)=>sum+net(r),0);
-  const counted = /^\d{1,10}([.,]\d{1,2})?$/.test(actual) ? Math.round(Number(actual.replace(',','.'))*100) : null;
+  const manual = /^\d{1,10}([.,]\d{1,2})?$/.test(actual) ? Math.round(Number(actual.replace(',','.'))*100) : null;
+  const counted = quantities ? countCash(quantities).total : manual;
   const title = batch ? label('handover')+' #'+batch.id : label('prepare');
   const pending = batch?.status==='pending';
   async function submit(action) {
-    if (busy) return;
+    if (busy || (action==='received' && counted!==total)) return;
     setBusy(true);
     setError('');
     try {
@@ -48,9 +52,16 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
     </div>
     <div className="payment-total">{ids.length} {label(items.some(r=>r.carry)?'carryItems':ids.length===1?'receipt':'receipts')} <strong>{euro(total)}</strong></div>
     {pending && canReceive && <>
-      <label>{label('counted')}<input value={actual} inputMode="decimal" disabled={busy}
-        onChange={e=>setActual(e.target.value)} /></label>
-      {actual && total!==counted && <p className="rent-warning">{label('RENTAL_COUNT')}</p>}
+      <button className="rent-text" type="button" disabled={busy} aria-pressed={!!quantities}
+        onClick={()=>{setActual('');setQuantities(quantities ? null : {});}}>
+        {label(quantities?'manualCount':'countByValue')}
+      </button>
+      {quantities ? <Denominations label={label} expected={total} disabled={busy}
+        quantities={quantities} change={setQuantities}/> : <>
+        <label>{label('counted')}<input value={actual} inputMode="decimal" disabled={busy}
+          onChange={e=>setActual(e.target.value)} /></label>
+        {actual && total!==counted && <p className="rent-warning">{label('RENTAL_COUNT')}</p>}
+      </>}
     </>}
     {batch?.resolved_at && <p className="rent-note">{batch.resolved_name || label('operator')} #{batch.resolved_by} · {new Date(batch.resolved_at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})}</p>}
     {error && <p role="alert" className="rent-warning">{label(error)}</p>}
@@ -64,13 +75,13 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
   </Modal>;
 }
 
-export default function RentalHandovers({ registry, writable, label, open, saved }) {
+export default function RentalHandovers({ registry, writable, label, open, saved, collect, spend }) {
   const [dialog,setDialog] = useState(null);
   const { receipts=[],handovers=[],operator_id,can_adjust_month:manager,can_collect } = registry;
   const available = receipts.filter(r=>r.method==='cash' && r.operator_id===operator_id && !r.handover_id &&
     !r.reversed && !r.pending && balance(r)>0 && !r.settled);
   const prepare = writable && !manager && can_collect && available.length>0;
-  if (!prepare && !handovers.length) return null;
+  if (!prepare && !handovers.length && !collect && !spend) return null;
   const log = handovers.map(batch=>{
     const first = receipts.find(r=>r.id===batch.receipt_ids[0]);
     return <button className="payment-option" key={batch.id} onClick={()=>setDialog({batch})}>
@@ -78,15 +89,21 @@ export default function RentalHandovers({ registry, writable, label, open, saved
       <small>{label('handover')} #{batch.id} · {new Date(batch.prepared_at).toLocaleDateString('it-IT',{timeZone:'Europe/Rome'})} · {batch.receipt_ids.length} {label(receipts.some(r=>r.carry && batch.receipt_ids.includes(r.id))?'carryItems':batch.receipt_ids.length===1?'receipt':'receipts')}</small>
     </button>;
   });
-  return <section className="rent-panel cash-settings">
-    <div className="rent-line"><b>{label('handovers')}</b>
-      {prepare && <button className="rent-primary" onClick={()=>setDialog({})}>{label('prepare')}</button>}</div>
-    {log.filter((_,i)=>handovers[i].status==='pending')}
-    {handovers.some(b=>b.status!=='pending') && <details><summary>{label('batchHistory')}</summary>
-      {log.filter((_,i)=>handovers[i].status!=='pending')}</details>}
+  return <>
+    {(prepare || collect || spend) && <div className="rent-cash-actions" role="group" aria-label={label('cashActions')}>
+      {collect && <button type="button" className="rent-primary" onClick={()=>collect({})}>{label('collect')}</button>}
+      {spend && <button type="button" className="ghost" onClick={spend}>{label('do_expense')}</button>}
+      {prepare && <button type="button" className="ghost" onClick={()=>setDialog({})}>{label('prepare')}</button>}
+    </div>}
+    {handovers.length>0 && <section className="rent-panel cash-settings">
+      <div className="rent-line"><b>{label('handovers')}</b></div>
+      {log.filter((_,i)=>handovers[i].status==='pending')}
+      {handovers.some(b=>b.status!=='pending') && <details><summary>{label('batchHistory')}</summary>
+        {log.filter((_,i)=>handovers[i].status!=='pending')}</details>}
+    </section>}
     {dialog && <TransferDialog {...{label,open,saved}} costs={(registry.outflows || []).filter(f=>f.kind==='expense')} batch={dialog.batch} close={()=>setDialog(null)}
       canReceive={writable && manager && dialog.batch?.sender_id!==operator_id}
       canCancel={writable && (manager || dialog.batch?.sender_id===operator_id)}
       receipts={dialog.batch ? receipts : available} />}
-  </section>;
+  </>;
 }

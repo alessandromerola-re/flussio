@@ -1,0 +1,121 @@
+.receipt-scope, .receipt-period, .receipt-range, .rent-cash-actions, .rent-count-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+.receipt-scope { padding: 1rem 1.15rem 0; }
+.receipt-scope > select { max-width: 100%; flex: 1 1 13rem; }
+.receipt-scope > small { color: #53617a; }
+.receipt-period { padding: .18rem; gap: .16rem; background: #edf2f9; border-radius: .75rem; }
+.receipt-period button {
+  padding: .55rem .85rem;
+  border: 1px solid transparent;
+  background: none;
+  color: #425572;
+  font-weight: 600;
+}
+.receipt-period button[aria-pressed=true] {
+  color: #164dbd;
+  border-color: #ccdcf3;
+  background: white;
+  box-shadow: 0 1px 4px #132f5a12;
+}
+.receipt-range { flex-basis: 100%; }
+.receipt-range label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: .55rem;
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+}
+.receipt-range input { max-width: 100%; flex: 1; }
+.rent-page .receipt-search { padding: .8rem 1.15rem 1rem; justify-content: flex-start; }
+.rent-page .receipt-search > input { max-width: none; }
+.rent-page .receipt-summary { align-items: center; justify-content: space-between; gap: .7rem; }
+.receipt-summary > div { display: flex; flex-wrap: wrap; gap: .45rem 1rem; align-items: baseline; }
+.rent-page .receipt-latest {
+  background: #fff;
+  border: 1px solid #bdcff1;
+  color: var(--rent-blue);
+  text-align: left;
+  font-weight: 650;
+  padding: .55rem .85rem;
+  overflow-wrap: anywhere;
+}
+.receipt-latest small { display: block; color: #445775; font-weight: 500; margin-top: .13rem; }
+.rent-page .receipt-latest:hover { border-color: #245be3; }
+.rent-page .receipt-reversed { box-shadow: inset 4px 0 #b84d43; background: #fff8f6; }
+.rent-page .receipt-reversed strong, .rent-page .receipt-summary .receipt-void { color: #942b20; }
+.receipt-reversed strong small { text-decoration: line-through; }
+
+.rent-till-title { padding: 0 1rem .5rem; color: #425572; font-weight: 650; }
+.rent-cash-actions { margin-block: 1rem; }
+.rent-till { padding: 1rem; }
+.rent-till-compact { padding-block: 0 .4rem; }
+.rent-page .cash-cards button { padding: .8rem 1rem; gap: .25rem; }
+.rent-page .cash-cards button strong { font-size: 1.15rem; }
+.rent-till h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.rent-till small { color: #53617a; }
+.rent-till dl {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  margin: .85rem 0 .45rem;
+  gap: .5rem;
+}
+.rent-till dl div { background: #f3f6fa; border-radius: .6rem; padding: .75rem; }
+.rent-till dt { color: #435471; font-size: .88rem; }
+.rent-till dd { margin: .25rem 0 0; font-size: 1.18rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rent-till dl div:first-child { background: #eaf2ff; color: #174eae; }
+.rent-till summary { cursor: pointer; color: var(--rent-blue); font-weight: 650; padding: .7rem 0; }
+.rent-denominations { color: #172945; font-variant-numeric: tabular-nums; }
+.rent-denominations fieldset { border: 0; margin: .75rem 0; padding: 0; min-width: 0; }
+.rent-denominations legend { font-weight: 650; font-size: .92rem; margin-bottom: .45rem; }
+.rent-denominations fieldset > div {
+  display: grid;
+  gap: .5rem;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,7rem),1fr));
+}
+.rent-denominations fieldset label {
+  background: #f4f7fb;
+  font-weight: 650;
+  border-radius: .65rem;
+  padding: .55rem;
+  display: grid;
+  justify-items: stretch;
+  gap: .25rem;
+  min-width: 0;
+  margin: 0;
+  color: #223b62;
+}
+.rent-denominations fieldset input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #bfcee4;
+  border-radius: .45rem;
+  padding: .5rem;
+  background: white;
+  font-size: 1rem;
+  text-align: right;
+  color: #172945;
+}
+.rent-denominations input[aria-invalid=true] { border-color: #b83434; }
+.rent-denominations small { font-size: .78rem; color: #465e80; font-weight: 500; text-align: right; }
+.rent-count-result { justify-content: space-between; padding-top: .75rem; border-top: 1px solid #dfe6f0; }
+.rent-count-result b { display: block; font-size: 1.1rem; }
+.rent-count-result .balanced b { color: #0c6b4c; }
+.rent-count-result .surplus b, .rent-count-result .shortage b { color: #a23821; }
+.rent-till :is(dt,dd), .rent-denominations :is(small,b) { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .receipt-scope, .rent-page .receipt-search, .rent-page .receipt-summary, .rent-till { padding-inline: .8rem; }
+  .receipt-period { display: grid; grid-template-columns: repeat(2,1fr); width: 100%; }
+  .receipt-period button { padding: .5rem .3rem; }
+  .receipt-range label, .receipt-latest { width: 100%; }
+  .rent-cash-actions > button { flex: 1 1 10rem; }
+  .rent-till dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rent-till dl div:first-child { grid-column: 1/-1; }
+  .rent-denominations fieldset > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

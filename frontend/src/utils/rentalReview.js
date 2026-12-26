@@ -21,6 +21,34 @@ export function cashTotals(rows) {
   return { total, reserved, available:total-reserved };
 }
 
+// Use the civil day returned by the company, independent of the device zone
+// and of changes between summer time and standard time.
+export function issueWindow(today, {period,from,to}) {
+  if (period==='today' || period==='yesterday') {
+    if (!today) return {invalid:true};
+    const date=new Date(today+'T00:00:00Z');
+    if (period==='yesterday') date.setUTCDate(date.getUTCDate()-1);
+    const day=date.toISOString().slice(0,10);
+    return {start:day,end:day};
+  }
+  if (period==='period') return {start:from,end:to,invalid:!from || !to || from>to};
+  return {};
+}
+
+export function inWindow(day, {start,end,invalid}) {
+  return !invalid && (!start || day>=start) && (!end || day<=end);
+}
+
+// Reprint follows the current result set. A reversal can never become
+// printable again, even if it is the only result.
+export function latestReceipt(rows) {
+  return rows.reduce((last,r)=>{
+    if (r.carry || r.reversed) return last;
+    return !last || r.issued_on>last.issued_on ||
+      (r.issued_on===last.issued_on && r.id>last.id) ? r : last;
+  },null);
+}
+
 // Use the original allocation on posted payouts and the server preview for
 // outstanding shares. They are disjoint by (owner, receipt), across all years.
 export function ownerStatement(registry, owner, matchesOwner = ()=>true) {

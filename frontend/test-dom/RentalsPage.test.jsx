@@ -359,6 +359,142 @@ it('collects older months once after review and hides the private counter on the
   expect(api.collectRent).toHaveBeenCalledTimes(1);
 });
 
+it('combines issue date, original operator and competence and reopens only the latest valid match',async()=>{
+  const bank={...slip,id:15,method:'bank',operator_id:6,operator_name:'Nome storico',code:'BANK-15'};
+  const old={...bank,id:16,issued_on:'2026-12-18',code:'OLD-16'};
+  const reversed={...bank,id:17,code:'VOID-17',reversed:true,balance_cents:0};
+  api.getRentals.mockResolvedValueOnce({...finance,receipts:[old,reversed,bank,slip]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Ricevute'}));
+  fireEvent.click(button('Oggi'));
+  expect(screen.queryByText(old.code)).toBeNull();
+  expect(screen.getByText(/Ricevute valide · 2 · 240,00/)).toBeTruthy();
+  expect(screen.getByText(/Stornate · importo originario · 1 · 120,00/)).toBeTruthy();
+  fill(screen.getByLabelText('Operatore'),'6');
+  fill(screen.getByRole('searchbox'),'06/2024');
+  expect(screen.queryByText(slip.code)).toBeNull();
+  expect(screen.getByText(/06\/2024 · 60,00/)).toBeTruthy();
+  fireEvent.click(button(/Ristampa ultima valida/));
+  expect(screen.getByRole('dialog').textContent).toContain(bank.code);
+  expect(button('Stampa due copie A4')).toBeTruthy();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Ieri'));
+  expect(screen.getByText(old.code)).toBeTruthy();
+  expect(screen.queryByText(bank.code)).toBeNull();
+  fireEvent.click(button('Periodo'));
+  fill(screen.getByLabelText('Dal'),'2026-12-20');
+  expect(screen.getByRole('alert').textContent).toMatch(/ordine cronologico/);
+  expect(screen.queryByText(/Ristampa ultima valida/)).toBeNull();
+  fill(screen.getByLabelText('Dal'),'2026-12-18');
+  expect(screen.getByText(/Ricevute valide · 2 · 240,00/)).toBeTruthy();
+  fill(screen.getByLabelText('Filtra'),'reversed');
+  expect(screen.queryByText(/Ristampa ultima valida/)).toBeNull();
+  fireEvent.click(button(/VOID-17/));
+  expect(screen.queryByText('Stampa due copie A4')).toBeNull();
+  fireEvent.click(button('Chiudi'));
+  fireEvent.click(button('Azzera filtri'));
+  expect(screen.getByText(/Ricevute valide · 3 · 360,00/)).toBeTruthy();
+  expect(screen.getByRole('searchbox').value).toBe('');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('counts the selected physical till including reserved cash and excluding other holders and transfers',async()=>{
+  const held={...slip,id:10,code:'PENDING',pending:true,balance_cents:11500,expenses:500};
+  const other={...slip,id:11,code:'OTHER',holder_id:6};
+  const bank={...slip,id:12,code:'BANK',method:'bank'};
+  const deposit={...slip,id:13,code:'DEPOSIT',kind:'deposit',cents:2000,snapshot:{...slip.snapshot,lines:[]}};
+  api.getRentals.mockResolvedValueOnce({...adminFinance,receipts:[slip,held,other,bank,deposit]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  const till=screen.getByRole('region',{name:'Verifica cassa · Ada Leone'});
+  expect(till.textContent).toMatch(/Contante fisico atteso255,00.*In consegna115,00.*Non riservato140,00/);
+  expect(till.textContent).toMatch(/Cauzioni non riservate.*20,00/);
+  fireEvent.click(screen.getByText('Conta per taglio'));
+  const qty=eur=>screen.getByLabelText(new RegExp('^Pezzi · '+eur+',00'));
+  fill(qty(50),'5');
+  expect(till.textContent).toMatch(/-5,00.*Ammanco/);
+  fill(qty(5),'1');
+  expect(till.textContent).toContain('Cassa in pari');
+  fill(screen.getByLabelText(/^Pezzi · 0,01/),'1');
+  expect(till.textContent).toMatch(/\+0,01.*Eccedenza/);
+  fill(qty(5),'-1');
+  expect(screen.getByRole('alert')).toBeTruthy();
+  fireEvent.click(button('Azzera conteggio'));
+  expect(qty(50).value).toBe('');
+  fill(qty(50),'2');
+  fireEvent.click(button(/^Leo Test.*120,00/));
+  expect(screen.queryByText('Registra spesa')).toBeNull();
+  expect(screen.queryByText('Registra incasso')).toBeNull();
+  fireEvent.click(screen.getByText('Conta per taglio'));
+  expect(qty(50).value).toBe('');
+  expect(api.rentalOutflow).not.toHaveBeenCalled();
+  expect(api.saveHandover).not.toHaveBeenCalled();
+});
+
+it('keeps expense, handover and collection shortcuts within the operator permissions',async()=>{
+  api.getRentals.mockResolvedValueOnce({...finance,manage_cash:false,can_adjust_month:false,receipts:[slip]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  expect(screen.queryByRole('button',{name:/^La mia cassa/})).toBeNull();
+  fireEvent.click(screen.getByText('Conta per taglio'));
+  fill(screen.getByLabelText(/^Pezzi · 20,00/),'6');
+  expect(screen.getByText(/Cassa in pari/)).toBeTruthy();
+  const actions=within(screen.getByRole('group',{name:'Operazioni di cassa'}));
+  for (const name of ['Registra incasso','Registra spesa','Prepara consegna']) {
+    expect(actions.getByRole('button',{name})).toBeTruthy();
+  }
+  fireEvent.click(actions.getByRole('button',{name:'Registra incasso'}));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('preserves the selected issuer for movement searches and filters outflows by their own date and actor',async()=>{
+  const other={...op,id:2,movement_id:45,issued_on:'2026-12-19',actor_id:6,actor_name:'Leo Test',kind:'reverse',reason:'Doppio'};
+  const state={...adminFinance,outflows:[{...op,kind:'expense'},other]};
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Ricevute'}));
+  fireEvent.click(button('Oggi'));
+  fill(screen.getByLabelText('Operatore'),'6');
+  fill(screen.getByRole('searchbox'),'#44');
+  expect(screen.getByLabelText('Operatore').value).toBe('6');
+  expect(screen.queryByText(/Storico uscite/)).toBeNull();
+  fill(screen.getByRole('searchbox'),'#45');
+  expect(button(/Doppio/)).toBeTruthy();
+  expect(screen.queryByText(/Ristampa ultima valida/)).toBeNull();
+  fireEvent.click(button('Ieri'));
+  expect(screen.queryByText(/Storico uscite/)).toBeNull();
+});
+
+it('requires a separate exact denomination count for a handover and clears it on a mode change',async()=>{
+  const pending={id:3,sender_id:6,receipt_ids:[9],status:'pending',prepared_at:'2026-12-19T13:00:00Z',cents:12000};
+  const state={...adminFinance,receipts:[{...slip,operator_id:6,operator_name:'Leo Test',handover_id:3,pending:true}],
+    handovers:[pending]};
+  api.getRentals.mockResolvedValueOnce(state);
+  api.saveHandover.mockResolvedValueOnce({...state,handovers:[{...pending,status:'received',resolved_by:5}]});
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(button(/Da confermare/));
+  const box=within(screen.getByRole('dialog'));
+  const confirm=()=>box.getByRole('button',{name:/Confermo di aver/});
+  const manual=()=>box.getByLabelText('Contanti effettivamente ricevuti (€)');
+  fill(manual(),'120');
+  fireEvent.click(box.getByRole('button',{name:'Conta per taglio'}));
+  expect(confirm().disabled).toBe(true);
+  fill(box.getByLabelText(/^Pezzi · 20,00/),'5');
+  expect(confirm().disabled).toBe(true);
+  expect(box.getByText(/Ammanco/)).toBeTruthy();
+  fireEvent.click(box.getByRole('button',{name:'Inserisci il totale a mano'}));
+  expect(manual().value).toBe('');
+  fireEvent.click(box.getByRole('button',{name:'Conta per taglio'}));
+  fill(box.getByLabelText(/^Pezzi · 20,00/),'6');
+  expect(confirm().disabled).toBe(false);
+  expect(api.saveHandover).not.toHaveBeenCalled();
+  fireEvent.click(confirm());
+  await screen.findByText('Consegna aggiornata.');
+  expect(api.saveHandover).toHaveBeenCalledWith(3,{action:'received',cents:12000});
+});
+
 it('limits the cash drill-down to the selected operator and excludes bank transfers',async()=>{
   const bank = {...slip,id:10,method:'bank',code:'2026-BANK'};
   const other = {...slip,id:11,operator_id:6,operator_name:'Leo Test',code:'2026-OTHER'};
@@ -400,7 +536,8 @@ it('prepares only selected receipts and keeps the remaining cash available',asyn
   fireEvent.click(box.getByRole('button',{name:'Prepara consegna'}));
   await screen.findByText(/Da confermare/);
   expect(api.saveHandover).toHaveBeenCalledWith(undefined,{receipt_ids:[9],cents:12000});
-  expect(button(/La mia cassa.*240/)).toBeTruthy();
+  expect(screen.getByText('La mia cassa · Ada Leone')).toBeTruthy();
+  expect(button(/Contanti in custodia.*240/)).toBeTruthy();
   fireEvent.click(button('Prepara consegna'));
   expect(screen.queryByRole('checkbox',{name:slip.code})).toBeNull();
   expect(screen.getByRole('checkbox',{name:another.code})).toBeTruthy();
@@ -497,7 +634,8 @@ it('shows net cash for the operator and sends a net handover without owner contr
   fireEvent.click(button(/Conferma spesa/));
   await screen.findByText('Uscita registrata in prima nota.');
   fireEvent.click(button('Chiudi'));
-  expect(button(/La mia cassa.*115/)).toBeTruthy();
+  expect(screen.getByText('La mia cassa · Ada Leone')).toBeTruthy();
+  expect(button(/Contanti in custodia.*115/)).toBeTruthy();
   fireEvent.click(button('Prepara consegna'));
   const box=within(screen.getByRole('dialog'));
   fireEvent.click(box.getByRole('checkbox',{name:slip.code}));
