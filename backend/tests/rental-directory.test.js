@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import app from '../src/app.js';
 import { close, query, resetDb, seedLegacyModules } from './_db.js';
 
-let server, base, company, other, operator, viewer, admin, outsider;
+let server, base, company, other, operator, viewer, admin, outsider, boss;
 
 async function request(path = '', data, actor = admin, method = data ? 'POST' : 'GET', target = company) {
   const token = jwt.sign({ user_id: actor, default_company_id: target }, process.env.JWT_SECRET);
@@ -24,6 +24,9 @@ test.before(async () => {
     VALUES ($1,'operator@local.example','x','operatore'),($1,'viewer@local.example','x','viewer'),
     ($1,'admin@local.example','x','admin'),($2,'other@local.example','x','admin') RETURNING id`,
   [company, other])).rows.map(r => r.id);
+  // One designated cash manager per company, shared by both receipt scenarios.
+  boss=(await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
+    VALUES ($1,'boss@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
   server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   base = 'http://127.0.0.1:' + server.address().port + '/api/rentals';
@@ -67,8 +70,6 @@ test('active ledger records are proposed, never matched by name or across compan
 });
 
 test('legacy 140 EUR remains immutable and searchable after explicit link, undo and relink',async()=>{
-  const boss=(await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
-    VALUES ($1,'boss@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
   const property_id=(await request('/units',{kind:'garage',name:'Box 021',shares:[]})).body.saved_id;
   const tenant_id=await legacy('Storico');
   const account_id=(await query("INSERT INTO accounts(company_id,name,type) VALUES ($1,'Test','cash') RETURNING id",[company])).rows[0].id;
@@ -108,8 +109,6 @@ test('legacy 140 EUR remains immutable and searchable after explicit link, undo 
 });
 
 test('legacy reversals follow the original tenant in filters, pagination, search and both CSV exports',async()=>{
-  const boss=(await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
-    VALUES ($1,'directory-d@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
   const property_id=(await request('/units',{kind:'garage',name:'Box 72D',shares:[]})).body.saved_id;
   const tenant_id=await legacy('Storico D');
   const account_id=(await query("INSERT INTO accounts(company_id,name,type) VALUES ($1,'Test D','cash') RETURNING id",[company])).rows[0].id;
