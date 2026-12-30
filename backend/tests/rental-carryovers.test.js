@@ -7,7 +7,7 @@ import { close, query, resetDb, seedLegacyModules } from './_db.js';
 
 let server, base, company, other, operator, viewer, admin, outsider;
 
-async function request(path = '', data, actor = operator, method = data ? 'POST' : 'GET', target = company) {
+async function request(path = '', data, actor = /^\/(units|parties)(\/|$)/.test(path) ? admin : operator, method = data ? 'POST' : 'GET', target = company) {
   const token = jwt.sign({ user_id: actor, default_company_id: target }, process.env.JWT_SECRET);
   const response = await fetch(base + path, { method, headers: { Authorization: 'Bearer ' + token,
     'X-Company-Id': String(target), 'Content-Type': 'application/json' },
@@ -41,7 +41,7 @@ test.after(async () => {
 const nonce = () => randomBytes(16).toString('hex');
 let manager, cash;
 async function contract(data={},target=company,actor=operator) {
-  const post = (path,body) => request(path,body,actor,'POST',target);
+  const post = (path,body) => request(path,body,path==='/contracts' || target!==company ? actor : admin,'POST',target);
   const unit = data.property_id || (await post('/units',{name:'Box 051',complex:'Parco Prova',kind:'garage',shares:[]})).body.saved_id;
   const tenant = data.tenant_id || (await post('/parties',{role:'tenant',kind:'person',first_name:'Ada',last_name:'Test'})).body.saved_id;
   const res = await post('/contracts',{property_id:unit,tenant_id:tenant,start_date:'2022-01-03',

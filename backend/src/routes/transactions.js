@@ -9,6 +9,15 @@ import { formatDateISO, isValidISODate } from '../utils/dateParse.js';
 
 const router = express.Router();
 
+// A verified link resolves only the exact receipt that generated this posting.
+// The one-to-one movement FK rules out multiplying rows or balances in filters.
+const effectiveContact = `COALESCE(t.contact_id, CASE WHEN t.rental_code IS NOT NULL THEN (
+  SELECT p.contact_id FROM rental_receipts r
+  JOIN rental_terms l ON l.company_id=r.company_id AND l.contract_id=r.contract_id
+  JOIN rental_parties p ON p.company_id=l.company_id AND p.id=l.tenant_id
+  WHERE r.company_id=t.company_id AND r.movement_id=t.id AND r.code=t.rental_code
+) END)`;
+
 const isValidDirection = (direction) => direction === 'in' || direction === 'out';
 
 const getAccountDelta = (direction, amount) => (direction === 'in' ? amount : -amount);
@@ -60,7 +69,7 @@ const buildTransactionsFilters = (filters = {}, companyId, options = {}) => {
   }
   if (String(filters.cashflow_only) === '1') where.push("t.type IN ('income','expense')");
   for (const dimension of ['category','contact','job','property']) {
-    if (String(filters[`missing_${dimension}`]) === '1') where.push(`t.${dimension}_id IS NULL`);
+    if (String(filters[`missing_${dimension}`]) === '1') where.push(dimension==='contact' ? `${effectiveContact} IS NULL` : `t.${dimension}_id IS NULL`);
   }
   if (String(filters.missing_account) === '1') where.push('NOT EXISTS (SELECT 1 FROM transaction_accounts missing_ta JOIN accounts missing_a ON missing_a.id = missing_ta.account_id AND missing_a.company_id = t.company_id WHERE missing_ta.transaction_id = t.id)');
   if (filters.description_q != null && filters.description_q !== '') {
@@ -125,7 +134,7 @@ const buildTransactionsFilters = (filters = {}, companyId, options = {}) => {
   }
   if (contactId != null) {
     params.push(contactId);
-    where.push(`t.contact_id = $${params.length}`);
+    where.push(`${effectiveContact} = $${params.length}`);
   }
 
   const propertyId = parseInteger(filters.property_id);
@@ -165,7 +174,7 @@ const buildTransactionsFilters = (filters = {}, companyId, options = {}) => {
       where.push(`(
         COALESCE(t.description, '') ILIKE ${searchParam}
         OR EXISTS (SELECT 1 FROM categories c2 WHERE c2.id = t.category_id AND c2.company_id = t.company_id AND c2.name ILIKE ${searchParam})
-        OR EXISTS (SELECT 1 FROM contacts ct2 WHERE ct2.id = t.contact_id AND ct2.company_id = t.company_id AND ct2.name ILIKE ${searchParam})
+        OR EXISTS (SELECT 1 FROM contacts ct2 WHERE ct2.id = ${effectiveContact} AND ct2.company_id = t.company_id AND ct2.name ILIKE ${searchParam})
         OR EXISTS (SELECT 1 FROM properties p2 WHERE p2.id = t.property_id AND p2.company_id = t.company_id AND p2.name ILIKE ${searchParam})
         OR EXISTS (
           SELECT 1 FROM jobs j2
@@ -240,7 +249,8 @@ const buildTransactionsFilters = (filters = {}, companyId, options = {}) => {
 
 const getTransactionsQuery = ({ whereSql, orderBySql, includePagination = true, limitParamIndex, offsetParamIndex }) => `
   SELECT
-    t.*, 
+    t.*,
+    ${effectiveContact} AS contact_id,
     c.name AS category_name,
     ct.name AS contact_name,
     p.name AS property_name,
@@ -276,7 +286,7 @@ const getTransactionsQuery = ({ whereSql, orderBySql, includePagination = true, 
     ) AS accounts
   FROM transactions t
   LEFT JOIN categories c ON t.category_id = c.id AND c.company_id = t.company_id
-  LEFT JOIN contacts ct ON t.contact_id = ct.id AND ct.company_id = t.company_id
+  LEFT JOIN contacts ct ON ${effectiveContact} = ct.id AND ct.company_id = t.company_id
   LEFT JOIN properties p ON t.property_id = p.id AND p.company_id = t.company_id
   LEFT JOIN jobs j ON t.job_id = j.id AND j.company_id = t.company_id
   LEFT JOIN recurring_templates rt ON t.recurring_template_id = rt.id AND rt.company_id = t.company_id

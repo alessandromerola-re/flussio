@@ -36,6 +36,7 @@ BEGIN
       ('rental_parties'),
       ('rental_prices'),
       ('rental_receipts'),
+      ('rental_rights'),
       ('rental_shares'),
       ('rental_terms'),
       ('rental_units'),
@@ -73,6 +74,14 @@ BEGIN
       ('rental_paid_months', 'opening_version'),
       ('rental_outflow_items', 'carry_id'),
       ('rental_operators', 'manage_contracts'),
+      ('rental_operators', 'edit_contacts'),
+      ('rental_parties', 'contact_id'),
+      ('rental_parties', 'delivery_address'),
+      ('rental_parties', 'fiscal_address'),
+      ('rental_units', 'lane'),
+      ('rental_units', 'parent_property_id'),
+      ('rental_units', 'linked_from'),
+      ('rental_rights', 'title'),
       ('jobs', 'code'),
       ('jobs', 'expected_cost_cents'),
       ('jobs', 'expected_revenue_cents'),
@@ -130,7 +139,8 @@ BEGIN
       ('021_20261220__rental_settlements.sql'),
       ('022_20261221__rental_openings.sql'),
       ('023_20261222__rental_carryovers.sql'),
-      ('024_20261224__rental_contract_permission.sql')
+      ('024_20261224__rental_contract_permission.sql'),
+      ('025_20261230__rental_directory.sql')
   ) AS expected(filename)
   WHERE NOT EXISTS (
     SELECT 1 FROM public.schema_migrations actual

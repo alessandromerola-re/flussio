@@ -1,3 +1,4 @@
+import { lockedContact } from '../services/rentalDirectory.js';
 import express from 'express';
 import { computeNextRunAtForTemplate, nextRunAtAfterEdit } from '../services/recurring.js';
 import { normalizeTemplatePayload, validatePayload } from '../services/recurringValidation.js';
@@ -248,6 +249,10 @@ router.post('/:entity', rawUpload, async (req, res) => {
           const categoryId = await resolveByExternal('categories', categoryExternal, categoryName);
           if ((categoryExternal || categoryName) && !categoryId) throw new Error('Default category not found');
           if (found.rowCount) {
+            const current=await lockedContact(client,req.companyId,found.rows[0].id);
+            if (current.party_id && (current.name!==row[idx('name')] || (current.phone||'')!==(row[idx('phone')]||'') ||
+              (current.email||'')!==(row[idx('email')]||'') || current.is_active!==asBool(row[idx('is_active')])))
+              throw new Error('RENTAL_LINKED');
             await client.query('UPDATE contacts SET name=$1,email=$2,phone=$3,is_active=$4,default_category_id=CASE WHEN $6::boolean THEN $7::integer ELSE default_category_id END WHERE id=$5', [row[idx('name')], row[idx('email')] || null, row[idx('phone')] || null, asBool(row[idx('is_active')]), found.rows[0].id, hasCategory, categoryId]);
             updated += 1;
           } else {
@@ -270,6 +275,11 @@ router.post('/:entity', rawUpload, async (req, res) => {
           const contactId = contactExternal ? await resolveByExternal('contacts', contactExternal, contactExternal) : null;
           const found = await client.query('SELECT id FROM properties WHERE company_id=$1 AND external_id=$2', [req.companyId, externalId]);
           if (found.rowCount) {
+            if (!['admin','super_admin'].includes(req.companyRole)) {
+              await client.query('SELECT id FROM properties WHERE company_id=$1 AND id=$2 FOR UPDATE',[req.companyId,found.rows[0].id]);
+              const used=await client.query('SELECT 1 FROM rental_units WHERE company_id=$1 AND property_id=$2',[req.companyId,found.rows[0].id]);
+              if (used.rowCount) throw new Error('RENTAL_RESTRICTED');
+            }
             await client.query('UPDATE properties SET name=$1,notes=$2,contact_id=$3,is_active=$4,address=CASE WHEN $6::boolean THEN $7::text ELSE address END WHERE id=$5', [row[idx('name')], row[idx('notes')] || null, contactId, asBool(row[idx('is_active')]), found.rows[0].id, idx('address') >= 0, row[idx('address')] || null]);
             updated += 1;
           } else {

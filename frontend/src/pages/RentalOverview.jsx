@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { groupBalances } from '../utils/rentalBalances.js';
@@ -78,13 +79,14 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
   const rows = positions.filter(p=>p.contract.tenant_id===person.id);
   const receipts = registry.receipts || [];
   const owned = registry.units.filter(u=>u.shares.some(s=>s.party_id===person.id));
-  const contact = [person.tax_id,person.vat_number,person.address,person.phone,person.email].filter(Boolean);
+  const contact = [person.tax_id,person.vat_number,person.delivery_address,person.phone,person.email].filter(Boolean);
   return <Modal isOpen title={label('party')} className="rent-modal" onClose={close}>
     <h2>{partyName(person)}</h2>
     <div className="lease-title">
       <b>{label(person.role)} · {label(person.kind)}</b>
       {contact.map((v,i)=><span key={i}>{v}</span>)}
-      {edit && <button className="rent-text" onClick={edit}>{label('editPerson')}</button>}
+      {registry.directory_admin && person.contact_id && <Link className="rent-text" to={'/movements?contact_id='+person.contact_id}>{label('contactMovements')} ↗</Link>}
+      {edit && <button className="rent-text" onClick={edit}>{label(registry.directory_admin ? 'editPerson' : 'editContacts')}</button>}
     </div>
     {owned.length>0 && <p>{label('units')} · {owned.map(u=>u.name).join(', ')}</p>}
     {rows.length>0 && <div className="payment-total">{label('allArrears')}

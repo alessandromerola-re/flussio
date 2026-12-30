@@ -17,11 +17,12 @@ const eligible = `FROM users u LEFT JOIN user_companies uc ON uc.user_id=u.id AN
 export async function operators(db, company, user) {
   const { rows } = await db.query(`SELECT u.id, ${operatorNameSql} AS name,
     u.is_super_admin OR COALESCE(o.enabled,false) AS enabled,
+    u.is_super_admin OR COALESCE(o.edit_contacts,false) AS edit_contacts,
     u.is_super_admin OR COALESCE(o.manage_contracts,false) AS manage_contracts, u.is_super_admin AS manager
     ${eligible} AND (u.id=$2 OR $3) ORDER BY name,u.id`, [company,user.user_id,!!user.is_super_admin]);
   const me = rows.find(o => o.id === Number(user.user_id));
   return { operator_id: Number(user.user_id), can_collect: !!me?.enabled,
-    can_manage_contracts: !!me?.manage_contracts, manage_cash: !!user.is_super_admin, operators: rows };
+    can_edit_contacts: !!me?.edit_contacts, can_manage_contracts: !!me?.manage_contracts, manage_cash: !!user.is_super_admin, operators: rows };
 }
 
 export async function saveOperator(db, company, id, body, user) {
@@ -29,18 +30,20 @@ export async function saveOperator(db, company, id, body, user) {
   const name = body?.name;
   if (typeof name !== 'string' || !name.trim() || name.length>100 || /[\x00-\x1f]/.test(name) ||
       typeof body.enabled !== 'boolean' ||
+      (body.edit_contacts !== undefined && typeof body.edit_contacts !== 'boolean') ||
       (body.manage_contracts !== undefined && typeof body.manage_contracts !== 'boolean')) fail('RENTAL_INVALID');
   const op = (await operators(db,company,user)).operators.find(o => o.id===id);
   if (!op) fail('NOT_FOUND',404);
   const enabled = op.manager || body.enabled;
+  const edit_contacts = op.manager || (body.edit_contacts ?? op.edit_contacts);
   const manage_contracts = op.manager || (body.manage_contracts ?? op.manage_contracts);
-  await db.query(`INSERT INTO rental_operators(company_id,user_id,display_name,enabled,manage_contracts) VALUES ($1,$2,$3,$4,$5)
+  await db.query(`INSERT INTO rental_operators(company_id,user_id,display_name,enabled,manage_contracts,edit_contacts) VALUES ($1,$2,$3,$4,$5,$6)
     ON CONFLICT(company_id,user_id) DO UPDATE SET display_name=EXCLUDED.display_name, enabled=EXCLUDED.enabled,
-      manage_contracts=EXCLUDED.manage_contracts`,
-  [company,id,name.trim(),!op.manager && enabled,!op.manager && manage_contracts]);
+      manage_contracts=EXCLUDED.manage_contracts, edit_contacts=EXCLUDED.edit_contacts`,
+  [company,id,name.trim(),!op.manager && enabled,!op.manager && manage_contracts,!op.manager && edit_contacts]);
   return { entityType:'rental_operator', entityId:id, action:'rental.operator',
-    meta:{ before:{ name:op.name,enabled:op.enabled,manage_contracts:op.manage_contracts },
-      after:{ name:name.trim(),enabled,manage_contracts } } };
+    meta:{ before:{ name:op.name,enabled:op.enabled,manage_contracts:op.manage_contracts,edit_contacts:op.edit_contacts },
+      after:{ name:name.trim(),enabled,manage_contracts,edit_contacts } } };
 }
 
 // Single source of truth for receipts and future contract changes. Never trust a client total.
@@ -102,9 +105,9 @@ export async function postMovement(db, company, userId, account, date, code, lea
     VALUES ($1,$2,$3) RETURNING id`,[company,categoryName,type])).rows[0].id;
   const description = ['Locazioni',code,lease.tenant,lease.unit,months.join(', ')].filter(Boolean).join(' · ');
   const { rows:[movement] } = await db.query(`INSERT INTO transactions
-    (company_id,date,type,amount_total,description,property_id,category_id,rental_code)
-    VALUES ($1,$2,$8,$3,$4,$5,$6,$7) RETURNING id`,
-  [company,date,amount,description,lease.property_id,categoryId,code,type]);
+    (company_id,date,type,amount_total,description,property_id,category_id,rental_code,contact_id)
+    VALUES ($1,$2,$8,$3,$4,$5,$6,$7,$9) RETURNING id`,
+  [company,date,amount,description,lease.property_id,categoryId,code,type,lease.contact_id ?? null]);
   await db.query(`INSERT INTO transaction_accounts(transaction_id,account_id,direction,amount)
     VALUES ($1,$2,$4,$3)`,[movement.id,account,amount,type==='income'?'in':'out']);
   await db.query('UPDATE accounts SET balance=balance+$3 WHERE company_id=$1 AND id=$2',[company,account,type==='income'?amount:'-'+amount]);
@@ -128,8 +131,8 @@ export async function collect(db, company, user, body) {
         existing.snapshot.lines.map(l=>l.month).join()!==months.join()) fail('RENTAL_STALE',409);
     return { id:existing.id, replay:true };
   }
-  const {rows:[lease]} = await db.query(`SELECT r.revision,r.property_id,(c.deposit*100)::bigint AS deposit_limit,p.name AS unit,p.external_id,
-    concat_ws(' · ',ru.complex,ru.building,ru.unit_number,p.address) AS location,
+  const {rows:[lease]} = await db.query(`SELECT r.revision,r.property_id,a.contact_id,(c.deposit*100)::bigint AS deposit_limit,p.name AS unit,p.external_id,
+    concat_ws(' · ',ru.complex,ru.building,ru.lane,ru.unit_number,p.address) AS location,
     COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) AS tenant,
     (SELECT string_agg(COALESCE(w.business_name,concat_ws(' ',w.last_name,w.first_name)),', ' ORDER BY w.id)
       FROM rental_parties w WHERE w.company_id=r.company_id AND w.id IN (
@@ -146,7 +149,7 @@ export async function collect(db, company, user, body) {
     JOIN properties p ON p.company_id=r.company_id AND p.id=r.property_id
     JOIN rental_units ru ON ru.company_id=r.company_id AND ru.property_id=r.property_id
     JOIN companies co ON co.id=r.company_id
-    WHERE r.company_id=$1 AND r.contract_id=$2 FOR UPDATE OF r`,[company,contract,months.length ? months.map(m=>m+'-01') : [null]]);
+    WHERE r.company_id=$1 AND r.contract_id=$2 FOR UPDATE OF r FOR SHARE OF a`,[company,contract,months.length ? months.map(m=>m+'-01') : [null]]);
   if (!lease) fail('NOT_FOUND',404);
   if (lease.revision!==body.revision) fail('RENTAL_STALE',409);
   // Evaluate the selection and earlier dues against the same locked schedule.

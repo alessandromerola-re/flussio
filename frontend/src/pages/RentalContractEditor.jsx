@@ -263,7 +263,7 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
         </>}
       </>}
     </Editor>
-    {adding && <PartyEditor item={{role:'tenant'}} tenantOnly {...{ label,writable }} close={() => setAdding(false)}
+    {adding && <PartyEditor registry={registry} item={{role:'tenant'}} tenantOnly {...{ label,writable }} close={() => setAdding(false)}
       saved={result => { setRegistry(result); change('tenant_id',result.saved_id); setAdding(false); }} />}
   </>;
 }

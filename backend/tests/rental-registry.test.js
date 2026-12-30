@@ -8,7 +8,7 @@ let server, base, company, other, operator, viewer, admin, outsider;
 const owner = { kind: 'person', role: 'owner', first_name: 'Ada', last_name: 'Test', tax_id: 'AAAAAA00A00A000A' };
 const unit = { name: 'Box 12', kind: 'garage', cadastral_code: 'A001', sheet: '4', parcel: '121', subunit: '12', shares: [] };
 
-async function request(path = '', data, actor = operator, method = data ? 'POST' : 'GET', target = company) {
+async function request(path = '', data, actor = admin, method = data ? 'POST' : 'GET', target = company) {
   const token = jwt.sign({ user_id: actor, default_company_id: target }, process.env.JWT_SECRET);
   const response = await fetch(base + path, { method, headers: { Authorization: 'Bearer ' + token,
     'X-Company-Id': String(target), 'Content-Type': 'application/json' },
@@ -43,7 +43,7 @@ test('scoped parties, existing property link, shares, conflict and rollback', as
   const foreign = await request('/parties', owner, outsider, 'POST', other);
   assert.equal(foreign.status, 201);
   assert.equal((await request()).body.parties.length, 2);
-  assert.equal((await request('/parties/' + foreign.body.saved_id, { ...owner, revision: 1 }, operator, 'PUT')).status, 404);
+  assert.equal((await request('/parties/' + foreign.body.saved_id, { ...owner, revision: 1 }, admin, 'PUT')).status, 404);
   const shares = [{ party_id: a, share: '62,5' }, { party_id: b, share: '37.5' }];
   const property = (await query("INSERT INTO properties(company_id,name,notes) VALUES ($1,'Existing','keep') RETURNING id", [company])).rows[0].id;
   assert.equal((await request()).body.available[0].id, property);
@@ -56,13 +56,13 @@ test('scoped parties, existing property link, shares, conflict and rollback', as
   assert.equal((await request('/units', { ...unit, subunit: '012' })).status, 409);
   assert.equal((await request('/units', { ...unit, subunit: '14', shares: [{ party_id: foreign.body.saved_id, share: 100 }] })).status, 400);
   assert.equal((await query('SELECT id FROM properties WHERE company_id=$1', [company])).rowCount, 1);
-  assert.equal((await request('/parties/' + a, { ...owner, role: 'tenant', revision: 1 }, operator, 'PUT')).status, 409);
+  assert.equal((await request('/parties/' + a, { ...owner, role: 'tenant', revision: 1 }, admin, 'PUT')).status, 409);
   const changed = { ...unit, revision: 1, shares: [{ party_id: a, share: 100 }] };
-  const save = () => request('/units/' + property, changed, operator, 'PUT');
+  const save = () => request('/units/' + property, changed, admin, 'PUT');
   assert.deepEqual((await Promise.all([save(), save()])).map(r => r.status).sort(), [200, 409]);
   assert.equal((await query('SELECT notes FROM properties WHERE id=$1', [property])).rows[0].notes, 'keep');
   const log = (await query("SELECT user_id,meta FROM audit_log WHERE entity_type='rental_unit' AND action='rental.update'")).rows[0];
-  assert.equal(log.user_id, operator);
+  assert.equal(log.user_id, admin);
   assert.equal(log.meta.shares.before.length, 2);
   assert.equal(log.meta.shares.after.length, 1);
   assert.equal((await request('/../properties/' + property, null, admin, 'DELETE')).status, 409);
@@ -78,15 +78,15 @@ test('explicit shared edits preserve identifiers and reject stale edits atomical
   const path = '/units/' + property;
   const current = created.body.units.find(u => u.property_id === property);
   const property_edit = { previous: { name: current.name, address: current.address }, name: 'Box B/4 n. 12', address: 'Via Beta' };
-  const updated = await request(path, { ...current, property_edit }, operator, 'PUT');
+  const updated = await request(path, { ...current, property_edit }, admin, 'PUT');
   assert.equal(updated.status, 200);
   const latest = updated.body.units.find(u => u.property_id === property);
   assert.equal(latest.external_id, current.external_id);
   assert.equal(latest.name, property_edit.name);
   assert.equal(latest.address, property_edit.address);
-  assert.equal((await request(path, { ...latest, property_edit }, operator, 'PUT')).status, 409);
+  assert.equal((await request(path, { ...latest, property_edit }, admin, 'PUT')).status, 409);
   const otherEdit = { ...latest, revision: 1, property_edit: { previous: property_edit, name: 'Stale' } };
-  assert.equal((await request(path, otherEdit, operator, 'PUT')).status, 409);
+  assert.equal((await request(path, otherEdit, admin, 'PUT')).status, 409);
   assert.equal((await query('SELECT name FROM properties WHERE id=$1', [property])).rows[0].name, property_edit.name);
   assert.equal((await request(path, { ...latest, property_edit }, viewer, 'PUT')).status, 403);
 });
@@ -108,6 +108,58 @@ test('register reads only the selected company and linked properties and scopes 
   assert.equal(body.contracts[0].start_date, '2024-06-01');
   assert.equal(body.contracts[1].tenant, null);
   assert.equal((await request('', null, outsider, 'GET', other)).body.contracts.length, 0);
+});
+
+test('only delegated contact details can change, and stale or revoked requests leave no trace', async () => {
+  const boss=(await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
+    VALUES ($1,'boss@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
+  const grant=edit_contacts=>request('/operators/'+operator,
+    {name:'Sportello',enabled:false,edit_contacts},boss,'PUT');
+  const current=(await request('/parties',{...owner,last_name:'Contatti',tax_id:'ABCDAB00A00A000A',
+    address:'Indirizzo precedente',fiscal_address:'Sede'})).body;
+  const id=current.saved_id;
+  const update=body=>request('/parties/'+id,{revision:1,phone:'12345',...body},operator,'PUT');
+  assert.equal((await update()).status,403);
+  const permissions=await grant(true);
+  assert.equal(permissions.status,200);
+  const state=(await request('',null,operator)).body;
+  assert.equal(state.can_collect,false);
+  assert.equal(state.can_manage_contracts,false);
+  assert.equal(state.can_edit_contacts,true);
+  const person=state.parties.find(p=>p.id===id);
+  for (const key of ['tax_id','vat_number','fiscal_address','address']) assert.equal(key in person,false);
+  for (const patch of [{tax_id:null},{role:'tenant'},{first_name:'Altro'},{fiscal_address:'Altro'}])
+    assert.equal((await update(patch)).status,403);
+  assert.equal((await request('/units',unit,operator)).status,403);
+  assert.equal((await request('/parties',owner,operator)).status,403);
+  assert.equal((await update({delivery_address:'Via Prova',email:'prova@example.invalid'})).status,200);
+  assert.equal((await update()).status,409);
+  await grant(false);
+  assert.equal((await update({revision:2,phone:'123'})).status,403);
+  const data=(await request()).body.parties.find(p=>p.id===id);
+  assert.equal(data.tax_id,'ABCDAB00A00A000A');
+  assert.equal(data.address,'Indirizzo precedente');
+  assert.equal(data.fiscal_address,'Sede');
+  assert.equal(data.phone,'12345');
+  const log=(await query(`SELECT meta FROM audit_log WHERE entity_type='rental_party' AND
+    action='rental.update' AND entity_id=$1 AND user_id=$2`,[String(id),operator])).rows;
+  assert.deepEqual(log.map(r=>r.meta.recapiti.phone),[{before:null,after:'12345'}]);
+});
+
+test('a linked garage keeps its code and occupancy, circular and cross-company links fail',async()=>{
+  const make=async (name,patch={})=>request('/units',{kind:'garage',name,shares:[],...patch});
+  const a=(await make('Casa',{kind:'apartment'})).body.saved_id;
+  const relation={lane:'Sud',parent_property_id:a,linked_from:'2026-01-01'};
+  const b=await make('Box',relation);
+  assert.equal(b.status,201);
+  const garage=b.body.units.find(u=>u.property_id===b.body.saved_id);
+  assert.equal(garage.parent_property_id,a);
+  assert.equal(garage.linked_from,relation.linked_from);
+  assert.equal(garage.lane,'Sud');
+  assert.ok(!b.body.contracts.some(c=>c.property_id===garage.property_id));
+  assert.equal((await request('/units/'+a,{kind:'apartment',revision:1,shares:[],...relation,
+    parent_property_id:garage.property_id},admin,'PUT')).status,400);
+  assert.equal((await request('/units',{name:'Other',kind:'garage',shares:[],...relation},outsider,'POST',other)).status,400);
 });
 
 test('company boundary, viewer and module states enforced on server', async () => {

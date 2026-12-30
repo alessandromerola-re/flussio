@@ -22,6 +22,29 @@ function money(value, allowZero = false) {
   return Number(whole) + '.' + fraction.padEnd(2, '0');
 }
 
+// A link between properties has no effect on a lease. Only explicit members
+// of a pricing plan participate. Never infer a split for a global rent.
+export function priceContract(mode, members, amount) {
+  if (!Array.isArray(members) || !members.length) fail('RENTAL_INVALID');
+  const ids=new Set();
+  const units=members.map(member=>{
+    const property_id=identifier(member?.property_id);
+    if (ids.has(property_id)) fail('RENTAL_INVALID');
+    ids.add(property_id);
+    if (mode==='total') {
+      if (member.amount!=null) fail('RENTAL_AMOUNT');
+      return {property_id};
+    }
+    if (mode!=='components' || amount!=null) fail('RENTAL_INVALID');
+    return {property_id, amount:money(member.amount)};
+  });
+  const cents=units.reduce((sum,u)=>sum+Number((u.amount || '0').replace('.','')),0);
+  if (!Number.isSafeInteger(cents)) fail('RENTAL_AMOUNT');
+  const monthly_rent=mode==='total' ? money(amount) :
+    money(String(Math.floor(cents/100))+'.'+String(cents%100).padStart(2,'0'));
+  return {mode,units,monthly_rent};
+}
+
 function count(value) {
   if (value == null || value === '') return 0;
   if (!['string','number'].includes(typeof value) || !/^\d{1,3}$/.test(String(value))) fail('RENTAL_EQUIPMENT');
@@ -81,7 +104,9 @@ async function create(db, company, body) {
   const property = identifier(body.property_id);
   const tenant = identifier(body.tenant_id);
   const dates = period(body.start_date, body.end_date, body.first_due);
-  const rent = money(body.monthly_rent);
+  // Multi-unit posting must wait for per-unit occupancy and settlement checks.
+  if (body.units!=null || body.rent_mode!=null) fail('RENTAL_INVALID');
+  const {monthly_rent:rent}=priceContract('total',[{property_id:property}],body.monthly_rent);
   const items = equipment(body);
   await lockUnit(db, company, property, true);
   const party = await db.query(`SELECT 1 FROM rental_parties WHERE company_id=$1

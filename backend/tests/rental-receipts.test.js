@@ -7,7 +7,7 @@ import { close, query, resetDb, seedLegacyModules } from './_db.js';
 
 let server, base, company, other, operator, viewer, admin, outsider;
 
-async function request(path = '', data, actor = operator, method = data ? 'POST' : 'GET', target = company) {
+async function request(path = '', data, actor = /^\/(units|parties)(\/|$)/.test(path) ? admin : operator, method = data ? 'POST' : 'GET', target = company) {
   const token = jwt.sign({ user_id: actor, default_company_id: target }, process.env.JWT_SECRET);
   const response = await fetch(base + path, { method, headers: { Authorization: 'Bearer ' + token,
     'X-Company-Id': String(target), 'Content-Type': 'application/json' },

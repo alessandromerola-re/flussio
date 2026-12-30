@@ -6,7 +6,7 @@ import { unitName } from '../utils/rentalLocations.js';
 import Modal from '../components/Modal.jsx';
 
 export const partyName = p => p.kind === 'company' ? p.business_name : [p.last_name, p.first_name].join(' ');
-export const unitLocation = u => [u.complex, u.building, u.unit_number].filter(Boolean).join(' · ');
+export const unitLocation = u => [u.complex, u.building, u.lane, u.unit_number].filter(Boolean).join(' · ');
 
 export function useForm(initial, label) {
   const [values, setValues] = useState(initial);
@@ -70,24 +70,99 @@ export function Editor({ title, writable, close, save, label, children, blocked 
   </Modal>;
 }
 
-export function PartyEditor({ item, label, writable, close, saved, ownerOnly = false, tenantOnly = false }) {
-  const { values, field } = useForm({ kind: 'person', role: 'owner', ...item }, label);
+export function PartyEditor({ registry, item, label, writable, close, saved, ownerOnly = false, tenantOnly = false }) {
+  const admin = registry?.directory_admin === true;
+  const limited = !admin && Boolean(item.id);
+  const choices=registry?.directory_choices || [];
+  const [selection,setSelection]=useState(item.choice_id ? String(item.choice_id) : '');
+  const [confirmed,setConfirmed]=useState(false);
+  const owners=tenantOnly ? (registry?.parties || []).filter(p=>p.role==='owner') : [];
+  const existingOwner=owners.find(p=>selection==='owner-'+p.id);
+  const selected=choices.find(c=>String(c.id)===selection);
+  const {choice_id,...initial}=item;
+  const { values, field, patch } = useForm({ kind:'person', role:admin ? 'owner' : 'tenant', ...initial,
+    ...(selected ? {phone:selected.phone,email:selected.email} : {}) }, label);
+  const pending=admin && item.id && !item.contact_id;
+  const contracts=pending ? (registry.contracts || []).filter(c=>c.tenant_id===item.id) : [];
+  const receipts=pending ? (registry.receipts || []).filter(r=>contracts.some(c=>c.id===r.contract_id)) : [];
+  const review=Boolean(selected || selection==='detach' || (pending && selection==='create'));
+  const name=values.kind==='company' ? values.business_name : [values.last_name,values.first_name].filter(Boolean).join(' ');
+  const same=(a,b)=>a?.trim() && a.trim().toLowerCase()===b?.trim().toLowerCase();
+  const possible=!item.id && !selected && [...choices,...(registry?.parties || [])].some(c=>
+    same(name,c.name || partyName(c)) || (values.kind==='person' && same([values.first_name,values.last_name].join(' '),c.name)) || same(values.email,c.email) || same(values.phone,c.phone));
+  const choose=e=>{
+    const value=e.target.value;
+    const c=choices.find(row=>String(row.id)===value);
+    setSelection(value);
+    setConfirmed(false);
+    patch({phone:c?.phone || item.phone || '',email:c?.email || item.email || ''});
+  };
   const submit = async () => {
-    const data = await api.saveRentalParty(item.id, values);
+    if (existingOwner) {
+      saved(await api.saveRentalParty(existingOwner.id,{revision:existingOwner.revision,add_tenant:true}));
+      return;
+    }
+    const {revision,phone,email,delivery_address}=values;
+    const directory=selected ? {action:'link',id:selected.id,version:selected.version}
+      : selection==='detach' ? {action:'detach',id:item.contact_id}
+      : selection==='create' || possible && admin ? {action:'create'} : undefined;
+    const payload=limited ? {revision,phone,email,delivery_address} : {...values,directory};
+    const data = await api.saveRentalParty(item.id,payload);
     saved(data);
   };
-  return <Editor {...{ writable, close, label }} title={label(item.id ? 'party' : ownerOnly ? 'newOwner' : tenantOnly ? 'newTenant' : 'newParty')} save={submit}>
+  return <Editor {...{ writable, close, label }} title={label(item.id ? 'party' : ownerOnly ? 'newOwner' : tenantOnly ? 'newTenant' : 'newParty')} save={submit}
+    blocked={existingOwner ? !confirmed : Boolean((review || possible) && !confirmed || possible && !admin || selection && !selected && !['create','detach'].includes(selection))}>
+    {!limited && !item.contact_id && (choices.length>0 || pending || owners.length>0) && <div className="rent-wide directory-panel">
+      <label>{label('contactSource')}
+        <select value={selection} onChange={choose}>
+          <option value="">{label(pending ? 'deferContact' : 'createContact')}</option>
+          {pending && <option value="create">{label('createContact')}</option>}
+          {owners.length>0 && <optgroup label={label('reuseOwner')}>
+            {owners.map(p=><option key={p.id} value={'owner-'+p.id}>{partyName(p)} · #{p.id}</option>)}
+          </optgroup>}
+          {choices.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone || c.email || '#'+c.id}</option>)}
+        </select>
+      </label>
+      {pending && <p>{label('contracts')} · {contracts.length} · {label('receipts')} · {receipts.length}</p>}
+      {selected && <>
+        <p>{label('currentContact')} · {[selected.name,selected.phone,selected.email].filter(Boolean).join(' · ')}</p>
+        {item.id && <p>{label('rentalContact')} · {[partyName(item),item.phone,item.email].filter(Boolean).join(' · ')}</p>}
+        <small>{label('directoryHint')}</small>
+      </>}
+    </div>}
+    {existingOwner ? <label className="rent-wide directory-confirm">
+      <input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} />
+      {label('reuseOwner')} · {partyName(existingOwner)}
+    </label> : <>
+    {admin && item.contact_id && <div className="rent-wide rent-linked">
+      <span>{label('sharedContact')} · #{item.contact_id}</span>
+      <button type="button" className="rent-text" onClick={()=>{setSelection(selection ? '' : 'detach');setConfirmed(false);}}>
+        {label(selection ? 'cancel' : 'detachContact')}</button>
+    </div>}
+    {limited && <strong className="rent-wide">{partyName(item)}</strong>}
+    {!limited && <>
     {field('kind', { caption: 'kindParty', choices: ['person', 'company'] })}
-    {field('role', { choices: ownerOnly ? ['owner', 'both'] : tenantOnly ? ['tenant','both'] : ['owner', 'tenant', 'both'] })}
+    {admin && field('role', { choices: ownerOnly ? ['owner', 'both'] : tenantOnly ? ['tenant','both'] : ['owner', 'tenant', 'both'] })}
     {values.kind === 'person' ? <>
       {field('first_name', { required: true, maxLength: 100 })}
       {field('last_name', { required: true, maxLength: 100 })}
     </> : field('business_name', { required: true, wide: true, maxLength: 200 })}
+    </>}
+    {admin && <>
     {field('tax_id', { maxLength: 16 })}
     {field('vat_number', { inputMode: 'numeric', maxLength: 11 })}
-    {field('phone', { type: 'tel', maxLength: 40 })}
-    {field('email', { type: 'email', maxLength: 254 })}
-    {field('address', { wide: true, maxLength: 300 })}
+    {field('fiscal_address', { wide:true, maxLength:300 })}
+    {item.address && <div className="rent-wide rent-note">{label('legacyAddress')} · {item.address}</div>}
+    </>}
+    {field('phone', { type: 'tel', maxLength: 40, readOnly:Boolean(selected && !admin) })}
+    {field('email', { type: 'email', maxLength: 254, readOnly:Boolean(selected && !admin) })}
+    {field('delivery_address', { wide: true, maxLength: 300 })}
+    {possible && <p role="status" className="rent-wide rent-warning">{label('RENTAL_CONTACT_REVIEW')}</p>}
+    {(review || possible && admin) && <label className="rent-wide directory-confirm">
+      <input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} />
+      {label(selected ? 'confirmDirectory' : selection==='detach' ? 'confirmDetach' : 'confirmDistinct')}
+    </label>}
+    </>}
   </Editor>;
 }
 
@@ -131,6 +206,7 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
   const [manualName, setManualName] = useState(editing);
   const [editShared, setEditShared] = useState(false);
   const { values, change, field, patch } = useForm({ kind: 'garage', ...item,
+    ...(item.choice_id ? {property_id:item.choice_id} : {}),
     shares: (item.shares || []).map(s => ({ ...s, share: String(Number(s.share)).replace('.', ',') })),
     cadastral_income: String(item.cadastral_income ?? '').replace('.', ','),
   }, label);
@@ -173,6 +249,24 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
       </>}
       <RentalLocationFields units={registry.units}
         {...{ item, values, field, patch, label, writable, link, manualName, setManualName, editShared, setEditShared }} />
+      <details className="rent-wide rent-cadastre" open={Boolean(values.parent_property_id)}>
+        <summary>{label('dependencies')}</summary>
+        <div className="rent-fields">
+          <label>{label('parentUnit')}
+            <select value={values.parent_property_id || ''} onChange={e=>patch({
+              parent_property_id:Number(e.target.value)||null, linked_from:e.target.value ? registry.today : null
+            })}>
+              <option value="">{label('standalone')}</option>
+              {registry.units.filter(u=>u.property_id!==item.property_id).map(u=>
+                <option key={u.property_id} value={u.property_id}>{u.name} · {u.external_id}</option>)}
+            </select>
+          </label>
+          {values.parent_property_id && field('linked_from',{type:'date',required:true})}
+          <small className="rent-wide rent-note">{label('parentHint')}</small>
+          {editing && registry.units.filter(u=>u.parent_property_id===item.property_id).map(u=>
+            <p className="rent-wide" key={u.property_id}>{u.name} · {u.external_id} · {u.linked_from}</p>)}
+        </div>
+      </details>
       <Ownership {...{ label, owners, change, writable }} shares={values.shares} addParty={() => setCreating(true)} />
       {(editing || values.shares.length>0) && <div className="rent-wide">
         {field('shares_from',{type:'month',min:'1900-01'})}
@@ -196,6 +290,6 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
         </div>
       </details>
     </Editor>
-    {creating && <PartyEditor item={{}} ownerOnly {...{ label, writable }} saved={added} close={() => setCreating(false)} />}
+    {creating && <PartyEditor registry={registry} item={{}} ownerOnly {...{ label, writable }} saved={added} close={() => setCreating(false)} />}
   </>;
 }

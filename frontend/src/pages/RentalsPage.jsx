@@ -43,8 +43,8 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy, o
     (!vacancy.active || vacancy.units.has(u.property_id)) && (!filter || !u.shares.length) && matchesUnit(search, u, [
       u.sheet, u.parcel, u.subunit, u.cadastral_code,
       u.category, label(u.kind), ...names(u), ...leases(u).flatMap(c=>[c.tenant,...(c.plates||[])])])) :
-    parties.filter(p => (!filter || p.role === filter || p.role === 'both') &&
-      matches(search, [partyName(p), p.tax_id, p.vat_number, p.phone, p.email, p.address, ...plates(p)]))
+    parties.filter(p => (filter==='pending' ? !p.contact_id : !filter || p.role === filter || p.role === 'both') &&
+      matches(search, [partyName(p), p.tax_id, p.vat_number, p.phone, p.email, p.delivery_address, ...plates(p)]))
       .sort((a, b) => partyName(a).localeCompare(partyName(b), 'it'));
   const groups = isUnits && search && unitGroups(candidates, search, other);
   const items = groups ? candidates.filter(groups.includes) : candidates;
@@ -76,7 +76,7 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy, o
       </> : <>
         <span><strong>{partyName(item)}</strong><small>{label(item.kind)}</small></span>
         <span>{item.phone || '—'}<small>{item.email}</small><small>{plates(item).join(', ')}</small></span>
-        <span>{label(item.role)}</span>
+        <span>{label(item.role)}{registry.directory_admin && !item.contact_id && <small className="rent-badge">{label('pendingContact')}</small>}</span>
       </>}
       <AppIcon name="chevron" size={17} />
     </button>)}
@@ -97,7 +97,7 @@ export default function RentalsPage({brandLogoUrl}) {
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const navigate = useNavigate();
-  const {pathname} = useLocation();
+  const {pathname,search:queryString} = useLocation();
   const manager = registry?.can_adjust_month && registry.manage_cash && Array.isArray(registry.owner_due);
   const section = rentalSection(pathname) || 'register';
   const tab = section==='home' || section==='overview' ? (manager?'overview':'register') : section;
@@ -156,6 +156,8 @@ export default function RentalsPage({brandLogoUrl}) {
   const financial = tab === 'receipts' || tab === 'cash';
   const showSettlements = tab==='statements' && registry?.can_adjust_month && registry?.owner_due;
   const collectible = positions.filter(p=>!p.review).map(p=>p.contract);
+  const directoryAdmin = writable && registry?.directory_admin;
+  const editContacts = writable && (directoryAdmin || registry?.can_edit_contacts);
   const manageContracts = writable && registry?.can_manage_contracts === true;
   const canCollect = canPost && registry?.can_collect && collectible.length>0;
   const isUnits = tab !== 'parties';
@@ -172,6 +174,26 @@ export default function RentalsPage({brandLogoUrl}) {
     </small>,
   };
   const showList = tab === 'parties' || tab === 'units';
+  const pendingCount=registry?.parties.filter(p=>!p.contact_id).length || 0;
+  useEffect(()=>{
+    if (!raw || !queryString) return;
+    const params=new URLSearchParams(queryString);
+    const id=Number(params.get('directory'));
+    if (!Number.isSafeInteger(id) || id<1) return;
+    if (tab==='parties') {
+      const match=raw.parties.find(p=>p.contact_id===id);
+      if (match) setPersonId(match.id);
+      else if ((directoryAdmin || manageContracts) && raw.directory_choices?.some(c=>c.id===id))
+        setEditor({choice_id:id,role:'tenant'});
+      else setMessage('RENTAL_RESTRICTED');
+    } else if (tab==='units') {
+      const match=raw.units.find(u=>u.property_id===id);
+      if (match) setEditor(match);
+      else if (directoryAdmin && raw.available.some(u=>u.id===id)) setEditor({property_id:null,choice_id:id});
+      else setMessage('RENTAL_RESTRICTED');
+    }
+    navigate(pathname,{replace:true});
+  },[raw,queryString,pathname,tab,directoryAdmin,manageContracts,navigate]);
   useEffect(() => {
     let current = true;
     setLoadError(false);
@@ -193,12 +215,15 @@ export default function RentalsPage({brandLogoUrl}) {
       try {
         const next=await api.rentalPermissions();
         if (stopped || (next.can_collect===raw.can_collect &&
-            next.can_manage_contracts===raw.can_manage_contracts)) return;
+            next.can_manage_contracts===raw.can_manage_contracts &&
+            next.can_edit_contacts===raw.can_edit_contacts && next.directory_admin===raw.directory_admin)) return;
         setPayment(null);
+        setEditor(null);
+        setPersonId(null);
         setContractEditor(null);
         setOutflow(null);
         setRegistry(current=>current && {...current,can_collect:next.can_collect,
-          can_manage_contracts:next.can_manage_contracts});
+          can_manage_contracts:next.can_manage_contracts,can_edit_contacts:next.can_edit_contacts,directory_admin:next.directory_admin});
         setMessage('permissionsChanged');
       } catch { /* Server checks each write independently. Retry on next focus or tick. */ }
       finally { checking=false; }
@@ -235,6 +260,7 @@ export default function RentalsPage({brandLogoUrl}) {
     setEditor(item);
   }
   function saved(data) {
+    if (filter==='pending' && data.parties.every(p=>p.contact_id)) setFilter('');
     setRegistry(data);
     setEditor(null);
     setMessage(isUnits && !person ? 'unitSaved' : 'partySaved');
@@ -280,11 +306,11 @@ export default function RentalsPage({brandLogoUrl}) {
         <button className="rent-primary" type="button" onClick={() => openContract({})}>
           <span aria-hidden="true">＋</span> {label('newContract')}
         </button> :
-        <button className="rent-primary" type="button" onClick={() => show({})}>{label('newUnit')}</button>)}
+        directoryAdmin && <button className="rent-primary" type="button" onClick={() => show({})}>{label('newUnit')}</button>)}
       {canCollect && (tab==='register' || tab==='receipts') &&
         <button type="button" className="rent-primary" onClick={()=>setPayment(tab==='register'
           ? {year, filters:{search,park,building,owner,other,balanceFilter,free:onlyFree ? free : null}} : {})}>{label('collect')}</button>}
-      {registry && writable && (showList || (tab === 'register' && !canCollect)) && <button className="rent-primary" type="button" onClick={() => show({})}>
+      {registry && (directoryAdmin || (tab==='parties' && manageContracts)) && (showList || (tab === 'register' && !canCollect)) && <button className="rent-primary" type="button" onClick={() => show({})}>
         <span aria-hidden="true">＋</span> {label(isUnits ? 'newUnit' : 'newParty')}
       </button>}
     </header>
@@ -327,9 +353,14 @@ export default function RentalsPage({brandLogoUrl}) {
             <select aria-label={label('filter')} value={filter} onChange={event => { setOther(false); setFilter(event.target.value); }}>
               <option value="">{label(isUnits ? 'allUnits' : 'allParties')}</option>
               {isUnits ? <option value="incomplete">{label('toComplete')}</option> :
-                <><option value="owner">{label('owners')}</option><option value="tenant">{label('tenants')}</option></>}
+                <>{directoryAdmin && pendingCount>0 && <option value="pending">{label('pendingContact')} ({pendingCount})</option>}<option value="owner">{label('owners')}</option><option value="tenant">{label('tenants')}</option></>}
             </select>
           </div>
+          {!isUnits && directoryAdmin && pendingCount>0 && <div className="rent-linked directory-panel">
+            <span>{label('pendingContact')} · {pendingCount}</span>
+            <button type="button" className="rent-text" onClick={()=>{setSearch('');setFilter(filter==='pending' ? '' : 'pending');}}>
+              {label(filter==='pending' ? 'allParties' : 'reviewContacts')}</button>
+          </div>}
           <RentalList {...{ registry, isUnits, search, filter, label, vacancy, other, setOther }} open={isUnits ? show : p=>setPersonId(p.id)} />
         </div> : <RentalRegister {...{ vacancy, registry, label, tab, year, setYear, search, setSearch, openContract, writable:manageContracts,
           park, setPark, building, setBuilding, semester, setSemester, other, setOther,
@@ -337,7 +368,7 @@ export default function RentalsPage({brandLogoUrl}) {
           positions, collect, owner, setOwner }} profile={setPersonId} openReceipt={setReceipt} openSource={setSource} open={show} />}
         {source && <OpeningSource {...{source,label}} close={()=>setSource(null)}/>}
         {person && <PartyProfile {...{person,registry,positions,label,openContract,collect}}
-          close={()=>setPersonId(null)} edit={writable ? ()=>show(person) : null} openReceipt={setReceipt}/>}
+          close={()=>setPersonId(null)} edit={editContacts ? ()=>show(person) : null} openReceipt={setReceipt}/>}
         {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,positions,refreshConflict }} close={()=>setPayment(null)} saved={collected} />}
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
         {receipt && <ReceiptDialog brandLogoUrl={brandLogoUrl} {...{receipt,label,registry,inspect}} writable={canPost && !operation && tab!=='statements' && tab!=='overview'}
@@ -349,7 +380,7 @@ export default function RentalsPage({brandLogoUrl}) {
         } : null} item={contractEditor.item} selectedMonth={contractEditor.month}
           position={positions.find(p=>p.contract.id===contractEditor.item.id)}
           {...{ registry, label, setRegistry }} writable={manageContracts} close={() => setContractEditor(null)} saved={contractSaved} />}
-        {editor && <Editor {...{ registry, writable, label, setRegistry }} item={editor} close={() => setEditor(null)} saved={saved} />}
+        {editor && <Editor {...{ registry, label, setRegistry }} writable={Editor===UnitEditor ? directoryAdmin : editor.id ? editContacts : directoryAdmin || manageContracts} item={editor} close={() => setEditor(null)} saved={saved} />}
       </>}
   </div>;
 }

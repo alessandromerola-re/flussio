@@ -13,8 +13,8 @@ export function uniqueNames(values) {
 export function unitName(values, label) {
   const building = clean(values.building);
   const number = clean(values.unit_number);
-  if (!building && !number) return '';
-  return [label(values.kind), building, number && 'n. ' + number].filter(Boolean).join(' ');
+  if (!building && !number && !clean(values.lane)) return '';
+  return [label(values.kind), building, clean(values.lane), number && 'n. ' + number].filter(Boolean).join(' ');
 }
 
 // Suggestions are reconstructed from the current company's saved rental units.
@@ -49,7 +49,7 @@ export function exactUnit(search, unit) {
 
 export function matchesUnit(search, unit, fields) {
   return exactUnit(search, unit) || matches(search, [unit.name, unit.external_id, unit.complex,
-    unit.building, unit.unit_number, unit.address, unit.municipality, ...fields]);
+    unit.building, unit.lane, unit.unit_number, unit.address, unit.municipality, ...fields]);
 }
 
 // Count properties once even if the register contains several leases or years.
