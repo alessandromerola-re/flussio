@@ -64,7 +64,8 @@ const MovementsPage = () => {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const filtersAllowed = value => (!(value.job_id || String(value.missing_job) === '1') || modules.can('job_links')) && (!(value.property_id || String(value.missing_property) === '1') || modules.can('property_links'));
   const canDeleteMovement = value => (!value?.job_id || modules.can('job_links', 'delete')) && (!value?.property_id || modules.can('property_links', 'delete'));
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const localQuery = useRef(null);
   const newPropertyId = searchParams.get('new') === '1' && canPermission('write') && modules.can('property_links', 'write') ? searchParams.get('property_id') || '' : '';
   const newJobId = searchParams.get('new') === '1' && canPermission('write') && modules.can('job_links', 'write') ? searchParams.get('job_id') || '' : '';
   const [form, setForm] = useState(() => ({ ...emptyForm, date: formatDateInTimeZone(new Date()), property_id: newPropertyId, job_id: newJobId }));
@@ -102,6 +103,8 @@ const MovementsPage = () => {
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
   const [importLoading, setImportLoading] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [filters, setFilters] = useState(defaultFilters);
   const [draftFilters, setDraftFilters] = useState(defaultFilters);
   const [filterContactSearch, setFilterContactSearch] = useState('');
@@ -165,9 +168,13 @@ const MovementsPage = () => {
     }
   };
 
-  const loadData = async () => {
-    await loadLookupData();
+  useEffect(() => { loadLookupData(); }, []);
 
+  useEffect(() => {
+    // Our own URL cleanup already loaded the selected rows.
+    const local = localQuery.current === searchParams.toString();
+    localQuery.current = null;
+    if (local) return;
     const nextFilters = {
       ...defaultFilters,
       ...Object.fromEntries(['cashflow_only','description_q','include_category_children','missing_account','missing_category','missing_contact','missing_job','missing_property'].map((key) => [key, searchParams.get(key) || ''])),
@@ -194,12 +201,24 @@ const MovementsPage = () => {
     setDraftFilters(nextFilters);
     setSearchInput(nextFilters.q);
     setFilterContactSearch('');
-    await loadMovements(nextFilters);
-  };
-
-  useEffect(() => {
-    loadData();
+    setFilterContactResults([]);
+    setShowFilterContactResults(false);
+    loadMovements(nextFilters);
   }, [searchParams.toString()]);
+
+  // Keep unrelated parameters and avoid putting new free-text searches into the URL.
+  const replaceLinkedFilters = (next) => {
+    const params = new URLSearchParams(searchParams);
+    for (const [key, fallback] of Object.entries(defaultFilters)) {
+      if (!params.has(key)) continue;
+      if (next[key] === fallback || (key === 'q' && next.q !== params.get(key))) params.delete(key);
+      else params.set(key, String(next[key]));
+    }
+    params.delete('new');
+    if (params.toString() === searchParams.toString()) return;
+    localQuery.current = params.toString();
+    setSearchParams(params, { replace: true });
+  };
 
   useEffect(() => {
     filtersRef.current = filters;
@@ -210,6 +229,7 @@ const MovementsPage = () => {
       const currentFilters = filtersRef.current;
       if (searchInput === currentFilters.q) return;
       const nextFilters = { ...currentFilters, q: searchInput.trim(), offset: 0 };
+      replaceLinkedFilters(nextFilters);
       setFilters(nextFilters);
       setDraftFilters((previous) => ({ ...previous, q: nextFilters.q, offset: 0 }));
       loadMovements(nextFilters);
@@ -513,6 +533,7 @@ const MovementsPage = () => {
     const nextFilters = key === 'sort'
       ? { ...filters, sort_by: defaultFilters.sort_by, sort_dir: defaultFilters.sort_dir, offset: 0 }
       : { ...filters, [key]: defaultFilters[key], offset: 0 };
+    replaceLinkedFilters(nextFilters);
     setFilters(nextFilters);
     setDraftFilters(nextFilters);
     if (key === 'q') setSearchInput('');
@@ -531,12 +552,14 @@ const MovementsPage = () => {
       ...draftFilters,
       offset: 0,
     };
+    replaceLinkedFilters(nextFilters);
     setFilters(nextFilters);
     setSearchInput(nextFilters.q);
     await loadMovements(nextFilters);
   };
 
   const resetFilters = async () => {
+    replaceLinkedFilters(defaultFilters);
     setDraftFilters(defaultFilters);
     setFilters(defaultFilters);
     setSearchInput('');
@@ -591,9 +614,14 @@ const MovementsPage = () => {
     setMovementModalOpen(true);
   };
 
+  const exportDisabled = exportLoading || movementsLoading || !filtersAllowed(filters) || searchInput.trim() !== filters.q.trim();
   const handleExportCsv = async () => {
+    if (exportDisabled) return;
+    setExportError('');
+    setExportLoading(true);
     try {
-      const { blob, headers } = await api.exportTransactions(filters);
+      const { limit, offset, ...selection } = filters;
+      const { blob, headers } = await api.exportTransactions(selection);
       if (!mounted.current) return;
       const disposition = headers.get('content-disposition') || '';
       const match = disposition.match(/filename="?([^";]+)"?/i);
@@ -608,7 +636,9 @@ const MovementsPage = () => {
       link.remove();
       URL.revokeObjectURL(url);
     } catch (failure) {
-      if (mounted.current) setError(getErrorMessage(t, failure));
+      if (mounted.current) setExportError(getErrorMessage(t, failure));
+    } finally {
+      if (mounted.current) setExportLoading(false);
     }
   };
 
@@ -875,6 +905,7 @@ const MovementsPage = () => {
       </div>
       {movementLoadError && <div className="error" role="alert">{movementLoadError} <button type="button" onClick={() => loadMovements(filters)}>Riprova</button></div>}
       {lookupLoadError && <div className="error" role="alert">{lookupLoadError} <button type="button" onClick={loadLookupData}>Riprova</button></div>}
+      {exportError && <div className="error" role="alert">{exportError}</div>}
       {pageMessage && <div className="success" aria-live="polite">{pageMessage}</div>}
 
       <div className="row-actions movements-toolbar">
@@ -903,7 +934,7 @@ const MovementsPage = () => {
           aria-controls="movement-filters"
           onClick={() => setFiltersOpen((v) => !v)}
         >{t('pages.movements.filters')} {hasActiveFilters ? '(attivi)' : ''}</button>
-        {canPermission('export') && <button type="button" className="ghost" onClick={handleExportCsv} disabled={!filtersAllowed(filters)}>Esporta CSV</button>}
+        {canPermission('export') && <button type="button" className="ghost" onClick={handleExportCsv} disabled={exportDisabled} aria-busy={exportLoading}>{exportLoading ? t('common.loading') : 'Esporta CSV'}</button>}
         {canPermission('import_movements') && (
           <details className="movements-import-tools">
             <summary>Importa CSV</summary>
@@ -1247,7 +1278,7 @@ const MovementsPage = () => {
               <div className="row-actions">
                 <button type="button" onClick={applyFilters}>{t('buttons.apply')}</button>
                 <button type="button" className="ghost" onClick={resetFilters}>{t('buttons.reset')}</button>
-                {canPermission('export') && <button type="button" className="ghost" onClick={handleExportCsv} disabled={!filtersAllowed(filters)}>{t('buttons.exportCsv')}</button>}
+                {canPermission('export') && <button type="button" className="ghost" onClick={handleExportCsv} disabled={exportDisabled} aria-busy={exportLoading}>{t(exportLoading ? 'common.loading' : 'buttons.exportCsv')}</button>}
               </div>
 
               {hasActiveFilters && (

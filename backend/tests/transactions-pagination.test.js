@@ -100,3 +100,44 @@ test('invalid and excessive limits are rejected', async () => {
     assert.equal(response.body.error_code, 'VALIDATION_MISSING_FIELDS');
   }
 });
+
+const exportRows = async (filters) => {
+  const response = await fetch(`${baseUrl}/api/transactions/export?${filters}`, {
+    headers: { Authorization: `Bearer ${token}`, 'X-Company-Id': String(companyId) },
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/csv/);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.subarray(0, 3).toString('hex'), 'efbbbf');
+  const [header, ...rows] = bytes.toString('utf8').slice(1).trimEnd().split('\n');
+  assert.match(header, /^date;type;amount_total;/);
+  return rows;
+};
+
+test('both pages of 50 export all matches with the same filters and order', async () => {
+  await seedTransactions(50);
+  await query(`INSERT INTO transactions(company_id,date,type,amount_total,description)
+    VALUES ($1,'2026-01-03','expense',50,'movement-other-type'),
+           ($1,'2026-01-03','income',1,'unrelated')`, [companyId]);
+  const filters = 'q=movement&type=income&sort_by=amount&sort_dir=asc&limit=30';
+  const first = await exportRows(filters + '&offset=0');
+  const second = await exportRows(filters + '&offset=30');
+  assert.equal(first.length, 50);
+  assert.deepEqual(second, first);
+  assert.ok(first.every((row, i) => row.includes(`movement-${i + 1};`)));
+  assert.deepEqual(await exportRows('q=no-results'), []);
+});
+
+test('export crosses 5000 rows, respects company boundaries and ends cleanly at an exact batch', async () => {
+  await seedTransactions(5001);
+  const other = (await query("INSERT INTO companies (name) VALUES ('Other export') RETURNING id")).rows[0].id;
+  await query(`INSERT INTO transactions(company_id,date,type,amount_total,description)
+    VALUES ($1,'2026-01-03','income',1,'foreign')`, [other]);
+  const rows = await exportRows('');
+  assert.equal(rows.length, 5001);
+  assert.equal(new Set(rows).size, 5001);
+  assert.ok(rows.every((row, i) => row.includes(`movement-${5001 - i};`)));
+  const exact = await exportRows('date_to=2027-05-15&sort_by=amount&sort_dir=asc');
+  assert.equal(exact.length, 500);
+  assert.ok(exact.at(-1).includes('movement-500;'));
+});
