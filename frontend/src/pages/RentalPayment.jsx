@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
+import AppIcon from '../components/AppIcon.jsx';
 import { paymentRange } from '../utils/rentalReview.js';
 import { registerMatches } from '../utils/rentalBalances.js';
 import { partyName } from './RentalForms.jsx';
@@ -39,29 +40,30 @@ const maxCents = 999999999999;
 
 function QuickMonths({open,arrears,chosen,choose,manual,toggleManual,label}) {
   if (!open.length) return <p className="rent-note">{label('noneOpen')}</p>;
-  // Each shortcut replaces the selection. Avoid identical buttons on short balances.
-  const options = [['oldestOne',open.slice(0,1)]];
-  if (open.length>=2) options.push(['oldestTwo',open.slice(0,2)]);
-  if (arrears.length>2 && arrears.length<open.length) options.push(['arrearsOnly',arrears]);
-  if (open.length>2) options.push(['allOpen',open]);
+  // Avoid duplicating one, two or all months with the secondary arrears shortcut.
+  const showArrears = arrears.length>2 && arrears.length<open.length;
+  function shortcut(key,lines,secondary=false) {
+    const sum=totalCents(lines);
+    const active=!manual && lines.length===chosen.length && lines.every((l,i)=>l.month===chosen[i].month);
+    return <button type="button" className={secondary ? 'rent-text' : undefined} aria-pressed={active}
+      disabled={lines.length>maxMonths || sum>maxCents} onClick={()=>choose(lines)}>
+      <span>{label(key)}</span>{' '}
+      <strong>{active && <span aria-hidden="true">✓ </span>}{euro(sum)}</strong>
+    </button>;
+  }
   const overLimit = open.length>maxMonths || totalCents(open)>maxCents;
   return <section className="rent-quick" aria-label={label('quickMonths')}>
     <div className="rent-line">
       <h3>{label('quickMonths')}</h3>
-      <button type="button" className="rent-text" aria-expanded={manual} onClick={toggleManual}>
-        {label('manualMonths')} <span aria-hidden="true">{manual ? '−' : '+'}</span>
-      </button>
+      {showArrears && shortcut('arrearsOnly',arrears,true)}
     </div>
     <div className="rent-quick-options">
-      {options.map(([key,lines])=>{
-        const sum=totalCents(lines);
-        const active=lines.length===chosen.length && lines.every((l,i)=>l.month===chosen[i].month);
-        return <button type="button" key={key} aria-pressed={active}
-          disabled={lines.length>maxMonths || sum>maxCents} onClick={()=>choose(lines)}>
-          <span>{label(key)}</span>
-          <strong>{active && <span aria-hidden="true">✓ </span>}{euro(sum)}</strong>
-        </button>;
-      })}
+      {shortcut('oldestOne',open.slice(0,1))}
+      {open.length>=2 && shortcut('oldestTwo',open.slice(0,2))}
+      <button type="button" className="rent-manual" aria-expanded={manual} onClick={toggleManual}>
+        <AppIcon name="calendar" size={20}/><span>{label('manualMonths')}</span>
+      </button>
+      {open.length>2 && shortcut('allOpen',open)}
     </div>
     {overLimit && <p className="rent-note">{label(open.length>maxMonths ? 'tooManyMonths' : 'receiptLimit')}</p>}
   </section>;

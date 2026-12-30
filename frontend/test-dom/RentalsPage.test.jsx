@@ -974,6 +974,37 @@ async function openQuick(state, tenant=/Prova SRL.*Box 12/) {
   return within(screen.getByRole('dialog'));
 }
 
+it('offers manual selection as the third main choice and keeps arrears as a secondary shortcut',async()=>{
+  const pay=await openQuick(searchFixture(),/In corso.*Rossi Ada/);
+  const manual=pay.getByRole('button',{name:'Selezione manuale',expanded:false});
+  const two=pay.getByRole('button',{name:/^2 mesi/});
+  const arrears=pay.getByRole('button',{name:/^Solo arretrati.*840,00/});
+  expect(within(manual.parentElement).getAllByRole('button')).toEqual([
+    pay.getByRole('button',{name:/^1 mese/}),two,manual,pay.getByRole('button',{name:/^Tutto a oggi/})
+  ]);
+  fireEvent.click(two);
+  fireEvent.click(manual);
+  expect(manual.getAttribute('aria-expanded')).toBe('true');
+  expect(two.getAttribute('aria-pressed')).toBe('false');
+  expect(pay.getByText('12/2025, 01/2026')).toBeTruthy();
+  expect(pay.getByLabelText('Anno').value).toBe('2025');
+  fireEvent.click(arrears);
+  expect(manual.getAttribute('aria-expanded')).toBe('false');
+  expect(arrears.getAttribute('aria-pressed')).toBe('true');
+  expect(pay.queryByLabelText('Anno')).toBeNull();
+  expect(pay.getByText('12/2025, 01–11/2026')).toBeTruthy();
+  expect(pay.getByRole('button',{name:/Riepilogo · 840/})).toBeTruthy();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('keeps manual selection available when there is just one open month',async()=>{
+  const pay=await openQuick({...finance,contracts:[{...lease,first_due:'2026-12-01'}]});
+  expect(pay.queryByRole('button',{name:/^Solo arretrati|^Tutto a oggi|^2 mesi/})).toBeNull();
+  fireEvent.click(pay.getByRole('button',{name:'Selezione manuale'}));
+  expect(pay.getByRole('button',{name:/^12\/2026/,pressed:true})).toBeTruthy();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
 it('keeps quick choices on box 021 separate from the former lease and posts only after review',async()=>{
   const state=searchFixture();
   const pay=await openQuick(state,/In corso.*Rossi Ada/);

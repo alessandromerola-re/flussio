@@ -59,6 +59,8 @@
 .rent-pay-identity > button { grid-column: 3; grid-row: 1; padding: .4rem; font-size: .87rem; }
 .rent-quick .rent-line { gap: .25rem; }
 .rent-quick .rent-text { font-size: .92rem; padding: .4rem 0; }
+.rent-quick .rent-text:disabled { color: #687485; cursor: default; }
+.rent-quick .rent-text strong { white-space: nowrap; }
 .rent-quick-options { display: flex; flex-wrap: wrap; gap: .5rem; }
 .rent-quick-options button {
   display: grid; align-content: center; gap: .22rem; flex: 1 1 8rem; min-width: 0;
@@ -66,8 +68,11 @@
   color: #243f67; background: white; font-size: .88rem; overflow-wrap: anywhere;
 }
 .rent-quick-options button strong { font-size: 1rem; }
+.rent-quick-options .rent-manual {
+  justify-items: center; font-weight: 650; color: var(--rent-blue); border-color: #93afe5;
+}
 .rent-quick-options button:enabled:hover { border-color: var(--rent-blue); }
-.rent-quick-options button[aria-pressed=true] {
+.rent-quick-options button:is([aria-pressed=true],[aria-expanded=true]) {
   color: #123f9a; background: #edf4ff; border-color: var(--rent-blue); box-shadow: inset 0 0 0 1px var(--rent-blue);
 }
 .rent-quick-options button:disabled { background: #f4f6fa; color: #687485; cursor: default; }
