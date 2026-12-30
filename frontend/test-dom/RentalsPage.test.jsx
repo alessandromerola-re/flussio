@@ -974,6 +974,37 @@ async function openQuick(state, tenant=/Prova SRL.*Box 12/) {
   return within(screen.getByRole('dialog'));
 }
 
+it('offers manual selection as the third main choice and keeps arrears as a secondary shortcut',async()=>{
+  const pay=await openQuick(searchFixture(),/In corso.*Rossi Ada/);
+  const manual=pay.getByRole('button',{name:'Selezione manuale',expanded:false});
+  const two=pay.getByRole('button',{name:/^2 mesi/});
+  const arrears=pay.getByRole('button',{name:/^Solo arretrati.*840,00/});
+  expect(within(manual.parentElement).getAllByRole('button')).toEqual([
+    pay.getByRole('button',{name:/^1 mese/}),two,manual,pay.getByRole('button',{name:/^Tutto a oggi/})
+  ]);
+  fireEvent.click(two);
+  fireEvent.click(manual);
+  expect(manual.getAttribute('aria-expanded')).toBe('true');
+  expect(two.getAttribute('aria-pressed')).toBe('false');
+  expect(pay.getByText('12/2025, 01/2026')).toBeTruthy();
+  expect(pay.getByLabelText('Anno').value).toBe('2025');
+  fireEvent.click(arrears);
+  expect(manual.getAttribute('aria-expanded')).toBe('false');
+  expect(arrears.getAttribute('aria-pressed')).toBe('true');
+  expect(pay.queryByLabelText('Anno')).toBeNull();
+  expect(pay.getByText('12/2025, 01–11/2026')).toBeTruthy();
+  expect(pay.getByRole('button',{name:/Riepilogo · 840/})).toBeTruthy();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
+it('keeps manual selection available when there is just one open month',async()=>{
+  const pay=await openQuick({...finance,contracts:[{...lease,first_due:'2026-12-01'}]});
+  expect(pay.queryByRole('button',{name:/^Solo arretrati|^Tutto a oggi|^2 mesi/})).toBeNull();
+  fireEvent.click(pay.getByRole('button',{name:'Selezione manuale'}));
+  expect(pay.getByRole('button',{name:/^12\/2026/,pressed:true})).toBeTruthy();
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
 it('keeps quick choices on box 021 separate from the former lease and posts only after review',async()=>{
   const state=searchFixture();
   const pay=await openQuick(state,/In corso.*Rossi Ada/);
@@ -1383,13 +1414,51 @@ it('keeps the same property across years even if the contract ends and the first
   expect(api.collectRent).not.toHaveBeenCalled();
 });
 
+it('keeps register filters folded, counts only advanced choices and clears one or all across views',async()=>{
+  api.getRentals.mockResolvedValueOnce(searchFixture());
+  setup();
+  const search=await screen.findByRole('searchbox');
+  const toggle=button('Filtri');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByLabelText('Tutti i parchi')).toBeNull();
+  fireEvent.click(button(/Solo liberi/));
+  fill(search,'021');
+  expect(button('Filtri')).toBe(toggle);
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  fill(screen.getByLabelText('Tutti i parchi'),'parco esempio');
+  fill(screen.getByLabelText(itLabels['rentals.allBuildings']),'nord');
+  fill(screen.getByLabelText('Tutti i proprietari'),'1');
+  fill(screen.getByLabelText('Situazione immobili'),'unitsArrears');
+  fireEvent.click(button('Filtri (4)'));
+  expect(screen.queryByLabelText('Situazione immobili')).toBeNull();
+  fireEvent.click(button('Scheda box'));
+  fireEvent.click(button(/Rimuovi filtro.*Nord/));
+  expect(button('Filtri (3)')).toBe(toggle);
+  expect(button(/Solo liberi/).getAttribute('aria-pressed')).toBe('true');
+  expect(search.value).toBe('021');
+  fireEvent.click(toggle);
+  expect(screen.getByLabelText('Tutti i parchi').value).toBe('parco esempio');
+  expect(screen.getByLabelText(itLabels['rentals.allBuildings']).value).toBe('');
+  expect(screen.getByLabelText('Tutti i proprietari').value).toBe('1');
+  expect(screen.getByLabelText('Situazione immobili').value).toBe('unitsArrears');
+  fireEvent.click(toggle);
+  fireEvent.click(button('Azzera filtri'));
+  expect(button('Filtri').getAttribute('aria-expanded')).toBe('false');
+  expect(button(/Solo liberi/).getAttribute('aria-pressed')).toBe('false');
+  expect(search.value).toBe('');
+  expect(button('Scheda box').getAttribute('aria-pressed')).toBe('true');
+  expect(api.collectRent).not.toHaveBeenCalled();
+});
+
 it('finds unresolved opening months without charging them or blocking other rent',async()=>{
   const state=openingState('confirmed',{'2026-10':paper,'2026-11':{state:'due',cents:6000}});
   state.contracts[0].first_due='2026-09-01';
   state.contracts[0].opening.cutoff='2026-12';
   api.getRentals.mockResolvedValueOnce(state);
   setup();
-  fill(await screen.findByLabelText('Situazione immobili'),'unitsReview');
+  fireEvent.click(await screen.findByRole('button',{name:'Filtri'}));
+  fill(screen.getByLabelText('Situazione immobili'),'unitsReview');
   expect(button(/^Prova SRL · 09\/2026/).textContent).toContain('?');
   fireEvent.click(button('Scheda box'));
   expect(button(/^Prova SRL · 09\/2026/).textContent).toContain('Da verificare');
@@ -1430,6 +1499,7 @@ it('applies the property status filter to both views and to collection without f
   setup();
   const search=await screen.findByRole('searchbox');
   fill(search,'021');
+  fireEvent.click(button('Filtri'));
   fill(screen.getByLabelText('Situazione immobili'),'unitsCurrent');
   expect(screen.queryByRole('table')).toBeNull();
   fireEvent.click(button('Scheda box'));
@@ -1513,7 +1583,9 @@ it('requires a choice for identical box numbers and carries the building filter 
   expect(button('Corrispondenze esatte 2')).toBeTruthy();
   expect(button(/In corso.*Rossi Ada.*Sud.*IMM-000010/)).toBeTruthy();
   expect(button(/In corso.*Rossi Ada.*Nord.*IMM-000008/)).toBeTruthy();
+  fireEvent.click(button('Filtri'));
   fill(screen.getByLabelText(itLabels['rentals.allBuildings']),'sud');
+  fireEvent.click(button('Filtri (1)'));
   fireEvent.click(button('Registra incasso'));
   const picker=within(screen.getByRole('dialog'));
   expect(picker.getByRole('button',{name:/Rossi Ada.*Sud/})).toBeTruthy();
@@ -1521,6 +1593,7 @@ it('requires a choice for identical box numbers and carries the building filter 
   fireEvent.click(picker.getByRole('button',{name:'Rimuovi filtri qui'}));
   expect(picker.getAllByRole('button',{name:/In corso.*Rossi Ada/})).toHaveLength(2);
   fireEvent.click(picker.getByRole('button',{name:'Chiudi finestra'}));
+  fireEvent.click(button('Filtri (1)'));
   expect(screen.getByLabelText(itLabels['rentals.allBuildings']).value).toBe('sud');
   expect(api.collectRent).not.toHaveBeenCalled();
 });
@@ -1597,6 +1670,7 @@ it('opens an unoccupied unit’s former contract in read-only mode and filters d
   setup();
   const badge=await screen.findByRole('button',{name:/Arretrati contratto cessato.*180,00.*06\/2024/});
   expect(within(badge.closest('tr')).getByText('Nessun contratto nell’anno')).toBeTruthy();
+  fireEvent.click(button('Filtri'));
   fill(screen.getByLabelText(itLabels['rentals.allOwners']),'2');
   fireEvent.click(button(/Arretrati contratto cessato.*60,00.*08\/2024/));
   expect(screen.getByRole('dialog').textContent).toContain('Prova SRL');

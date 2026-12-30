@@ -13,6 +13,7 @@ const paths = {
   close: <><path d="m6 6 12 12M18 6 6 18" /></>,
   logout: <><path d="M10 5H5v14h5M14 8l4 4-4 4M9 12h9" /></>,
   chevron: <path d="m8 10 4 4 4-4" />,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></>,
 };
 
 const AppIcon = ({ name, size = 20, className = '' }) => (

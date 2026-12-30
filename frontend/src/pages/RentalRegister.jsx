@@ -1,6 +1,7 @@
 import { ContractMatches, LeaseStatus, MatchGroups } from './RentalSearch.jsx';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import AppIcon from '../components/AppIcon.jsx';
 import RentalLedger from './RentalLedger.jsx';
 import { Arrears } from './RentalOverview.jsx';
 import { filterPositions, forecastLines, registerMatches } from '../utils/rentalBalances.js';
@@ -33,6 +34,8 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
   const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
   const month = new Intl.DateTimeFormat(locale, { month: 'short' });
   const [scope,setScope] = useState('year');
+  const [filtersOpen,setFiltersOpen] = useState(false);
+  const filtersId = useId();
   const [reference,setReference] = useState(Number(registry.today?.slice(5,7) || 1));
   const parks = uniqueNames(registry.units.map(u => u.complex));
   const buildings = uniqueNames(registry.units.filter(u => !park || keyOf(u.complex) === park).map(u => u.building));
@@ -58,6 +61,18 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
   const hasUnits = registry.units.some(u => u.is_active !== false);
   const period = date => date ? date.slice(5, 7) + '/' + date.slice(0, 4) : '—';
   const card = registry.units.every(u=>u.kind==='garage') ? 'boxCard' : 'unitCard';
+  const criteria = [
+    {key:'complex', all:'allParks', value:park, update:setPark, options:parks.map(p=>[keyOf(p),p])},
+    {key:'building', all:'allBuildings', value:building, update:setBuilding, options:buildings.map(b=>[keyOf(b),b])},
+    {key:'owner', all:'allOwners', value:owner, update:setOwner, options:owners.map(p=>[String(p.id),partyName(p)+' · #'+p.id])},
+  ];
+  if (register) criteria.push({key:'balanceFilter', all:'allStates', value:balanceFilter, update:setBalanceFilter,
+    options:['unitsArrears','unitsCurrent','unitsReview'].map(k=>[k,label(k)])});
+  const active = criteria.filter(c=>c.value);
+  const expanded = !register || filtersOpen;
+  const searchBox = <input type="search" aria-label={label('search')} title={label('searchRegister')}
+    placeholder={label(register ? 'searchRegisterShort' : 'searchRegister')} value={search} onChange={e=>setSearch(e.target.value)} />;
+  const print = <button className="ghost" type="button" onClick={() => window.print()}>{label('print')}</button>;
   return <div className="rent-panel rent-register">
     <div className="rent-tools">
       {tab==='contracts' && <select aria-label={label('contractScope')} value={scope} onChange={e=>{setOther(false); setScope(e.target.value);}}>
@@ -78,30 +93,32 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
       {!register && !crossYear && <select aria-label={label('referenceMonth')} value={reference} onChange={e=>setReference(Number(e.target.value))}>
         {MONTHS.map(m=><option key={m} value={m}>{month.format(new Date(year,m-1,1))}</option>)}
       </select>}
-      <input type="search" aria-label={label('search')} placeholder={label('searchRegister')} value={search}
-        onChange={e => setSearch(e.target.value)} />
-      <button className="ghost" type="button" onClick={() => window.print()}>{label('print')}</button>
+      {register ? <div className="rent-register-search">
+        {searchBox}
+        {vacancy.toggle}
+        <button type="button" className="ghost rent-filter-toggle" aria-expanded={filtersOpen}
+          aria-controls={filtersId} onClick={()=>setFiltersOpen(value=>!value)}>
+          {label('filters')}{active.length ? ' ('+active.length+')' : ''}<AppIcon name="chevron" size={18}/>
+        </button>
+        {print}
+      </div> : <>{searchBox}{print}</>}
     </div>
-    <div className="rent-tools rent-filters">
-      <select aria-label={label('allParks')} value={park} onChange={e => { setOther(false); setPark(e.target.value); setBuilding(''); }}>
-        <option value="">{label('allParks')}</option>
-        {parks.map(p => <option key={p} value={keyOf(p)}>{p}</option>)}
-      </select>
-      <select aria-label={label('allBuildings')} value={building} onChange={e => { setOther(false); setBuilding(e.target.value); }}>
-        <option value="">{label('allBuildings')}</option>
-        {buildings.map(b => <option key={b} value={keyOf(b)}>{b}</option>)}
-      </select>
-      <select aria-label={label('allOwners')} value={owner} onChange={e => { setOther(false); setOwner(e.target.value); }}>
-        <option value="">{label('allOwners')}</option>
-        {owners.map(p => <option key={p.id} value={p.id}>{partyName(p)} · #{p.id}</option>)}
-      </select>
-      {register && <select aria-label={label('balanceFilter')} value={balanceFilter}
-        onChange={e=>{setBalanceFilter(e.target.value); setOther(false);}}>
-        <option value="">{label('allStates')}</option>
-        {['unitsArrears','unitsCurrent','unitsReview'].map(k=><option key={k} value={k}>{label(k)}</option>)}
-      </select>}
-      {register && vacancy.toggle}
-      {(park || building || owner || search || vacancy.active || balanceFilter) && <button className="rent-text" type="button"
+    <div className="rent-tools rent-filters" id={filtersId} hidden={!expanded && !active.length && !search && !vacancy.active}>
+      {expanded ? criteria.map(({key,all,value,update,options})=>
+        <select key={key} aria-label={label(key==='balanceFilter' ? key : all)} value={value}
+          onChange={e=>{setOther(false); update(e.target.value); if (key==='complex') setBuilding('');}}>
+          <option value="">{label(all)}</option>
+          {options.map(([id,text])=><option key={id} value={id}>{text}</option>)}
+        </select>
+      ) : active.map(({key,value,options,update})=>{
+        const text = options.find(([id])=>id===String(value))?.[1] ?? value;
+        return <button type="button" key={key} className="rent-filter-chip"
+          aria-label={label('removeFilter')+' · '+label(key)+' · '+text}
+          onClick={()=>{setOther(false); update('');}}>
+          {text}<AppIcon name="close" size={16}/>
+        </button>;
+      })}
+      {(active.length>0 || search || vacancy.active) && <button className="rent-text" type="button"
         onClick={() => { setPark(''); setBuilding(''); setOwner(''); setSearch(''); setBalanceFilter(''); vacancy.reset(); }}>{label('clearFilters')}</button>}
     </div>
     <MatchGroups groups={groups} label={label} onChange={setOther}/>
