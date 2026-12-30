@@ -1,3 +1,4 @@
+import { directoryChoices,linkParty } from '../services/rentalDirectory.js';
 import express from 'express';
 import { query } from '../db/index.js';
 import { moduleWriteRoute, requireModuleRead, sendModuleError } from '../modules/access.js';
@@ -133,6 +134,7 @@ async function registry(db, company, user, internal=false, admin=false) {
   if (!review) delete state.rental_postings;
   if (internal) return state;
   state.directory_admin=admin;
+  if (admin || state.can_manage_contracts) state.directory_choices=await directoryChoices(db,company);
   if (!admin) {
     for (const party of state.parties) {
       delete party.tax_id;
@@ -171,6 +173,7 @@ router.get('/carryovers/movements', requireModuleRead(['properties','property_li
 });
 
 const conflicts = {
+  rental_contact_once: 'RENTAL_STALE',
   rental_units_pkey: 'RENTAL_LINKED',
   rental_units_company_id_property_id_key: 'RENTAL_LINKED',
   rental_cadastral_key: 'RENTAL_DUPLICATE_UNIT',
@@ -179,7 +182,7 @@ const conflicts = {
 };
 
 function save(work) {
-  return moduleWriteRoute(capabilities, async (req, db) => {
+  return moduleWriteRoute(work===saveParty ? [...capabilities,'finance'] : capabilities, async (req, db) => {
     try {
       const company = req.companyId;
       const id = req.params.id === undefined ? null : identifier(req.params.id);
@@ -225,16 +228,27 @@ async function saveParty(db, company, id, body, user, admin) {
     before=(await db.query('SELECT * FROM rental_parties WHERE company_id=$1 AND id=$2 FOR UPDATE',[company,id])).rows[0];
     if (!before) fail('NOT_FOUND',404);
   }
+  // A delegated contract editor may reuse an owner as a tenant, without
+  // changing identity, taxation or a single ownership share.
+  if (before && body?.add_tenant===true) {
+    if ((!admin && !grant.can_manage_contracts) || before.role!=='owner' ||
+        Object.keys(body).some(k=>!['revision','add_tenant'].includes(k))) fail('RENTAL_RESTRICTED',403);
+    const update=await persist(db,company,id,body.revision,'rental_parties','id',{role:'both'});
+    return {entityType:'rental_party',action:'rental.add_tenant',...update};
+  }
   if (!admin) {
     const allowed = id ? ['revision','phone','email','delivery_address']
-      : ['kind','role','first_name','last_name','business_name','email','phone','delivery_address'];
+      : ['kind','role','first_name','last_name','business_name','email','phone','delivery_address','directory'];
     if (!body || Object.keys(body).some(k=>!allowed.includes(k)) ||
         (id ? !grant.can_edit_contacts : !grant.can_manage_contracts || body.role!=='tenant')) {
       fail('RENTAL_RESTRICTED',403);
     }
   }
   const party = normalizeParty({...before,...body});
-  const result = await persist(db, company, id, body.revision, 'rental_parties', 'id', party);
+  const link=await linkParty(db,company,before,party,body.directory,admin);
+  const result = await persist(db, company, id, body.revision, 'rental_parties', 'id',
+    {...party,contact_id:link.id});
+  result.meta.directory={...link,previous_id:before?.contact_id ?? null};
   if (before) {
     result.meta.recapiti = Object.fromEntries(['phone','email','delivery_address']
       .filter(k=>before[k]!==party[k]).map(k=>[k,{before:before[k],after:party[k]}]));

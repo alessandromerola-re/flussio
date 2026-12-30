@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { groupBalances } from '../utils/rentalBalances.js';
@@ -84,6 +85,7 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
     <div className="lease-title">
       <b>{label(person.role)} · {label(person.kind)}</b>
       {contact.map((v,i)=><span key={i}>{v}</span>)}
+      {registry.directory_admin && person.contact_id && <Link className="rent-text" to={'/movements?contact_id='+person.contact_id}>{label('contactMovements')} ↗</Link>}
       {edit && <button className="rent-text" onClick={edit}>{label(registry.directory_admin ? 'editPerson' : 'editContacts')}</button>}
     </div>
     {owned.length>0 && <p>{label('units')} · {owned.map(u=>u.name).join(', ')}</p>}

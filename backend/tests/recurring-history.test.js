@@ -11,7 +11,8 @@ const request = async (path) => {
 };
 test.before(async () => {
   process.env.JWT_SECRET ||= crypto.randomBytes(32).toString('hex'); process.env.RECURRING_GENERATOR_ENABLED = 'false';
-  await resetDb();
+  // Use the startup schema, keeping the generator and optional modules disabled.
+  await resetDb({ modules: true });
   companyId = (await query("INSERT INTO companies(name) VALUES ('History') RETURNING id")).rows[0].id;
   const other = (await query("INSERT INTO companies(name) VALUES ('Other') RETURNING id")).rows[0].id;
   const user = (await query("INSERT INTO users(company_id,email,password_hash,role) VALUES ($1,'history@test.local','unused','viewer') RETURNING id", [companyId])).rows[0];

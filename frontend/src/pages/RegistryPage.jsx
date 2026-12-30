@@ -1,3 +1,4 @@
+import { rentalPaths } from '../utils/rentalPaths.js';
 import ModuleNotice from '../modules/ModuleNotice.jsx';
 import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -54,6 +55,8 @@ const RegistryPage = () => {
   const [loadError, setLoadError] = useState('');
   const [jobFormError, setJobFormError] = useState('');
   const [createModalTab, setCreateModalTab] = useState('');
+  const linkedContact = createModalTab==='contacts' && contacts.find(c=>c.id===editingId)?.rental_party_id;
+  const admin=['admin','super_admin'].includes(modules.profile?.role);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importFile, setImportFile] = useState(null);
   const [importPreview, setImportPreview] = useState([]);
@@ -424,6 +427,9 @@ const RegistryPage = () => {
         </div>
       </div>
 
+      {tab==='contacts' && tabAllowed('properties') && <p className="muted">
+        <Link to={rentalPaths.parties}>{t('rentals.reviewDirectory')} ↗</Link>
+      </p>}
       {tab === 'jobs' && <ModuleNotice module="jobs" />}
       {tab === 'properties' && <ModuleNotice module="real_estate" />}
       {loadError && <div className="error">{loadError}</div>}
@@ -562,6 +568,10 @@ const RegistryPage = () => {
                   {contact.default_category_name && <div className="muted">{t('forms.defaultCategory')}: {contact.default_category_name}</div>}
                 </div>
                 <div className="row-actions">
+                  {tabAllowed('properties') && (contact.rental_party_id || admin && contact.is_active && tabAllowed('properties','write')) &&
+                    <Link className="property-action" to={rentalPaths.parties+'?directory='+contact.id}>
+                      {t(contact.rental_party_id ? 'rentals.sharedContact' : 'rentals.useInRentals')} ↗
+                    </Link>}
                   {(canPermission('write') && tabAllowed(tab, 'write')) && (
                     <button
                       type="button"
@@ -577,10 +587,10 @@ const RegistryPage = () => {
                         openEditModal('contacts', contact.id);
                       }}
                     >
-                      {t('buttons.edit')}
+                      {t(contact.rental_party_id ? 'forms.defaultCategory' : 'buttons.edit')}
                     </button>
                   )}
-                  {(canPermission('delete_sensitive') && tabAllowed(tab, 'delete')) && <button type="button" className="danger" onClick={() => handleDelete('contacts', contact.id)}>{t('buttons.delete')}</button>}
+                  {!contact.rental_party_id && (canPermission('delete_sensitive') && tabAllowed(tab, 'delete')) && <button type="button" className="danger" onClick={() => handleDelete('contacts', contact.id)}>{t('buttons.delete')}</button>}
                 </div>
               </li>
             ))}
@@ -653,7 +663,11 @@ const RegistryPage = () => {
                   <div className="muted">{property.notes || t('common.none')}</div>
                 </div>
                 <div className="row-actions">
-                  {(canPermission('write') && tabAllowed(tab, 'write')) && (
+                  {(property.in_rentals || admin && property.is_active && tabAllowed('properties','write')) &&
+                    <Link className="property-action" to={rentalPaths.units+'?directory='+property.id}>
+                      {t(property.in_rentals ? 'rentals.propertySheet' : 'rentals.useInRentals')} ↗
+                    </Link>}
+                  {(!property.in_rentals || admin) && (canPermission('write') && tabAllowed(tab, 'write')) && (
                     <button
                       type="button"
                       className="ghost"
@@ -672,7 +686,7 @@ const RegistryPage = () => {
                       {t('buttons.edit')}
                     </button>
                   )}
-                  {(canPermission('delete_sensitive') && tabAllowed(tab, 'delete')) && <button type="button" className="danger" onClick={() => handleDelete('properties', property.id)}>{t('buttons.delete')}</button>}
+                  {!property.in_rentals && (canPermission('delete_sensitive') && tabAllowed(tab, 'delete')) && <button type="button" className="danger" onClick={() => handleDelete('properties', property.id)}>{t('buttons.delete')}</button>}
                 </div>
               </li>
             ))}
@@ -728,11 +742,11 @@ const RegistryPage = () => {
           {createModalTab === 'contacts' && (
             <form onSubmit={handleContactSubmit}>
               <h2>{t('pages.registry.contacts')}</h2>
-              <label>{t('forms.name')}<input type="text" value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} required /></label>
-              <label>{t('forms.email')}<input type="email" value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} /></label>
-              <label>{t('forms.phone')}<input type="text" value={contactForm.phone} onChange={(event) => setContactForm({ ...contactForm, phone: event.target.value })} /></label>
+              <label>{t('forms.name')}<input type="text" disabled={Boolean(linkedContact)} value={contactForm.name} onChange={(event) => setContactForm({ ...contactForm, name: event.target.value })} required /></label>
+              <label>{t('forms.email')}<input type="email" disabled={Boolean(linkedContact)} value={contactForm.email} onChange={(event) => setContactForm({ ...contactForm, email: event.target.value })} /></label>
+              <label>{t('forms.phone')}<input type="text" disabled={Boolean(linkedContact)} value={contactForm.phone} onChange={(event) => setContactForm({ ...contactForm, phone: event.target.value })} /></label>
               <label>{t('forms.defaultCategory')}<select value={contactForm.default_category_id} onChange={(event) => setContactForm({ ...contactForm, default_category_id: event.target.value })}><option value="">{t('common.none')}</option>{categoryRows.map((cat) => <option key={cat.id} value={cat.id}>{`${'— '.repeat(cat.depth)}${cat.name} (${t(`pages.movements.${cat.direction}`)})`}</option>)}</select></label>
-              <label>{t('pages.registry.status')}<select value={contactForm.is_active ? 'active' : 'inactive'} onChange={(event) => setContactForm({ ...contactForm, is_active: event.target.value === 'active' })}><option value="active">{t('labels.active')}</option><option value="inactive">{t('labels.inactive')}</option></select></label>
+              <label>{t('pages.registry.status')}<select disabled={Boolean(linkedContact)} value={contactForm.is_active ? 'active' : 'inactive'} onChange={(event) => setContactForm({ ...contactForm, is_active: event.target.value === 'active' })}><option value="active">{t('labels.active')}</option><option value="inactive">{t('labels.inactive')}</option></select></label>
               <div className="modal-actions"><button type="button" className="ghost" onClick={closeCreateModal}>{t('buttons.cancel')}</button><button type="submit">{t('buttons.save')}</button></div>
             </form>
           )}

@@ -216,7 +216,7 @@ it('suggests a scoped address, updates name, keeps a custom name and restores th
   fireEvent.click(await screen.findByRole('button', { name: 'Aggiungi immobile' }));
   const modal = within(screen.getByRole('dialog'));
   fill(modal.getByRole('combobox', { name: 'Parco o complesso' }), 'Parco Esempio');
-  const building = modal.getByRole('combobox', { name: 'Palazzo o corsia' });
+  const building = modal.getByRole('combobox', { name: 'Fabbricato' });
   expect(within(building).queryByText('B/1')).toBeNull();
   fill(building, 'A/4');
   fill(modal.getByLabelText('Numero o interno'), '11');
@@ -241,7 +241,7 @@ it('supports a new park and building from the form and keeps an existing propert
   const modal = within(screen.getByRole('dialog'));
   fill(modal.getByRole('combobox', { name: 'Parco o complesso' }), '__new_option__');
   fill(modal.getByLabelText('Parco o complesso'), 'Nuovo parco');
-  fill(modal.getByLabelText('Palazzo o corsia'), 'B3');
+  fill(modal.getByLabelText('Fabbricato'), 'B3');
   fill(modal.getByLabelText('Numero o interno'), '7');
   expect(modal.getByLabelText('Nome immobile').value).toBe('Box B3 n. 7');
   fireEvent.click(button('Annulla'));

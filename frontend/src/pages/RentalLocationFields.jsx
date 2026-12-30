@@ -6,7 +6,7 @@ function Choice({ field, value, options, onChange, label, maxLength }) {
   const selected = options.find(option => keyOf(option) === keyOf(value));
   const manual = typing || !options.length || (value && !selected);
   return <div className="rent-choice">
-    <label>{label(field)}
+    <label>{label(field==='building' ? 'buildingName' : field)}
       {manual ? <input value={value || ''} maxLength={maxLength} onChange={e => onChange(e.target.value)} />
         : <select value={selected || ''} onChange={e => {
           if (e.target.selectedOptions[0].dataset.create) {
@@ -51,6 +51,7 @@ export default function RentalLocationFields({ item, units, values, field, patch
     <Choice key={'building-' + locationKey} field="building" value={values.building} options={options.building}
       onChange={v => choose('building', v)} label={label} maxLength={80} />
     {field('lane', { maxLength: 80 })}
+    {editing && item.building && !item.lane && <small className="rent-wide rent-note">{label('checkLane')}</small>}
     {field('unit_number', { maxLength: 40 })}
     {editing && writable && !editShared && <div className="rent-wide rent-shared">
       {suggested && suggested !== item.name && <span>{label('suggestion')} <b>{suggested}</b></span>}

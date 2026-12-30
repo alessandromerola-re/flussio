@@ -105,9 +105,9 @@ export async function postMovement(db, company, userId, account, date, code, lea
     VALUES ($1,$2,$3) RETURNING id`,[company,categoryName,type])).rows[0].id;
   const description = ['Locazioni',code,lease.tenant,lease.unit,months.join(', ')].filter(Boolean).join(' · ');
   const { rows:[movement] } = await db.query(`INSERT INTO transactions
-    (company_id,date,type,amount_total,description,property_id,category_id,rental_code)
-    VALUES ($1,$2,$8,$3,$4,$5,$6,$7) RETURNING id`,
-  [company,date,amount,description,lease.property_id,categoryId,code,type]);
+    (company_id,date,type,amount_total,description,property_id,category_id,rental_code,contact_id)
+    VALUES ($1,$2,$8,$3,$4,$5,$6,$7,$9) RETURNING id`,
+  [company,date,amount,description,lease.property_id,categoryId,code,type,lease.contact_id ?? null]);
   await db.query(`INSERT INTO transaction_accounts(transaction_id,account_id,direction,amount)
     VALUES ($1,$2,$4,$3)`,[movement.id,account,amount,type==='income'?'in':'out']);
   await db.query('UPDATE accounts SET balance=balance+$3 WHERE company_id=$1 AND id=$2',[company,account,type==='income'?amount:'-'+amount]);
@@ -131,8 +131,8 @@ export async function collect(db, company, user, body) {
         existing.snapshot.lines.map(l=>l.month).join()!==months.join()) fail('RENTAL_STALE',409);
     return { id:existing.id, replay:true };
   }
-  const {rows:[lease]} = await db.query(`SELECT r.revision,r.property_id,(c.deposit*100)::bigint AS deposit_limit,p.name AS unit,p.external_id,
-    concat_ws(' · ',ru.complex,ru.building,ru.unit_number,p.address) AS location,
+  const {rows:[lease]} = await db.query(`SELECT r.revision,r.property_id,a.contact_id,(c.deposit*100)::bigint AS deposit_limit,p.name AS unit,p.external_id,
+    concat_ws(' · ',ru.complex,ru.building,ru.lane,ru.unit_number,p.address) AS location,
     COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) AS tenant,
     (SELECT string_agg(COALESCE(w.business_name,concat_ws(' ',w.last_name,w.first_name)),', ' ORDER BY w.id)
       FROM rental_parties w WHERE w.company_id=r.company_id AND w.id IN (
@@ -149,7 +149,7 @@ export async function collect(db, company, user, body) {
     JOIN properties p ON p.company_id=r.company_id AND p.id=r.property_id
     JOIN rental_units ru ON ru.company_id=r.company_id AND ru.property_id=r.property_id
     JOIN companies co ON co.id=r.company_id
-    WHERE r.company_id=$1 AND r.contract_id=$2 FOR UPDATE OF r`,[company,contract,months.length ? months.map(m=>m+'-01') : [null]]);
+    WHERE r.company_id=$1 AND r.contract_id=$2 FOR UPDATE OF r FOR SHARE OF a`,[company,contract,months.length ? months.map(m=>m+'-01') : [null]]);
   if (!lease) fail('NOT_FOUND',404);
   if (lease.revision!==body.revision) fail('RENTAL_STALE',409);
   // Evaluate the selection and earlier dues against the same locked schedule.

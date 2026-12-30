@@ -163,7 +163,14 @@ export async function disburse(db,company,body,state) {
   if (!target.rowCount) fail('RENTAL_ACCOUNT',409);
   const code='U-'+await newCode(db,state.today.slice(0,4),{outflow:true});
   const amount=(cents/100).toFixed(2);
-  const lease = {tenant:ownerName || receipt.snapshot.tenant,unit:items.length===1 ? receipt.snapshot.unit : null,
+  // Cash expenses have no inferred counterparty. A reversal follows the source
+  // document, even if a different tenant now rents the same property.
+  let contact_id = owner?.contact_id ?? null;
+  if (kind==='reverse' || kind==='refund') {
+    contact_id=receipt.snapshot.contact_id ??
+      state.parties.find(p=>p.id===state.contracts.find(c=>c.id===receipt.contract_id)?.tenant_id)?.contact_id ?? null;
+  }
+  const lease = {contact_id,tenant:ownerName || receipt.snapshot.tenant,unit:items.length===1 ? receipt.snapshot.unit : null,
     property_id:items.every(x=>x.r.snapshot.property_id===receipt.snapshot.property_id) ? receipt.snapshot.property_id : null};
   const description=[categories[kind],reason,...items.map(x=>x.r.code)].filter(Boolean);
   const movement = await postMovement(db,company,who,account,state.today,code,lease,amount,description,categories[kind],'expense');
