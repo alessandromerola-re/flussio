@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import express from 'express';
 import { assertModuleLinkChanges, parseModuleLinks, requireTransactionFilterModules } from '../modules/access.js';
 import { lockCompanyModules } from '../modules/registry.js';
@@ -348,61 +349,82 @@ const validateTransactionRefs = async (client, companyId, { category_id, contact
   }
 };
 
-router.get('/export', requireTransactionFilterModules, async (req, res) => {
-  const filters = buildTransactionsFilters(req.query, req.companyId, {
-    defaultLimit: 5000,
-    maxLimit: 5000,
-  });
+const csvHeader = 'date;type;amount_total;account_names;category;contact;property_code;property;commessa;description;account_allocations';
+const csvRow = (movement) => {
+  const accountNames = (movement.accounts || [])
+    .map((account) => account?.account_name)
+    .filter(Boolean)
+    .join(' → ');
 
+  return [
+    csvEscape(formatDateISO(movement.date)),
+    csvEscape(movement.type),
+    csvEscape(movement.amount_total),
+    csvEscape(accountNames),
+    csvEscape(movement.category_name),
+    csvEscape(movement.contact_name),
+    csvEscape(movement.property_external_id),
+    csvEscape(movement.property_name),
+    csvEscape(movement.job_name),
+    csvEscape(movement.description),
+    csvEscape(JSON.stringify((movement.accounts || []).map(({ account_name, direction, amount }) => ({ account_name, direction, amount })))),
+  ].join(';');
+};
+
+router.get('/export', requireTransactionFilterModules, async (req, res) => {
+  // Pagination belongs to the interactive list, including for older clients
+  // which send the current page size and offset with the export request.
+  const filters = buildTransactionsFilters({ ...req.query, limit: undefined, offset: undefined }, req.companyId);
   if (filters.error) {
     return res.status(400).json({ error_code: 'VALIDATION_MISSING_FIELDS' });
   }
 
+  const aborted = new AbortController();
+  const cancel = () => aborted.abort();
+  res.once('close', cancel);
+  let client;
+  let discard = false;
   try {
-    const params = [...filters.params, filters.limit, 0];
-    const result = await query(
-      getTransactionsQuery({
-        whereSql: filters.whereSql,
-        orderBySql: filters.orderBySql,
-        includePagination: true,
-        limitParamIndex: params.length - 1,
-        offsetParamIndex: params.length,
-      }),
-      params
-    );
-
-    const header =
-      'date;type;amount_total;account_names;category;contact;property_code;property;commessa;description;account_allocations';
-    const rows = result.rows.map((movement) => {
-      const accountNames = (movement.accounts || [])
-        .map((account) => account?.account_name)
-        .filter(Boolean)
-        .join(' → ');
-
-      return [
-        csvEscape(formatDateISO(movement.date)),
-        csvEscape(movement.type),
-        csvEscape(movement.amount_total),
-        csvEscape(accountNames),
-        csvEscape(movement.category_name),
-        csvEscape(movement.contact_name),
-        csvEscape(movement.property_external_id),
-        csvEscape(movement.property_name),
-        csvEscape(movement.job_name),
-        csvEscape(movement.description),
-        csvEscape(JSON.stringify((movement.accounts || []).map(({ account_name, direction, amount }) => ({ account_name, direction, amount })))),
-      ].join(';');
-    });
-
-    const csv = `\uFEFF${header}\n${rows.join('\n')}`;
+    client = await getClient();
+    await client.query('BEGIN READ ONLY');
+    // One snapshot and deterministic order across batches. Never buffer the
+    // entire ledger on the NAS or rerun a query with a moving OFFSET.
+    const sql = getTransactionsQuery({ ...filters, includePagination: false });
+    await client.query('DECLARE movement_csv NO SCROLL CURSOR FOR ' + sql, filters.params);
     const datePart = new Date().toISOString().slice(0, 10);
-
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="flussio_movimenti_${datePart}.csv"`);
-    return res.status(200).send(csv);
+    res.setHeader('Cache-Control', 'no-store');
+    const batchSize = 500;
+    let firstBatch = true;
+    while (true) {
+      aborted.signal.throwIfAborted();
+      const { rows } = await client.query(`FETCH FORWARD ${batchSize} FROM movement_csv`);
+      aborted.signal.throwIfAborted();
+      if (!rows.length && !firstBatch) break;
+      const prefix = firstBatch ? `\uFEFF${csvHeader}\n` : '\n';
+      if (!res.write(prefix + rows.map(csvRow).join('\n'))) {
+        await once(res, 'drain', { signal: aborted.signal });
+      }
+      if (rows.length < batchSize) break;
+      firstBatch = false;
+    }
+    await client.query('COMMIT');
+    res.end();
   } catch (error) {
-    console.error(error);
-    return res.status(500).json({ error_code: 'SERVER_ERROR' });
+    if (client) {
+      try { await client.query('ROLLBACK'); } catch { discard = true; }
+    }
+    if (!res.destroyed) {
+      console.error(error);
+      // A broken stream must fail the download, never end as a valid partial CSV.
+      if (res.headersSent) return res.destroy();
+      res.removeHeader('Content-Disposition');
+      res.status(500).type('json').json({ error_code: 'SERVER_ERROR' });
+    }
+  } finally {
+    res.off('close', cancel);
+    client?.release(discard);
   }
 });
 

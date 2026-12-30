@@ -146,6 +146,36 @@ test('only delegated contact details can change, and stale or revoked requests l
   assert.deepEqual(log.map(r=>r.meta.recapiti.phone),[{before:null,after:'12345'}]);
 });
 
+test('two users saving the same contact revision produce one consistent update in both modules', async () => {
+  const created = await request('/parties', { kind:'person', role:'tenant', first_name:'Test', last_name:'Concorrenza', phone:'000' });
+  assert.equal(created.status, 201);
+  const id = created.body.saved_id;
+  const { contact_id, revision } = created.body.parties.find(p => p.id === id);
+  assert.ok(contact_id);
+  const delegate = (await query(`INSERT INTO users(company_id,email,password_hash,role)
+    VALUES ($1,'concurrent@local.example','x','operatore') RETURNING id`, [company])).rows[0].id;
+  await query(`INSERT INTO rental_operators(company_id,user_id,display_name,enabled,edit_contacts)
+    VALUES ($1,$2,'Prova concorrenza',false,true)`, [company,delegate]);
+  const actors = [admin, delegate];
+  const profiles = await Promise.all(actors.map(user => request('',null,user)));
+  assert.equal(profiles[1].body.can_edit_contacts,true);
+  for (const profile of profiles) assert.equal(profile.body.parties.find(p => p.id === id).revision, revision);
+  const numbers = ['111','222'];
+  const results = await Promise.all(actors.map((user,index) =>
+    request('/parties/'+id,{ revision, phone:numbers[index] },user,'PUT')));
+  assert.deepEqual(results.map(r => r.status).sort(), [200,409]);
+  const winner = results.findIndex(r => r.status === 200);
+  const party = (await request()).body.parties.find(p => p.id === id);
+  const linked = (await request('/../contacts')).body.filter(c => c.id === contact_id);
+  assert.equal(party.revision,revision+1);
+  assert.equal(party.contact_id,contact_id);
+  assert.equal(party.phone,numbers[winner]);
+  assert.deepEqual(linked.map(c => c.phone),[numbers[winner]]);
+  const audit = await query(`SELECT user_id FROM audit_log WHERE company_id=$1
+    AND entity_type='rental_party' AND entity_id=$2 AND action='rental.update'`,[company,String(id)]);
+  assert.deepEqual(audit.rows.map(r => r.user_id),[actors[winner]]);
+});
+
 test('a linked garage keeps its code and occupancy, circular and cross-company links fail',async()=>{
   const make=async (name,patch={})=>request('/units',{kind:'garage',name,shares:[],...patch});
   const a=(await make('Casa',{kind:'apartment'})).body.saved_id;

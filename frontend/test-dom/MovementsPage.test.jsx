@@ -1,7 +1,7 @@
 import { render } from './helpers/moduleRender.jsx';
 import React from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import MovementsPage from '../src/pages/MovementsPage.jsx';
@@ -49,6 +49,8 @@ vi.mock('react-i18next', () => ({
       'buttons.delete': 'Elimina',
       'buttons.upload': 'Carica',
       'buttons.download': 'Scarica',
+      'buttons.reset': 'Reset',
+      'buttons.exportCsv': 'Esporta CSV',
     }[key] || key),
   }),
 }));
@@ -56,6 +58,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('../src/services/api.js', () => ({
   api: {
     getTransactions: vi.fn(),
+    exportTransactions: vi.fn(),
     getAccounts: vi.fn(),
     getCategories: vi.fn(),
     getContacts: vi.fn(),
@@ -248,6 +251,72 @@ describe('attachments directly from the movement list', () => {
     fireEvent.click(within(preview).getByRole('button', { name: 'Scarica' }));
     expect(await within(preview).findByRole('alert')).toHaveProperty('textContent', 'Download non riuscito');
   });
+});
+
+function LocationProbe() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="location">{useNavigationType()} {pathname}{search}</output>;
+}
+
+const renderLink = (path) => render(
+  <MemoryRouter initialEntries={[path]}><LocationProbe /><MovementsPage /></MemoryRouter>
+);
+
+it('reset replaces the linked URL and reloads the full list even after a pending search', async () => {
+  const page = renderLink('/movements?contact_id=1&limit=100&offset=30&sort_by=amount&sort_dir=asc&source=register');
+  const reset = await screen.findByRole('button', { name:'Reset' });
+  expect(api.getTransactions).toHaveBeenLastCalledWith(expect.objectContaining({contact_id:'1',limit:100,offset:30}));
+  fireEvent.change(screen.getByRole('searchbox'), {target:{value:'pending'}});
+  fireEvent.click(reset);
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('REPLACE /movements?source=register'));
+  const defaults = expect.objectContaining({contact_id:'',q:'',limit:30,offset:0,sort_by:'date',sort_dir:'desc'});
+  expect(api.getTransactions).toHaveBeenLastCalledWith(defaults);
+  expect(api.getTransactions).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('searchbox').value).toBe('');
+  const address = screen.getByTestId('location').textContent.split(' ')[1];
+  page.unmount();
+  renderLink(address);
+  await screen.findByText('1 movimenti');
+  expect(api.getTransactions).toHaveBeenLastCalledWith(defaults);
+  expect(screen.queryByRole('button',{name:'Reset'})).toBeNull();
+});
+
+it('removing a single contact chip preserves other linked filters and restarts at page one', async () => {
+  renderLink('/movements?contact_id=1&property_id=1&offset=30');
+  fireEvent.click(await screen.findByRole('button',{name:/Contatto: Amministratore Rossi/}));
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('REPLACE /movements?property_id=1'));
+  expect(api.getTransactions).toHaveBeenLastCalledWith(expect.objectContaining({contact_id:'',property_id:'1',offset:0}));
+});
+
+it('exports the same filters and order from either page and both CSV buttons', async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  const oldCreate=URL.createObjectURL, oldRevoke=URL.revokeObjectURL;
+  URL.createObjectURL=vi.fn(()=>'blob:movements');
+  URL.revokeObjectURL=vi.fn();
+  try {
+    api.exportTransactions.mockResolvedValue({blob:new Blob(['csv']),headers:new Headers()});
+    api.getTransactions.mockResolvedValue({ data:[movement], headers:new Headers({'X-Has-More':'true','X-Total-Count':'50'}) });
+    renderLink('/movements?contact_id=1&sort_by=amount&sort_dir=asc');
+    await screen.findByText('50 movimenti');
+    fireEvent.click(screen.getByRole('button',{name:'Esporta CSV'}));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button',{name:'Successiva'}));
+    await waitFor(() => expect(api.getTransactions).toHaveBeenLastCalledWith(expect.objectContaining({offset:30})));
+    fireEvent.click(screen.getByRole('button',{name:/Filtri/}));
+    const actions=screen.getAllByRole('button',{name:'Esporta CSV'});
+    expect(actions).toHaveLength(2);
+    fireEvent.click(actions[1]);
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+    const [[first],[second]]=api.exportTransactions.mock.calls;
+    expect(first).toEqual(expect.objectContaining({contact_id:'1',sort_by:'amount',sort_dir:'asc'}));
+    expect(first).not.toHaveProperty('limit');
+    expect(first).not.toHaveProperty('offset');
+    expect(second).toEqual(first);
+  } finally {
+    URL.createObjectURL=oldCreate;
+    URL.revokeObjectURL=oldRevoke;
+    click.mockRestore();
+  }
 });
 
 it('preserves recurring execution deep links and exposes their filter chips', async () => {
