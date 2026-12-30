@@ -69,6 +69,8 @@
   "rentals.otherUnits": "Other results",
   "rentals.matchingContracts": "Matching leases",
   "rentals.registerFilters": "Register filters",
+  "rentals.filters": "Filters",
+  "rentals.removeFilter": "Remove filter",
   "rentals.clearRegisterFilters": "Clear filters here",
   "rentals.noEligibleLease": "No matching lease is eligible for collection.",
   "rentals.referenceMonth": "Reference month",
