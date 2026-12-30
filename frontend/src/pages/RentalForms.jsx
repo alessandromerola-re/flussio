@@ -5,8 +5,8 @@ import RentalLocationFields from './RentalLocationFields.jsx';
 import { unitName } from '../utils/rentalLocations.js';
 import Modal from '../components/Modal.jsx';
 
-export const partyName = p => p.kind === 'company' ? p.business_name : [p.last_name, p.first_name].join(' ');
-export const unitLocation = u => [u.complex, u.building, u.lane, u.unit_number].filter(Boolean).join(' · ');
+import { partyName, unitLocation } from '../utils/directory.js';
+export { partyName, unitLocation };
 
 export function useForm(initial, label) {
   const [values, setValues] = useState(initial);

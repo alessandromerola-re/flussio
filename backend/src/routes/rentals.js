@@ -148,6 +148,37 @@ async function registry(db, company, user, internal=false, admin=false) {
   return state;
 }
 
+// Only list metadata. Do not fetch cash, tax data, receipts or the audit trail
+// for a finance user opening the shared directory.
+router.get('/directory', requireModuleRead(capabilities), async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const { rows } = await query(`SELECT
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id',a.id,'contact_id',a.contact_id,'role',a.role,'kind',a.kind,
+        'first_name',a.first_name,'last_name',a.last_name,'business_name',a.business_name))
+        FROM rental_parties a WHERE a.company_id=$1),'[]') AS parties,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'property_id',u.property_id,'kind',u.kind,'complex',u.complex,'building',u.building,
+        'lane',u.lane,'unit_number',u.unit_number,
+        'shares',COALESCE((SELECT jsonb_agg(jsonb_build_object('party_id',s.party_id,'share',s.share)
+          ORDER BY s.party_id) FROM rental_shares s WHERE s.company_id=u.company_id
+          AND s.property_id=u.property_id),'[]')))
+        FROM rental_units u WHERE u.company_id=$1),'[]') AS units,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'id',c.id,'property_id',c.property_id,'tenant_id',r.tenant_id,'plates',r.plates,
+        'tenant',CASE WHEN r.tenant_id IS NULL THEN t.name ELSE
+          COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) END,
+        'start_date',c.start_date,'end_date',c.end_date) ORDER BY c.start_date,c.id)
+        FROM contracts c JOIN rental_units u ON u.company_id=c.company_id AND u.property_id=c.property_id
+        LEFT JOIN rental_terms r ON r.company_id=c.company_id AND r.contract_id=c.id
+        LEFT JOIN rental_parties a ON a.company_id=r.company_id AND a.id=r.tenant_id
+        LEFT JOIN contacts t ON t.company_id=c.company_id AND t.id=c.tenant_contact_id
+        WHERE c.company_id=$1),'[]') AS contracts`, [req.companyId]);
+    return res.json(rows[0]);
+  } catch (error) { return sendModuleError(res, error); }
+});
+
 router.get('/permissions', requireModuleRead(capabilities), async (req,res)=>{
   try {
     res.set('Cache-Control','no-store');

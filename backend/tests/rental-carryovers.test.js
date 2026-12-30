@@ -206,3 +206,28 @@ test('month shares, previous payments, cost and new payout reconcile to the cent
   assert.equal(result.body.opening_funds.find(f=>f.id===rent.id).balance_cents,3300);
   assert.equal((await request('/outflows',{...pay,request_key:nonce()},manager)).status,409);
 });
+
+test('legacy opening funds resolve the documented outflow beneficiary exactly once',async()=>{
+  // These fixtures were posted by the current API. Clear their direct links
+  // only in this isolated test schema to reproduce pre-directory history.
+  const source=(await query(`SELECT o.movement_id,o.kind,
+      CASE WHEN o.kind='payout' THEN owner.contact_id
+           WHEN o.kind IN ('reverse','refund') THEN tenant.contact_id END AS expected
+    FROM rental_outflows o
+    JOIN rental_outflow_items i ON i.company_id=o.company_id AND i.outflow_id=o.id
+    JOIN rental_funds f ON f.company_id=i.company_id AND f.id=coalesce(i.receipt_id,i.carry_id)
+    JOIN rental_terms l ON l.company_id=f.company_id AND l.contract_id=f.contract_id
+    JOIN rental_parties tenant ON tenant.company_id=l.company_id AND tenant.id=l.tenant_id
+    LEFT JOIN rental_parties owner ON owner.company_id=o.company_id AND owner.id=o.owner_id
+    WHERE o.company_id=$1`,[company])).rows;
+  assert.ok(source.some(x=>x.kind==='refund' && x.expected));
+  assert.ok(source.some(x=>x.kind==='payout' && x.expected));
+
+  await query('UPDATE transactions SET contact_id=NULL WHERE company_id=$1 AND id=ANY($2::int[])',
+    [company,source.map(x=>x.movement_id)]);
+  const all=await request('/../transactions?limit=200',null,admin);
+  assert.equal(all.status,200);
+  for(const x of source){
+    assert.deepEqual(all.body.filter(row=>row.id===x.movement_id).map(row=>row.contact_id),[x.expected]);
+  }
+});

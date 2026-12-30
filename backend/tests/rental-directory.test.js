@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import app from '../src/app.js';
 import { close, query, resetDb, seedLegacyModules } from './_db.js';
 
-let server, base, company, other, operator, viewer, admin, outsider;
+let server, base, company, other, operator, viewer, admin, outsider, boss;
 
 async function request(path = '', data, actor = admin, method = data ? 'POST' : 'GET', target = company) {
   const token = jwt.sign({ user_id: actor, default_company_id: target }, process.env.JWT_SECRET);
@@ -24,6 +24,9 @@ test.before(async () => {
     VALUES ($1,'operator@local.example','x','operatore'),($1,'viewer@local.example','x','viewer'),
     ($1,'admin@local.example','x','admin'),($2,'other@local.example','x','admin') RETURNING id`,
   [company, other])).rows.map(r => r.id);
+  // One designated cash manager per company, shared by both receipt scenarios.
+  boss=(await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
+    VALUES ($1,'boss@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
   server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   base = 'http://127.0.0.1:' + server.address().port + '/api/rentals';
@@ -67,8 +70,6 @@ test('active ledger records are proposed, never matched by name or across compan
 });
 
 test('legacy 140 EUR remains immutable and searchable after explicit link, undo and relink',async()=>{
-  const boss=(await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
-    VALUES ($1,'boss@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
   const property_id=(await request('/units',{kind:'garage',name:'Box 021',shares:[]})).body.saved_id;
   const tenant_id=await legacy('Storico');
   const account_id=(await query("INSERT INTO accounts(company_id,name,type) VALUES ($1,'Test','cash') RETURNING id",[company])).rows[0].id;
@@ -105,6 +106,65 @@ test('legacy 140 EUR remains immutable and searchable after explicit link, undo 
   assert.equal(all.reduce((sum,t)=>sum+Number(t.amount_total),0),210);
   assert.equal((await snapshot()).filter(t=>t.contact_id===contact).length,1);
   assert.equal((await decide(4,{action:'detach',id:contact})).status,409);
+});
+
+test('legacy reversals follow the original tenant in filters, pagination, search and both CSV exports',async()=>{
+  const property_id=(await request('/units',{kind:'garage',name:'Box 72D',shares:[]})).body.saved_id;
+  const tenant_id=await legacy('Storico D');
+  const account_id=(await query("INSERT INTO accounts(company_id,name,type) VALUES ($1,'Test D','cash') RETURNING id",[company])).rows[0].id;
+  const contract=await request('/contracts',{property_id,tenant_id,start_date:'2026-01-01',monthly_rent:70},boss);
+  assert.equal(contract.status,201);
+  const nonce=()=>randomBytes(16).toString('hex');
+  const receipt=async months=>{
+    const cents=months.length*7000;
+    const r=await request('/receipts',{contract_id:contract.body.saved_id,revision:1,method:'cash',
+      account_id,months,cents,request_key:nonce()},boss);
+    assert.equal(r.status,201,JSON.stringify(r.body.error_code));
+    return {receipt_id:r.body.receipt_id,cents};
+  };
+  for(let i=0;i<5;i++){
+    const source=await receipt(i===0 ? ['2026-01','2026-02'] : ['2026-01']);
+    assert.equal((await request('/outflows',{...source,kind:'reverse',reason:'Test',request_key:nonce()},boss)).status,201);
+  }
+  await receipt(['2026-01','2026-02']);
+  await receipt(['2026-03','2026-04']);
+  const rows=async()=> (await query('SELECT * FROM transactions WHERE company_id=$1 AND property_id=$2 ORDER BY id',
+    [company,property_id])).rows;
+  const original=await rows();
+  assert.equal(original.length,12);
+  assert.ok(original.every(x=>x.contact_id===null));
+  const person=(await request('/../contacts',{name:'Directory D'})).body;
+  const opts=(await request()).body.directory_choices.find(c=>c.id===person.id);
+  const decide=(revision,directory)=>request('/parties/'+tenant_id,{revision,directory},admin,'PUT');
+  assert.equal((await decide(1,{action:'link',id:person.id,version:opts.version})).status,200);
+  const get=async path=>fetch(base+'/../'+path,{headers:{Authorization:'Bearer '+jwt.sign(
+    {user_id:boss,default_company_id:company},process.env.JWT_SECRET),'X-Company-Id':String(company)}});
+  const filter='contact_id='+person.id;
+  const result=await get('transactions?'+filter+'&limit=3');
+  assert.equal(result.headers.get('x-total-count'),'12');
+  assert.equal((await result.json()).length,3);
+  const found=(await request('/../transactions?'+filter)).body;
+  assert.equal(found.length,12);
+  assert.equal(found.filter(x=>x.type==='expense').length,5);
+  assert.equal(found.reduce((v,x)=>v+(x.type==='expense'?-1:1)*Math.abs(Number(x.amount_total)),0),280);
+  assert.ok(found.every(x=>x.contact_name===person.name && x.contact_id===person.id));
+  assert.deepEqual((await request('/../transactions?q=Directory%20D')).body.map(x=>x.id),found.map(x=>x.id));
+  assert.equal((await request('/../transactions?missing_contact=1&property_id='+property_id)).body.length,0);
+  assert.deepEqual((await request('/../transactions?'+filter,null,outsider,'GET',other)).body,[]);
+  for(const [path,value] of [['transactions/export?'+filter,person.name],['export/transactions.csv',person.external_id]]){
+    const res=await get(path);
+    assert.equal(res.status,200);
+    assert.equal((await res.text()).split('\n').filter(line=>line.includes(value)).length,12);
+  }
+  const directory=(await request('/directory')).body;
+  assert.ok(directory.parties.some(p=>p.id===tenant_id && p.contact_id===person.id));
+  assert.ok(directory.units.some(u=>u.property_id===property_id));
+  assert.ok(directory.contracts.some(c=>c.tenant_id===tenant_id));
+  assert.ok(directory.parties.every(p=>!('tax_id' in p) && !('fiscal_address' in p)));
+  assert.deepEqual((await request('/directory',null,outsider,'GET',other)).body.parties,[]);
+  assert.equal((await decide(2,{action:'detach',id:person.id})).status,200);
+  assert.deepEqual((await request('/../transactions?'+filter)).body,[]);
+  assert.deepEqual(await rows(),original);
 });
 
 test('a contracts delegate adds a tenant role without editing the owner or duplicating the contact',async()=>{

@@ -1,3 +1,5 @@
+import { partyName } from './directory.js';
+
 const normalizeText = (value) => String(value ?? '').trim().toLocaleLowerCase();
 
 export const buildCategoryRows = (categories = []) => {
@@ -44,6 +46,7 @@ export const buildCategoryRows = (categories = []) => {
 };
 
 export const registryItemName = (tab, item) => {
+  if (tab === 'contacts' && item.party) return partyName(item.party);
   if (tab === 'jobs') return item.title || item.name || '';
   if (tab === 'categories') return item.path || item.name || '';
   return item.name || '';
@@ -57,6 +60,8 @@ export const registrySearchText = (tab, item, categoryById = new Map(), contactB
     item.type,
     item.email,
     item.phone,
+    item.address,
+    ...(item.directorySearch || []),
     item.notes,
     item.contact_name,
     item.default_category_name,
@@ -67,12 +72,13 @@ export const registrySearchText = (tab, item, categoryById = new Map(), contactB
   return normalizeText(base.filter(Boolean).join(' '));
 };
 
-export const filterRegistryItems = ({ items = [], tab, search = '', status = 'all', sort = 'name-asc', categories = [], contacts = [] }) => {
+export const filterRegistryItems = ({ items = [], tab, search = '', status = 'all', role = '', sort = 'name-asc', categories = [], contacts = [] }) => {
   const needle = normalizeText(search);
   const categoryById = new Map(categories.map((item) => [String(item.id), item]));
   const contactById = new Map(contacts.map((item) => [String(item.id), item]));
 
   const filtered = items.filter((item) => {
+    if (tab === 'contacts' && role && item.party?.role !== role && item.party?.role !== 'both') return false;
     if (needle && !registrySearchText(tab, item, categoryById, contactById).includes(needle)) return false;
     if (status === 'active' && item.is_active === false) return false;
     if (status === 'inactive' && item.is_active !== false) return false;

@@ -1,11 +1,13 @@
 import { matches, matchesUnit, unitGroups } from '../utils/rentalLocations.js';
-import { LeaseStatus, MatchGroups } from './RentalSearch.jsx';
+import { MatchGroups } from './RentalSearch.jsx';
+import { DirectoryHeader, DirectoryRow, DirectoryScope } from '../components/SharedDirectory.jsx';
+import { directoryIndex, partyName } from '../utils/directory.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import AppIcon from '../components/AppIcon.jsx';
-import { PartyEditor, UnitEditor, partyName, unitLocation } from './RentalForms.jsx';
+import { PartyEditor, UnitEditor } from './RentalForms.jsx';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { rentalPaths, rentalSection } from '../utils/rentalPaths.js';
 import { balances } from '../utils/rentalBalances.js';
@@ -34,11 +36,9 @@ const sections = Object.keys(rentalPaths);
 
 function RentalList({ registry, isUnits, search, filter, open, label, vacancy, other, setOther }) {
   const { parties, units } = registry;
-  const byId = new Map(parties.map(p => [p.id, p]));
-  const names = unit => unit.shares.map(s => partyName(byId.get(s.party_id)));
-  const contracts = registry.contracts || [];
-  const leases = item=>contracts.filter(c=>c.property_id===item.property_id);
-  const plates = p=>contracts.filter(c=>c.tenant_id===p.id).flatMap(c=>c.plates||[]);
+  const index = useMemo(() => directoryIndex(registry), [registry]);
+  const { leases, plates } = index;
+  const names = unit => index.owners(unit).map(s => s.name);
   const candidates = isUnits ? units.filter(u =>
     (!vacancy.active || vacancy.units.has(u.property_id)) && (!filter || !u.shares.length) && matchesUnit(search, u, [
       u.sheet, u.parcel, u.subunit, u.cadastral_code,
@@ -57,29 +57,11 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy, o
   }
   return <div className="rent-list">
     <MatchGroups groups={groups} label={label} onChange={setOther}/>
-    <div className="rent-row rent-columns" aria-hidden="true">
-      <span>{label(isUnits ? 'unit' : 'identity')}</span>
-      <span>{label(isUnits ? 'location' : 'contacts')}</span>
-      <span>{label(isUnits ? 'owners' : 'role')}</span>
-    </div>
-    {items.map(item => <button type="button" className="rent-row" key={isUnits ? item.property_id : item.id}
-      onClick={() => open(item)}>
-      {isUnits ? <>
-        <span><strong>{item.name}</strong>{vacancy.badge(item)}<small>{[item.external_id, label(item.kind), !item.is_active && label('inactive')].filter(Boolean).join(' · ')}</small></span>
-        <span>{unitLocation(item) || '—'}<small>{item.address}</small>
-          {leases(item).map(c=><small key={c.id}>
-            {groups && <LeaseStatus contract={c} today={registry.today} label={label}/>} {c.tenant} · {c.start_date && monthLabel(c.start_date)} – {c.end_date ? monthLabel(c.end_date) : label('openEnded')}
-          </small>)}</span>
-        <span>{item.shares.length ? item.shares.map(s =>
-          <span key={s.party_id} className="rent-owner">{partyName(byId.get(s.party_id))} <b>{Number(s.share).toLocaleString('it-IT', { maximumFractionDigits: 4 })}%</b></span>
-        ) : <span className="rent-badge">{label('toComplete')}</span>}</span>
-      </> : <>
-        <span><strong>{partyName(item)}</strong><small>{label(item.kind)}</small></span>
-        <span>{item.phone || '—'}<small>{item.email}</small><small>{plates(item).join(', ')}</small></span>
-        <span>{label(item.role)}{registry.directory_admin && !item.contact_id && <small className="rent-badge">{label('pendingContact')}</small>}</span>
-      </>}
-      <AppIcon name="chevron" size={17} />
-    </button>)}
+    <DirectoryHeader {...{isUnits, label}} />
+    {items.map(item => <DirectoryRow key={isUnits ? item.property_id : item.id}
+      {...{isUnits, item, index, label}} open={() => open(item)} today={registry.today}
+      badge={isUnits && vacancy.badge(item)} showStatus={groups}
+      pending={!isUnits && registry.directory_admin && !item.contact_id} />)}
   </div>;
 }
 
@@ -346,6 +328,7 @@ export default function RentalsPage({brandLogoUrl}) {
         financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut,collect }} writable={canPost} open={setReceipt}
           spend={()=>setOutflow({kind:'expense'})}
           saved={(data,msg='operatorSaved')=>{setRegistry(data);setMessage(msg);}} /> : showList ? <div className="rent-panel">
+          {can('finance') && <DirectoryScope {...{ isUnits, label }} rentals />}
           <div className="rent-tools">
             <input type="search" value={search} aria-label={label('search')} placeholder={label(isUnits ? 'searchUnits' : 'searchParties')}
               onChange={event => setSearch(event.target.value)} />

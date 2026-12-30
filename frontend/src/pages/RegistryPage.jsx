@@ -1,4 +1,6 @@
 import { rentalPaths } from '../utils/rentalPaths.js';
+import { DirectoryHeader, DirectoryRow, DirectoryScope } from '../components/SharedDirectory.jsx';
+import { directoryIndex, enrichRegistry } from '../utils/directory.js';
 import ModuleNotice from '../modules/ModuleNotice.jsx';
 import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -37,8 +39,30 @@ const RegistryPage = () => {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const tabCapability = key => key === 'jobs' ? 'jobs' : key === 'properties' ? 'properties' : 'finance';
   const tabAllowed = (key, action = 'read') => modules.can(tabCapability(key), action);
-  const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState(() => { const requested = searchParams.get('tab') || 'jobs'; return ['jobs', 'properties', 'contacts', 'accounts', 'categories'].includes(requested) && tabAllowed(requested) ? requested : 'accounts'; });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const hasRentals = tabAllowed('properties');
+  const requested = searchParams.get('tab') || (hasRentals ? 'contacts' : 'jobs');
+  const tab = ['jobs', 'properties', 'contacts', 'accounts', 'categories'].includes(requested) && tabAllowed(requested) ? requested : 'accounts';
+  const setTab = key => setSearchParams({ tab: key });
+  const isUnits = tab === 'properties';
+  const isDirectory = isUnits || tab === 'contacts';
+  const label = key => t('rentals.' + key);
+  const [directoryData, setDirectoryData] = useState();
+  const [directoryError, setDirectoryError] = useState(false);
+  const [directoryAttempt, retryDirectory] = useState(0);
+  const directory = useMemo(() => directoryIndex(directoryData), [directoryData]);
+  const companyId = modules.profile?.company_id;
+  useEffect(() => {
+    let current = true;
+    setDirectoryData(undefined);
+    setDirectoryError(false);
+    if (hasRentals && isDirectory) {
+      api.getRentalDirectory().then(data => {
+        if (current) setDirectoryData(data);
+      }).catch(() => { if (current) setDirectoryError(true); });
+    }
+    return () => { current = false; };
+  }, [companyId, hasRentals, isDirectory, directoryAttempt]);
   const [accounts, setAccounts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [contacts, setContacts] = useState([]);
@@ -147,13 +171,16 @@ const RegistryPage = () => {
     jobs,
     properties,
   };
+  const showRoles = tab === 'contacts' && hasRentals && Boolean(directoryData);
+  const selectedRole = showRoles ? currentView.role || '' : '';
   const visibleItems = useMemo(() => filterRegistryItems({
-    items: dataForTab[tab] || [],
+    items: enrichRegistry(tab, dataForTab[tab] || [], directory),
     tab,
     ...currentView,
+    role: selectedRole,
     categories,
     contacts,
-  }), [tab, currentView.search, currentView.status, currentView.sort, accounts, categoryRows, categories, contacts, jobs, properties]);
+  }), [tab, currentView.search, currentView.status, selectedRole, currentView.sort, accounts, categoryRows, categories, contacts, jobs, properties, directory]);
 
   const resetForms = () => {
     setAccountForm(initialAccount);
@@ -175,17 +202,27 @@ const RegistryPage = () => {
   const openCreateModal = (targetTab) => {
     if (!tabAllowed(targetTab, 'write')) return;
     resetForms();
-    setTab(targetTab);
     setCreateModalTab(targetTab);
     void ensureFormReferences(targetTab);
   };
 
   const openEditModal = (targetTab, id) => {
     if (!tabAllowed(targetTab, 'write')) return;
-    setTab(targetTab);
     setEditingId(id);
     setCreateModalTab(targetTab);
     void ensureFormReferences(targetTab);
+  };
+
+  const editRecord = record => {
+    if (isUnits) {
+      setPropertyForm({ external_id: record.external_id || '', name: record.name,
+        address: record.address || '', notes: record.notes || '', contact_id: record.contact_id || '',
+        is_active: record.is_active });
+    } else {
+      setContactForm({ name: record.name, email: record.email || '', phone: record.phone || '',
+        default_category_id: record.default_category_id || '', is_active: record.is_active });
+    }
+    openEditModal(tab, record.id);
   };
 
   const closeCreateModal = () => {
@@ -368,7 +405,7 @@ const RegistryPage = () => {
     properties: t('pages.registry.properties'),
   };
   const allItems = dataForTab[tab] || [];
-  const hasActiveFilters = Boolean(currentView.search || currentView.status !== 'all');
+  const hasActiveFilters = Boolean(currentView.search || currentView.status !== 'all' || selectedRole);
   const statusOptions = tab === 'jobs'
     ? [{ value: 'all', label: t('common.all') }, { value: 'open', label: t('labels.jobOpen') }, { value: 'closed', label: t('labels.jobClosed') }, { value: 'inactive', label: t('labels.inactive') }]
     : [{ value: 'all', label: t('common.all') }, { value: 'active', label: t('labels.active') }, { value: 'inactive', label: t('labels.inactive') }];
@@ -400,7 +437,7 @@ const RegistryPage = () => {
           <h3>{hasActiveFilters ? t('pages.registry.noResults') : t('pages.registry.emptyTitle', { entity: tabLabels[tab] })}</h3>
           <p className="muted">{hasActiveFilters ? t('pages.registry.emptyFiltered') : t('pages.registry.emptyDescription', { entity: tabLabels[tab].toLocaleLowerCase() })}</p>
           {hasActiveFilters ? (
-            <button type="button" className="ghost" onClick={() => updateCurrentView({ search: '', status: 'all' })}>{t('buttons.reset')}</button>
+            <button type="button" className="ghost" onClick={() => updateCurrentView({ search: '', status: 'all', role: '' })}>{t('buttons.reset')}</button>
           ) : (canPermission('write') && tabAllowed(tab, 'write')) ? (
             <button type="button" onClick={() => openCreateModal(tab)}>{t('pages.registry.createFirst', { entity: tabLabels[tab] })}</button>
           ) : null}
@@ -427,11 +464,6 @@ const RegistryPage = () => {
         </div>
       </div>
 
-      {tab==='contacts' && tabAllowed('properties') && <p className="muted">
-        <Link to={rentalPaths.parties}>{t('rentals.reviewDirectory')} ↗</Link>
-      </p>}
-      {tab === 'jobs' && <ModuleNotice module="jobs" />}
-      {tab === 'properties' && <ModuleNotice module="real_estate" />}
       {loadError && <div className="error">{loadError}</div>}
 
       <nav className="tabs registry-tabs desktop-only" aria-label={t('pages.registry.selectRegistry')}>
@@ -447,16 +479,32 @@ const RegistryPage = () => {
         </select>
       </label>
 
-      <section className="registry-toolbar card" aria-label={t('pages.registry.tools')}>
+      {tab === 'jobs' && <ModuleNotice module="jobs" />}
+      {isUnits && <ModuleNotice module="real_estate" />}
+      {hasRentals && isDirectory && <DirectoryScope {...{ isUnits, label }} />}
+      {directoryError && isDirectory && <div role="alert">{label('directoryUnavailable')}{' '}
+        <button type="button" className="ghost" onClick={() => retryDirectory(n => n + 1)}>{t('buttons.retry')}</button>
+      </div>}
+
+      <section className={'registry-toolbar card' + (showRoles ? ' registry-roles' : '')} aria-label={t('pages.registry.tools')}>
         <label className="registry-search">
           <span>{t('forms.search')}</span>
           <input
             type="search"
             value={currentView.search}
             onChange={(event) => updateCurrentView({ search: event.target.value })}
-            placeholder={t('pages.registry.searchPlaceholder', { entity: tabLabels[tab].toLocaleLowerCase() })}
+            placeholder={showRoles ? label('directorySearch') : isUnits && directoryData ? label('searchUnits') :
+              t('pages.registry.searchPlaceholder', { entity: tabLabels[tab].toLocaleLowerCase() })}
           />
         </label>
+        {showRoles && <label>
+          <span>{label('role')}</span>
+          <select value={selectedRole} onChange={event => updateCurrentView({ role: event.target.value })}>
+            <option value="">{label('allParties')}</option>
+            <option value="owner">{label('owners')}</option>
+            <option value="tenant">{label('tenants')}</option>
+          </select>
+        </label>}
         <label>
           <span>{t('pages.registry.status')}</span>
           <select value={currentView.status} onChange={(event) => updateCurrentView({ status: event.target.value })}>
@@ -556,45 +604,38 @@ const RegistryPage = () => {
         </div>
       )}
 
-      {tab === 'contacts' && visibleItems.length > 0 && (
-        <div className="card">
-          <ul className="list">
-            {visibleItems.map((contact) => (
-              <li key={contact.id} className="list-item-row">
-                <div>
-                  <div className="registry-item-title"><strong>{contact.name}</strong>{renderStatus(contact)}</div>
-                  <div className="muted">{contact.email || t('common.none')}</div>
-                  <div className="muted">{contact.phone || t('common.none')}</div>
-                  {contact.default_category_name && <div className="muted">{t('forms.defaultCategory')}: {contact.default_category_name}</div>}
-                </div>
-                <div className="row-actions">
-                  {tabAllowed('properties') && (contact.rental_party_id || admin && contact.is_active && tabAllowed('properties','write')) &&
-                    <Link className="property-action" to={rentalPaths.parties+'?directory='+contact.id}>
-                      {t(contact.rental_party_id ? 'rentals.sharedContact' : 'rentals.useInRentals')} ↗
-                    </Link>}
-                  {(canPermission('write') && tabAllowed(tab, 'write')) && (
-                    <button
-                      type="button"
-                      className="ghost"
-                      onClick={() => {
-                        setContactForm({
-                          name: contact.name,
-                          email: contact.email || '',
-                          phone: contact.phone || '',
-                          default_category_id: contact.default_category_id ? String(contact.default_category_id) : '',
-                          is_active: contact.is_active,
-                        });
-                        openEditModal('contacts', contact.id);
-                      }}
-                    >
-                      {t(contact.rental_party_id ? 'forms.defaultCategory' : 'buttons.edit')}
-                    </button>
-                  )}
-                  {!contact.rental_party_id && (canPermission('delete_sensitive') && tabAllowed(tab, 'delete')) && <button type="button" className="danger" onClick={() => handleDelete('contacts', contact.id)}>{t('buttons.delete')}</button>}
-                </div>
-              </li>
-            ))}
-          </ul>
+      {isDirectory && visibleItems.length > 0 && (
+        <div className="rent-panel directory-general">
+          <DirectoryHeader isUnits={isUnits} label={label} />
+          {visibleItems.map(record => {
+            const profile = isUnits ? record.unit : record.party;
+            const linked = hasRentals && (isUnits ? record.in_rentals : record.rental_party_id);
+            const sheet = (isUnits ? rentalPaths.units : rentalPaths.parties) + '?directory=' + record.id;
+            const item = !profile ? record : isUnits ? { ...record, ...profile } :
+              { ...profile, email: record.email, phone: record.phone, is_active: record.is_active };
+            const canActivate = hasRentals && !linked && admin && record.is_active && tabAllowed('properties','write');
+            const canEdit = canPermission('write') && tabAllowed(tab, 'write') && (!isUnits || !linked || admin);
+            const canDelete = !(isUnits ? record.in_rentals : record.rental_party_id) &&
+              canPermission('delete_sensitive') && tabAllowed(tab, 'delete');
+            const details = isUnits ? '/registry/properties/' + record.id : null;
+            return <div key={record.id} className="directory-record">
+              <DirectoryRow {...{ isUnits, item, label }} index={directory}
+                to={linked ? sheet : details} alias={!isUnits && record.name}
+                fallback={hasRentals ? label(linked ? 'title' : 'generalOnly') : '—'}
+                secondary={isUnits ? <>
+                  {record.contact_name && <small>{t('forms.referenceContact')} · {record.contact_name}</small>}
+                  {record.notes && <small>{record.notes}</small>}
+                </> : record.default_category_name && <small>{t('forms.defaultCategory')} · {record.default_category_name}</small>} />
+              <div className="directory-actions">
+                {linked && isUnits && <Link to={details}>{label('ledgerSheet')}</Link>}
+                {canActivate && <Link to={sheet}>{label('useInRentals')} ↗</Link>}
+                {canEdit && <button type="button" className="ghost" onClick={() => editRecord(record)}>
+                  {t(!isUnits && record.rental_party_id ? 'forms.defaultCategory' : 'buttons.edit')}
+                </button>}
+                {canDelete && <button type="button" className="danger" onClick={() => handleDelete(tab, record.id)}>{t('buttons.delete')}</button>}
+              </div>
+            </div>;
+          })}
         </div>
       )}
 
@@ -651,48 +692,6 @@ const RegistryPage = () => {
         </div>
       )}
 
-      {tab === 'properties' && visibleItems.length > 0 && (
-        <div className="card">
-          <ul className="list">
-            {visibleItems.map((property) => (
-              <li key={property.id} className="list-item-row">
-                <div>
-                  <div className="registry-item-title"><Link to={`/registry/properties/${property.id}`}><strong>{property.name}</strong></Link>{renderStatus(property)}</div>
-                  <div className="muted">{t('forms.propertyCode')}: {property.external_id}</div>
-                  {property.contact_name && <div className="muted">{t('forms.referenceContact')}: {property.contact_name}</div>}
-                  <div className="muted">{property.notes || t('common.none')}</div>
-                </div>
-                <div className="row-actions">
-                  {(property.in_rentals || admin && property.is_active && tabAllowed('properties','write')) &&
-                    <Link className="property-action" to={rentalPaths.units+'?directory='+property.id}>
-                      {t(property.in_rentals ? 'rentals.propertySheet' : 'rentals.useInRentals')} ↗
-                    </Link>}
-                  {(!property.in_rentals || admin) && (canPermission('write') && tabAllowed(tab, 'write')) && (
-                    <button
-                      type="button"
-                      className="ghost"
-                      onClick={() => {
-                        setPropertyForm({
-                          external_id: property.external_id || '',
-                          name: property.name,
-                          address: property.address || '',
-                          notes: property.notes || '',
-                          contact_id: property.contact_id ? String(property.contact_id) : '',
-                          is_active: property.is_active,
-                        });
-                        openEditModal('properties', property.id);
-                      }}
-                    >
-                      {t('buttons.edit')}
-                    </button>
-                  )}
-                  {!property.in_rentals && (canPermission('delete_sensitive') && tabAllowed(tab, 'delete')) && <button type="button" className="danger" onClick={() => handleDelete('properties', property.id)}>{t('buttons.delete')}</button>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
 
       <Modal isOpen={importModalOpen} onClose={() => setImportModalOpen(false)}>
