@@ -70,8 +70,8 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
     options:['unitsArrears','unitsCurrent','unitsReview'].map(k=>[k,label(k)])});
   const active = criteria.filter(c=>c.value);
   const expanded = !register || filtersOpen;
-  const searchBox = <input type="search" aria-label={label('search')} placeholder={label('searchRegister')} value={search}
-    onChange={e => setSearch(e.target.value)} />;
+  const searchBox = <input type="search" aria-label={label('search')} title={label('searchRegister')}
+    placeholder={label(register ? 'searchRegisterShort' : 'searchRegister')} value={search} onChange={e=>setSearch(e.target.value)} />;
   const print = <button className="ghost" type="button" onClick={() => window.print()}>{label('print')}</button>;
   return <div className="rent-panel rent-register">
     <div className="rent-tools">
