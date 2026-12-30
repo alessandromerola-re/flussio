@@ -18,7 +18,7 @@ const parties = [
 const unit = { property_id: 8, name: 'Box 12', external_id: 'IMM-000008', kind: 'garage',
   complex: 'Parco Esempio', building: 'A/1', unit_number: '12', is_active: true,
   shares: [{ party_id: 1, share: '100.0000' }], revision: 1 };
-const registry = { can_manage_contracts:true, parties, units: [unit], available: [{ id: 9, name: 'Box 13', external_id: 'IMM-000009' }] };
+const registry = { directory_admin:true, can_manage_contracts:true, parties, units: [unit], available: [{ id: 9, name: 'Box 13', external_id: 'IMM-000009' }] };
 const setup = (modules = {}) => render(<MemoryRouter><RentalsPage /></MemoryRouter>, { modules });
 const fill = (control, value) => fireEvent.change(control, { target: { value } });
 const button = name => screen.getByRole('button', { name });
@@ -175,7 +175,7 @@ it('searches by owner, filters tenants and respects read-only access', async () 
   expect(screen.getByLabelText('Numero o interno').matches(':disabled')).toBe(true);
   expect(screen.queryByText('Salva')).toBeNull();
   fireEvent.click(button('Chiudi'));
-  fireEvent.click(button(/Anagrafiche/));
+  fireEvent.click(button(/Contatti/));
   fill(screen.getByLabelText('Filtra'), 'tenant');
   expect(screen.getByText('Prova SRL')).toBeTruthy();
   expect(screen.queryByText('Test Ada')).toBeNull();
@@ -746,7 +746,7 @@ it('shows actual rent, outstanding months and held deposit in both the lease and
   ];
   api.getRentals.mockResolvedValueOnce({...finance,contracts:[contract],receipts});
   setup({role:'viewer'});
-  fireEvent.click(await screen.findByRole('button',{name:'Anagrafiche 2'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Contatti 2'}));
   fireEvent.click(screen.getByText('Prova SRL'));
   const check=()=>{
     const facts=within(screen.getByRole('dialog')).getByText('Canoni incassati in Flussio').closest('section');
@@ -1323,7 +1323,7 @@ it('keeps the tenant, contracts and plate search in context when inspecting, edi
   await within(profile).findByText('123456');
   fireEvent.click(button('Chiudi'));
   expect(screen.getByRole('searchbox').value).toBe('aa123');
-  fireEvent.click(button(/Anagrafiche/));
+  fireEvent.click(button(/Contatti/));
   fill(screen.getByRole('searchbox'),'bb543cc');
   fireEvent.click(button(/Prova SRL/));
   expect(screen.getByRole('dialog').textContent).toContain('123456');
@@ -2128,7 +2128,7 @@ it('grants contract management independently of cash collection',async()=>{
   fireEvent.click(screen.getByText(itLabels['rentals.manageOperators']));
   fireEvent.click(screen.getByLabelText(itLabels['rentals.canManageContracts']));
   fireEvent.click(button('Salva'));
-  expect(api.saveRentalOperator).toHaveBeenCalledWith(6,{name:'Leo Test',enabled:false,manage_contracts:true});
+  expect(api.saveRentalOperator).toHaveBeenCalledWith(6,{name:'Leo Test',enabled:false,manage_contracts:true,edit_contacts:false});
 });
 
 it('revokes editing and collection on focus without a page reload',async()=>{
@@ -2143,4 +2143,22 @@ it('revokes editing and collection on focus without a page reload',async()=>{
   const dialog=within(screen.getByRole('dialog'));
   expect(dialog.queryByText('Registra incasso')).toBeNull();
   expect(dialog.queryByText(itLabels['rentals.action_rate'])).toBeNull();
+});
+
+it('offers only delivery details to a delegated operator and submits no protected fields',async()=>{
+  const state={...registry,directory_admin:false,can_edit_contacts:true,can_manage_contracts:false,
+    parties:[{...parties[1],revision:4}]};
+  api.getRentals.mockResolvedValueOnce(state);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:/Contatti 1/}));
+  fireEvent.click(button(/Prova SRL/));
+  fireEvent.click(button('Modifica recapiti'));
+  const dialog=within(screen.getByRole('dialog'));
+  expect(dialog.queryByLabelText(itLabels['rentals.tax_id'])).toBeNull();
+  fill(dialog.getByLabelText('Indirizzo di recapito'),'Via Prova');
+  api.saveRentalParty.mockResolvedValueOnce(state);
+  fireEvent.click(dialog.getByRole('button',{name:'Salva'}));
+  await waitFor(()=>expect(api.saveRentalParty).toHaveBeenCalledWith(2,{
+    revision:4,phone:undefined,email:undefined,delivery_address:'Via Prova'
+  }));
 });

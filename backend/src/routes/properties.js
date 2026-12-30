@@ -39,7 +39,8 @@ router.get('/', async (req, res) => {
   try {
     const result = await query(
       `
-      SELECT p.id, p.external_id, p.name, p.address, p.notes, p.contact_id, p.is_active, c.name AS contact_name
+      SELECT EXISTS(SELECT 1 FROM rental_units u WHERE u.company_id=p.company_id AND u.property_id=p.id) AS in_rentals,
+        p.id, p.external_id, p.name, p.address, p.notes, p.contact_id, p.is_active, c.name AS contact_name
       FROM properties p
       LEFT JOIN contacts c ON p.contact_id = c.id AND c.company_id = p.company_id
       WHERE p.company_id = $1
@@ -111,6 +112,11 @@ router.post('/', moduleWriteRoute(['properties'], async (req, client) => {
 router.put('/:id', moduleWriteRoute(['properties'], async (req, client) => {
   const query = client.query.bind(client);
   const { id } = req.params;
+  if (!['admin','super_admin'].includes(req.companyRole)) {
+    await query('SELECT id FROM properties WHERE company_id=$1 AND id=$2 FOR UPDATE',[req.companyId,id]);
+    const used=await query('SELECT 1 FROM rental_units WHERE company_id=$1 AND property_id=$2',[req.companyId,id]);
+    if (used.rowCount) throw Object.assign(new Error('RENTAL_RESTRICTED'),{status:403,code:'RENTAL_RESTRICTED'});
+  }
   const payload = normalizePropertyPayload(req.body);
 
   if (!(await validatePropertyPayload(payload, req.companyId, client))) {

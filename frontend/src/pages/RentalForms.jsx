@@ -6,7 +6,7 @@ import { unitName } from '../utils/rentalLocations.js';
 import Modal from '../components/Modal.jsx';
 
 export const partyName = p => p.kind === 'company' ? p.business_name : [p.last_name, p.first_name].join(' ');
-export const unitLocation = u => [u.complex, u.building, u.unit_number].filter(Boolean).join(' · ');
+export const unitLocation = u => [u.complex, u.building, u.lane, u.unit_number].filter(Boolean).join(' · ');
 
 export function useForm(initial, label) {
   const [values, setValues] = useState(initial);
@@ -70,24 +70,34 @@ export function Editor({ title, writable, close, save, label, children, blocked 
   </Modal>;
 }
 
-export function PartyEditor({ item, label, writable, close, saved, ownerOnly = false, tenantOnly = false }) {
-  const { values, field } = useForm({ kind: 'person', role: 'owner', ...item }, label);
+export function PartyEditor({ registry, item, label, writable, close, saved, ownerOnly = false, tenantOnly = false }) {
+  const admin = registry?.directory_admin === true;
+  const limited = !admin && Boolean(item.id);
+  const { values, field } = useForm({ kind:'person', role:admin ? 'owner' : 'tenant', ...item }, label);
   const submit = async () => {
-    const data = await api.saveRentalParty(item.id, values);
+    const {revision,phone,email,delivery_address}=values;
+    const data = await api.saveRentalParty(item.id,limited ? {revision,phone,email,delivery_address} : values);
     saved(data);
   };
   return <Editor {...{ writable, close, label }} title={label(item.id ? 'party' : ownerOnly ? 'newOwner' : tenantOnly ? 'newTenant' : 'newParty')} save={submit}>
+    {limited && <strong className="rent-wide">{partyName(item)}</strong>}
+    {!limited && <>
     {field('kind', { caption: 'kindParty', choices: ['person', 'company'] })}
-    {field('role', { choices: ownerOnly ? ['owner', 'both'] : tenantOnly ? ['tenant','both'] : ['owner', 'tenant', 'both'] })}
+    {admin && field('role', { choices: ownerOnly ? ['owner', 'both'] : tenantOnly ? ['tenant','both'] : ['owner', 'tenant', 'both'] })}
     {values.kind === 'person' ? <>
       {field('first_name', { required: true, maxLength: 100 })}
       {field('last_name', { required: true, maxLength: 100 })}
     </> : field('business_name', { required: true, wide: true, maxLength: 200 })}
+    </>}
+    {admin && <>
     {field('tax_id', { maxLength: 16 })}
     {field('vat_number', { inputMode: 'numeric', maxLength: 11 })}
+    {field('fiscal_address', { wide:true, maxLength:300 })}
+    {item.address && <div className="rent-wide rent-note">{label('legacyAddress')} · {item.address}</div>}
+    </>}
     {field('phone', { type: 'tel', maxLength: 40 })}
     {field('email', { type: 'email', maxLength: 254 })}
-    {field('address', { wide: true, maxLength: 300 })}
+    {field('delivery_address', { wide: true, maxLength: 300 })}
   </Editor>;
 }
 
@@ -173,6 +183,24 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
       </>}
       <RentalLocationFields units={registry.units}
         {...{ item, values, field, patch, label, writable, link, manualName, setManualName, editShared, setEditShared }} />
+      <details className="rent-wide rent-cadastre" open={Boolean(values.parent_property_id)}>
+        <summary>{label('dependencies')}</summary>
+        <div className="rent-fields">
+          <label>{label('parentUnit')}
+            <select value={values.parent_property_id || ''} onChange={e=>patch({
+              parent_property_id:Number(e.target.value)||null, linked_from:e.target.value ? registry.today : null
+            })}>
+              <option value="">{label('standalone')}</option>
+              {registry.units.filter(u=>u.property_id!==item.property_id).map(u=>
+                <option key={u.property_id} value={u.property_id}>{u.name} · {u.external_id}</option>)}
+            </select>
+          </label>
+          {values.parent_property_id && field('linked_from',{type:'date',required:true})}
+          <small className="rent-wide rent-note">{label('parentHint')}</small>
+          {editing && registry.units.filter(u=>u.parent_property_id===item.property_id).map(u=>
+            <p className="rent-wide" key={u.property_id}>{u.name} · {u.external_id} · {u.linked_from}</p>)}
+        </div>
+      </details>
       <Ownership {...{ label, owners, change, writable }} shares={values.shares} addParty={() => setCreating(true)} />
       {(editing || values.shares.length>0) && <div className="rent-wide">
         {field('shares_from',{type:'month',min:'1900-01'})}
@@ -196,6 +224,6 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
         </div>
       </details>
     </Editor>
-    {creating && <PartyEditor item={{}} ownerOnly {...{ label, writable }} saved={added} close={() => setCreating(false)} />}
+    {creating && <PartyEditor registry={registry} item={{}} ownerOnly {...{ label, writable }} saved={added} close={() => setCreating(false)} />}
   </>;
 }

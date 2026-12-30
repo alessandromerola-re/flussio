@@ -7,7 +7,7 @@ import { close, query, resetDb, seedLegacyModules } from './_db.js';
 
 let server, base, company, other, operator, viewer, admin, outsider;
 
-async function request(path = '', data, actor = operator, method = data ? 'POST' : 'GET', target = company) {
+async function request(path = '', data, actor = /^\/(units|parties)(\/|$)/.test(path) ? admin : operator, method = data ? 'POST' : 'GET', target = company) {
   const token = jwt.sign({ user_id: actor, default_company_id: target }, process.env.JWT_SECRET);
   const response = await fetch(base + path, { method, headers: { Authorization: 'Bearer ' + token,
     'X-Company-Id': String(target), 'Content-Type': 'application/json' },
@@ -81,7 +81,7 @@ test('one agreement per occupied month even under concurrent submission', async 
   assert.equal(agreement.remotes_given,2);
   assert.equal(agreement.history[0].user_id,operator);
   assert.equal(result.can_adjust_month,false);
-  assert.equal((await request('/parties/' + lease.tenant_id, { ...tenant, role:'owner', revision:1 }, operator, 'PUT')).status,409);
+  assert.equal((await request('/parties/' + lease.tenant_id, { ...tenant, role:'owner', revision:1 }, admin, 'PUT')).status,409);
   assert.equal((await request('',null,outsider,'GET',other)).body.contracts.length,0);
   assert.equal((await query('SELECT * FROM transactions')).rowCount,0);
 });

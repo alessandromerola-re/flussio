@@ -48,6 +48,8 @@ export function normalizeParty(input) {
     business_name: kind === 'company' ? text(input, 'business_name', 200, true) : null,
     tax_id: taxId, vat_number: vat, phone: text(input, 'phone', 40), email,
     address: text(input, 'address', 300),
+    delivery_address: text(input, 'delivery_address', 300),
+    fiscal_address: text(input, 'fiscal_address', 300),
   };
 }
 
@@ -85,6 +87,9 @@ export function normalizeUnit(input) {
   const unit = {
     kind: choice(input, 'kind', ['garage', 'parking', 'shop', 'apartment', 'storage', 'other']),
     complex: text(input, 'complex'), building: text(input, 'building', 80),
+    lane: text(input,'lane',80),
+    parent_property_id: input.parent_property_id ? identifier(input.parent_property_id) : null,
+    linked_from: input.parent_property_id ? text(input,'linked_from',10,true) : null,
     unit_number: text(input, 'unit_number', 40), municipality: text(input, 'municipality'),
     cadastral_code: cadastralCode, section: code(input, 'section'),
     sheet: cadastralId('sheet'), parcel: cadastralId('parcel'), subunit: cadastralId('subunit'),

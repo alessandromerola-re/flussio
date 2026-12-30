@@ -50,6 +50,7 @@ export default function RentalLocationFields({ item, units, values, field, patch
       onChange={v => choose('complex', v)} label={label} maxLength={160} />
     <Choice key={'building-' + locationKey} field="building" value={values.building} options={options.building}
       onChange={v => choose('building', v)} label={label} maxLength={80} />
+    {field('lane', { maxLength: 80 })}
     {field('unit_number', { maxLength: 40 })}
     {editing && writable && !editShared && <div className="rent-wide rent-shared">
       {suggested && suggested !== item.name && <span>{label('suggestion')} <b>{suggested}</b></span>}
