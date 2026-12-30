@@ -3,7 +3,7 @@ import { rentalPaths } from '../utils/rentalPaths.js';
 import { monthLabel } from '../utils/rentalReceipts.js';
 import { partyName, unitLocation } from '../utils/directory.js';
 import AppIcon from './AppIcon.jsx';
-import { LeaseStatus } from '../pages/RentalSearch.jsx';
+import { LeaseStatus } from '../pages/RentalLeaseFigures.jsx';
 import '../styles/rentals.css';
 import '../styles/sharedDirectory.css';
 

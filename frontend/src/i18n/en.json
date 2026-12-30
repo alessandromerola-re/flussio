@@ -1,5 +1,6 @@
 {
   "rentals.directoryScope": "Directory view",
+  "rentals.directorySearch": "Search by name, contact details or plate",
   "rentals.companyList": "Whole company",
   "rentals.rentalsList": "Rentals only",
   "rentals.unitsScopeHelp": "Rentals shows only enabled properties.",

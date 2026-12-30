@@ -647,6 +647,20 @@ button.danger {
   padding: 0.9rem;
 }
 
+@media (min-width: 1200px) {
+  .registry-toolbar.registry-roles {
+    grid-template-columns: minmax(12rem, 1fr) repeat(3, minmax(8rem, 11rem)) auto;
+  }
+}
+@media (max-width: 1199px) {
+  .registry-toolbar.registry-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .registry-roles .registry-search { grid-column: 1 / -1; }
+  .registry-roles .registry-result-count { grid-column: auto; }
+}
+@media (max-width: 480px) {
+  .registry-toolbar.registry-roles { grid-template-columns: minmax(0, 1fr); }
+}
+
 .registry-toolbar label,
 .registry-toolbar input,
 .registry-toolbar select {

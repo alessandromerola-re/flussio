@@ -163,7 +163,7 @@ it('does not download a pending module export after its page is unmounted', asyn
 
 it('opens Contacts instead of read-only Jobs, shows both roles and preserves the exact linked identity',async()=>{
   api.getContacts.mockResolvedValue([
-    {id:30,name:'John Doe',rental_party_id:6,is_active:true,email:'test@example.invalid'},
+    {id:30,name:'John Doe',rental_party_id:6,is_active:true,email:'test@example.invalid',phone:'123456'},
     {id:88,name:'Supplier',is_active:true},
   ]);
   api.getRentalDirectory.mockResolvedValue({
@@ -177,7 +177,17 @@ it('opens Contacts instead of read-only Jobs, shows both roles and preserves the
   expect(profile.textContent).toContain('rentals.both');
   expect(screen.getByText('Supplier')).toBeTruthy();
   expect(api.getJobs).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'TEST019'}});
+  const role=screen.getByRole('combobox',{name:'rentals.role'});
+  for(const value of ['owner','tenant']){
+    fireEvent.change(role,{target:{value}});
+    expect(screen.queryByText('Supplier')).toBeNull();
+    expect(screen.getByText('Doe John')).toBeTruthy();
+  }
+  fireEvent.change(role,{target:{value:''}});
+  for(const value of ['John Doe','123456','TEST019']){
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value}});
+    expect(screen.getByText('Doe John')).toBeTruthy();
+  }
   expect(screen.queryByText('Supplier')).toBeNull();
   expect(screen.getByText('Doe John')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Commesse'}));
@@ -205,7 +215,22 @@ it('keeps company-only properties distinct, links owners by id and never activat
   expect(screen.getByText('Box 021')).toBeTruthy();
 });
 
-it('keeps finance usable without reading rental profiles when disabled or unavailable',async()=>{
+it('keeps linked contacts reachable and retries without proposing an extra contact on a directory error',async()=>{
+  api.getContacts.mockResolvedValue([{id:30,name:'John Doe',rental_party_id:6,is_active:true}]);
+  api.getRentalDirectory.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+    parties:[{id:6,contact_id:30,kind:'person',role:'owner',first_name:'John',last_name:'Doe'}],
+  });
+  renderPage('contacts');
+  await screen.findByText('rentals.directoryUnavailable');
+  expect(screen.getByRole('link',{name:/John Doe/}).getAttribute('href')).toBe('/real-estate/rentals/contacts?directory=30');
+  expect(screen.queryByText('rentals.useInRentals')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Riprova'}));
+  await screen.findByText('Doe John');
+  expect(screen.queryByText('rentals.directoryUnavailable')).toBeNull();
+  expect(api.getRentalDirectory).toHaveBeenCalledTimes(2);
+});
+
+it('keeps finance usable without reading rental profiles when disabled',async()=>{
   api.getContacts.mockResolvedValue([{id:88,name:'Supplier',is_active:true}]);
   render(<MemoryRouter initialEntries={['/registry?tab=contacts']}><RegistryPage /></MemoryRouter>,{modules:{real_estate:'disabled'}});
   await screen.findByText('Supplier');

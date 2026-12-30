@@ -171,13 +171,16 @@ const RegistryPage = () => {
     jobs,
     properties,
   };
+  const showRoles = tab === 'contacts' && hasRentals && Boolean(directoryData);
+  const selectedRole = showRoles ? currentView.role || '' : '';
   const visibleItems = useMemo(() => filterRegistryItems({
     items: enrichRegistry(tab, dataForTab[tab] || [], directory),
     tab,
     ...currentView,
+    role: selectedRole,
     categories,
     contacts,
-  }), [tab, currentView.search, currentView.status, currentView.sort, accounts, categoryRows, categories, contacts, jobs, properties, directory]);
+  }), [tab, currentView.search, currentView.status, selectedRole, currentView.sort, accounts, categoryRows, categories, contacts, jobs, properties, directory]);
 
   const resetForms = () => {
     setAccountForm(initialAccount);
@@ -402,7 +405,7 @@ const RegistryPage = () => {
     properties: t('pages.registry.properties'),
   };
   const allItems = dataForTab[tab] || [];
-  const hasActiveFilters = Boolean(currentView.search || currentView.status !== 'all');
+  const hasActiveFilters = Boolean(currentView.search || currentView.status !== 'all' || selectedRole);
   const statusOptions = tab === 'jobs'
     ? [{ value: 'all', label: t('common.all') }, { value: 'open', label: t('labels.jobOpen') }, { value: 'closed', label: t('labels.jobClosed') }, { value: 'inactive', label: t('labels.inactive') }]
     : [{ value: 'all', label: t('common.all') }, { value: 'active', label: t('labels.active') }, { value: 'inactive', label: t('labels.inactive') }];
@@ -434,7 +437,7 @@ const RegistryPage = () => {
           <h3>{hasActiveFilters ? t('pages.registry.noResults') : t('pages.registry.emptyTitle', { entity: tabLabels[tab] })}</h3>
           <p className="muted">{hasActiveFilters ? t('pages.registry.emptyFiltered') : t('pages.registry.emptyDescription', { entity: tabLabels[tab].toLocaleLowerCase() })}</p>
           {hasActiveFilters ? (
-            <button type="button" className="ghost" onClick={() => updateCurrentView({ search: '', status: 'all' })}>{t('buttons.reset')}</button>
+            <button type="button" className="ghost" onClick={() => updateCurrentView({ search: '', status: 'all', role: '' })}>{t('buttons.reset')}</button>
           ) : (canPermission('write') && tabAllowed(tab, 'write')) ? (
             <button type="button" onClick={() => openCreateModal(tab)}>{t('pages.registry.createFirst', { entity: tabLabels[tab] })}</button>
           ) : null}
@@ -483,16 +486,25 @@ const RegistryPage = () => {
         <button type="button" className="ghost" onClick={() => retryDirectory(n => n + 1)}>{t('buttons.retry')}</button>
       </div>}
 
-      <section className="registry-toolbar card" aria-label={t('pages.registry.tools')}>
+      <section className={'registry-toolbar card' + (showRoles ? ' registry-roles' : '')} aria-label={t('pages.registry.tools')}>
         <label className="registry-search">
           <span>{t('forms.search')}</span>
           <input
             type="search"
             value={currentView.search}
             onChange={(event) => updateCurrentView({ search: event.target.value })}
-            placeholder={t('pages.registry.searchPlaceholder', { entity: tabLabels[tab].toLocaleLowerCase() })}
+            placeholder={showRoles ? label('directorySearch') : isUnits && directoryData ? label('searchUnits') :
+              t('pages.registry.searchPlaceholder', { entity: tabLabels[tab].toLocaleLowerCase() })}
           />
         </label>
+        {showRoles && <label>
+          <span>{label('role')}</span>
+          <select value={selectedRole} onChange={event => updateCurrentView({ role: event.target.value })}>
+            <option value="">{label('allParties')}</option>
+            <option value="owner">{label('owners')}</option>
+            <option value="tenant">{label('tenants')}</option>
+          </select>
+        </label>}
         <label>
           <span>{t('pages.registry.status')}</span>
           <select value={currentView.status} onChange={(event) => updateCurrentView({ status: event.target.value })}>

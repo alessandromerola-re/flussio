@@ -28,7 +28,7 @@ export function enrichRegistry(tab, items, index) {
   if (tab === 'contacts') return items.map(c => {
     const party = index.contacts.get(c.id);
     if (!party || party.id !== c.rental_party_id) return c;
-    return { ...c, party, directorySearch: [partyName(party), ...index.plates(party)] };
+    return { ...c, party, directorySearch: [c.name, ...index.plates(party)] };
   });
   if (tab === 'properties') return items.map(p => {
     const unit = p.in_rentals && index.properties.get(p.id);

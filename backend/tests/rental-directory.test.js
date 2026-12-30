@@ -108,11 +108,13 @@ test('legacy 140 EUR remains immutable and searchable after explicit link, undo 
 });
 
 test('legacy reversals follow the original tenant in filters, pagination, search and both CSV exports',async()=>{
-  const boss=(await query("SELECT id FROM users WHERE company_id=$1 AND is_super_admin",[company])).rows[0].id;
+  const boss=(await query(`INSERT INTO users(company_id,email,password_hash,role,is_super_admin)
+    VALUES ($1,'directory-d@local.example','x','admin',true) RETURNING id`,[company])).rows[0].id;
   const property_id=(await request('/units',{kind:'garage',name:'Box 72D',shares:[]})).body.saved_id;
   const tenant_id=await legacy('Storico D');
   const account_id=(await query("INSERT INTO accounts(company_id,name,type) VALUES ($1,'Test D','cash') RETURNING id",[company])).rows[0].id;
   const contract=await request('/contracts',{property_id,tenant_id,start_date:'2026-01-01',monthly_rent:70},boss);
+  assert.equal(contract.status,201);
   const nonce=()=>randomBytes(16).toString('hex');
   const receipt=async months=>{
     const cents=months.length*7000;
