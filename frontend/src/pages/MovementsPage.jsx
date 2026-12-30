@@ -1283,7 +1283,7 @@ const MovementsPage = () => {
           )}
 
           {movements.length > 0 && (
-            <div className="table-scroll desktop-only">
+            <div className="table-scroll desktop-only movement-grid">
               <table className="movements-table">
                 <thead>
                   <tr>
@@ -1341,6 +1341,7 @@ const MovementsPage = () => {
                           {movement.category_name && <span>{movement.category_name}</span>}
                           {movement.contact_name && <span>{movement.contact_name}</span>}
                           {movement.property_name && <span>{movement.property_name}</span>}
+                          {movement.job_name && <span>{movement.job_name}</span>}
                         </span>
                       </span>
                       <span aria-hidden="true">›</span>

@@ -1,4 +1,13 @@
 {
+  "rentals.directoryScope": "Directory view",
+  "rentals.companyList": "Whole company",
+  "rentals.rentalsList": "Rentals only",
+  "rentals.unitsScopeHelp": "Rentals shows only enabled properties.",
+  "rentals.contactsScopeHelp": "Owners and tenants share their profile with the ledger.",
+  "rentals.ledgerName": "Ledger name",
+  "rentals.generalOnly": "Company directory only",
+  "rentals.ledgerSheet": "Ledger details",
+  "rentals.directoryUnavailable": "Rental details unavailable.",
   "rentals.allDates": "All dates",
   "rentals.today": "Today",
   "rentals.yesterday": "Yesterday",

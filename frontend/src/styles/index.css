@@ -1304,11 +1304,24 @@ button.danger {
   margin-bottom: 0.75rem;
 }
 
-.movements-table {
+.table-scroll .movements-table {
   width: 100%;
-  min-width: 920px;
+  min-width: 0;
+  table-layout: fixed;
   border-collapse: collapse;
 }
+
+.movements-table th:nth-child(1) { width: 7rem; }
+.movements-table th:nth-child(3) { width: 12%; }
+.movements-table th:nth-child(4) { width: 15%; }
+.movements-table th:nth-child(5) { width: 18%; }
+.movements-table th:nth-child(6) { width: 9.5rem; }
+.movements-table th:last-child { width: 5rem; }
+.table-scroll .movements-table :is(th,td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.table-scroll .movements-table .amount { font-variant-numeric: tabular-nums; }
 
 .movements-table th,
 .movements-table td {
@@ -1350,6 +1363,18 @@ button.danger {
 
 .empty-state h3 {
   margin: 0 0 0.35rem;
+}
+
+/* Switch the list independently of the rest of the navigation. */
+@media (max-width: 1199px) {
+  .table-scroll.movement-grid { display: none; }
+  .movements-mobile-list.mobile-only { display: grid; gap: .75rem; }
+}
+.movements-mobile-list .movement-mobile-main { overflow-wrap: anywhere; }
+.movements-mobile-list .movement-mobile-meta > span { min-width: 0; max-width: 100%; }
+@media (max-width: 480px) {
+  .movement-mobile-card .movement-mobile-topline { flex-direction: column-reverse; gap: .25rem; }
+  .movement-mobile-card .movement-mobile-topline .amount { white-space: normal; }
 }
 
 .movement-mobile-card {

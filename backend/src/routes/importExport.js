@@ -1,4 +1,5 @@
 import { lockedContact } from '../services/rentalDirectory.js';
+import { movementContact } from '../services/movementContact.js';
 import express from 'express';
 import { computeNextRunAtForTemplate, nextRunAtAfterEdit } from '../services/recurring.js';
 import { normalizeTemplatePayload, validatePayload } from '../services/recurringValidation.js';
@@ -133,7 +134,7 @@ const exportEntity = async (entity, companyId, executor = { query }) => {
       j.code AS job_code,p.external_id AS property_external_id,p.name AS property_name
       FROM transactions t
       LEFT JOIN categories c ON c.id=t.category_id AND c.company_id=t.company_id
-      LEFT JOIN contacts ct ON ct.id=t.contact_id AND ct.company_id=t.company_id
+      LEFT JOIN contacts ct ON ct.id=${movementContact} AND ct.company_id=t.company_id
       LEFT JOIN jobs j ON j.id=t.job_id AND j.company_id=t.company_id
       LEFT JOIN properties p ON p.id=t.property_id AND p.company_id=t.company_id
       WHERE t.company_id=$1 ORDER BY t.id`, [companyId]);

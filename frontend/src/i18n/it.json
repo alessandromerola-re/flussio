@@ -1,4 +1,13 @@
 {
+  "rentals.directoryScope": "Elenco visualizzato",
+  "rentals.companyList": "Tutta l’azienda",
+  "rentals.rentalsList": "Solo locazioni",
+  "rentals.unitsScopeHelp": "In Locazioni trovi solo gli immobili abilitati.",
+  "rentals.contactsScopeHelp": "Proprietari e conduttori condividono la scheda con Prima Nota.",
+  "rentals.ledgerName": "Nome in Prima Nota",
+  "rentals.generalOnly": "Solo anagrafica generale",
+  "rentals.ledgerSheet": "Scheda contabile",
+  "rentals.directoryUnavailable": "Dati di Locazioni non disponibili.",
   "rentals.allDates": "Tutte le date",
   "rentals.today": "Oggi",
   "rentals.yesterday": "Ieri",

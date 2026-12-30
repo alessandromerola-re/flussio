@@ -59,6 +59,7 @@ vi.mock('../src/services/api.js', () => ({
     getAccounts: vi.fn(),
     getCategories: vi.fn(),
     getContacts: vi.fn(),
+    getRentalDirectory: vi.fn(),
     getProperties: vi.fn(),
     getJobs: vi.fn(),
   },
@@ -66,7 +67,7 @@ vi.mock('../src/services/api.js', () => ({
 
 vi.mock('../src/utils/permissions.js', () => ({ canPermission: () => true }));
 
-const renderPage = () => render(<MemoryRouter><RegistryPage /></MemoryRouter>);
+const renderPage = (tab='jobs') => render(<MemoryRouter initialEntries={['/registry?tab='+tab]}><RegistryPage /></MemoryRouter>);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -80,6 +81,7 @@ beforeEach(() => {
     { id: 2, name: 'Costi', direction: 'expense', parent_id: 1, is_active: true },
   ]);
   api.getContacts.mockResolvedValue([]);
+  api.getRentalDirectory.mockResolvedValue({ parties: [], units: [], contracts: [] });
   api.getProperties.mockResolvedValue([{ id: 5, name: 'Appartamento Centro', external_id: 'IMM-000005', is_active: true }]);
   api.getJobs.mockResolvedValue([]);
 });
@@ -143,7 +145,7 @@ it('uses Base registries when modules are disabled, including direct links', asy
 });
 it('keeps read-only registry details and export while removing mutations and import', async () => {
   api.getJobs.mockResolvedValue([{id:7,title:'Historic job',name:'Historic job'}]);
-  render(<MemoryRouter><RegistryPage /></MemoryRouter>, {modules:{jobs:'read_only'}});
+  render(<MemoryRouter initialEntries={['/registry?tab=jobs']}><RegistryPage /></MemoryRouter>, {modules:{jobs:'read_only'}});
   await screen.findByText('Historic job'); expect(screen.getByRole('status').textContent).toBe('modules.ui.readOnly');
   expect(screen.queryByRole('button',{name:'Nuovo'})).toBeNull(); expect(screen.queryByRole('button',{name:'Modifica'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Elimina'})).toBeNull(); expect(screen.queryByText('Importa CSV')).toBeNull();
@@ -157,4 +159,56 @@ it('does not download a pending module export after its page is unmounted', asyn
   fireEvent.click(screen.getByText('Esporta CSV')); expect(api.exportEntityCsv).toHaveBeenCalledTimes(1);
   page.unmount(); await act(async()=>resolve({blob:new Blob(['Old job export']),headers:new Headers()}));
   expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+it('opens Contacts instead of read-only Jobs, shows both roles and preserves the exact linked identity',async()=>{
+  api.getContacts.mockResolvedValue([
+    {id:30,name:'John Doe',rental_party_id:6,is_active:true,email:'test@example.invalid'},
+    {id:88,name:'Supplier',is_active:true},
+  ]);
+  api.getRentalDirectory.mockResolvedValue({
+    parties:[{id:6,contact_id:30,kind:'person',role:'both',first_name:'John',last_name:'Doe'}],
+    contracts:[{id:1,tenant_id:6,plates:['TEST019']}],
+  });
+  render(<MemoryRouter initialEntries={['/registry']}><RegistryPage /></MemoryRouter>,{modules:{jobs:'read_only'}});
+  const profile=await screen.findByRole('link',{name:/Doe John/});
+  expect(profile.getAttribute('href')).toBe('/real-estate/rentals/contacts?directory=30');
+  expect(profile.textContent).toContain('John Doe');
+  expect(profile.textContent).toContain('rentals.both');
+  expect(screen.getByText('Supplier')).toBeTruthy();
+  expect(api.getJobs).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'TEST019'}});
+  expect(screen.queryByText('Supplier')).toBeNull();
+  expect(screen.getByText('Doe John')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Commesse'}));
+  await waitFor(()=>expect(api.getJobs).toHaveBeenCalled());
+  expect(screen.getByText('modules.ui.readOnly')).toBeTruthy();
+});
+
+it('keeps company-only properties distinct, links owners by id and never activates a property on read',async()=>{
+  api.getProperties.mockResolvedValue([
+    {id:4,name:'Box 021',external_id:'IMM-000004',in_rentals:true,is_active:true},
+    {id:1,name:'Solo azienda',external_id:'IMM-000001',in_rentals:false,is_active:true},
+  ]);
+  api.getRentalDirectory.mockResolvedValue({
+    parties:[{id:2,kind:'person',first_name:'Ada',last_name:'Rossi'}],
+    units:[{property_id:4,kind:'garage',lane:'Corsia B',unit_number:'021',shares:[{party_id:2,share:40}]}],
+  });
+  renderPage('properties');
+  const box=await screen.findByRole('link',{name:/Corsia B/});
+  expect(box.getAttribute('href')).toBe('/real-estate/properties?directory=4');
+  expect(box.textContent).toContain('Rossi Ada');
+  expect(box.textContent).toContain('40%');
+  expect(screen.getByRole('link',{name:/Solo azienda/}).getAttribute('href')).toBe('/registry/properties/1');
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'Corsia B'}});
+  expect(screen.queryByText('Solo azienda')).toBeNull();
+  expect(screen.getByText('Box 021')).toBeTruthy();
+});
+
+it('keeps finance usable without reading rental profiles when disabled or unavailable',async()=>{
+  api.getContacts.mockResolvedValue([{id:88,name:'Supplier',is_active:true}]);
+  render(<MemoryRouter initialEntries={['/registry?tab=contacts']}><RegistryPage /></MemoryRouter>,{modules:{real_estate:'disabled'}});
+  await screen.findByText('Supplier');
+  expect(api.getRentalDirectory).not.toHaveBeenCalled();
+  expect(screen.queryByText('rentals.rentalsList')).toBeNull();
 });

@@ -255,6 +255,7 @@ export const api = {
   deleteContact: (id) => request(`/contacts/${id}`, { method: 'DELETE' }),
   rentalPermissions: () => request('/rentals/permissions', {cache:'no-store'}),
   getRentals: () => request('/rentals', { cache: 'no-store' }),
+  getRentalDirectory: () => request('/rentals/directory', { cache: 'no-store' }),
   saveHandover: (id,payload) => request('/rentals/handovers'+(id ? '/'+id : ''), {
     method:id ? 'PUT' : 'POST',body:JSON.stringify(payload),
   }),

@@ -1,0 +1,67 @@
+.directory-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  align-items: center;
+  margin: 0 0 .85rem;
+  color: #52657b;
+  font-size: .88rem;
+}
+.rent-panel > .directory-scope { margin: 0; padding: 1rem 1.25rem 0; }
+.directory-scope a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: .5rem .85rem;
+  background: #fff;
+  border: 1px solid #d6e0ef;
+  border-radius: .65rem;
+  color: #354963;
+  font-weight: 600;
+  text-decoration: none;
+}
+.directory-scope a[aria-current] { color: #1748ad; background: #eaf2ff; border-color: #b7cff7; }
+.directory-scope span { flex: 1 1 17rem; margin-inline-start: .45rem; line-height: 1.45; }
+.directory-general {
+  --rent-line: #dfe6f0;
+  --rent-blue: #1d53c7;
+  --actions: 11rem;
+  color: #172945;
+  background: white;
+  border: 1px solid var(--rent-line);
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.directory-general .rent-columns { padding-right: calc(var(--actions) + 1.25rem); }
+.directory-record { display: grid; grid-template-columns: minmax(0,1fr) var(--actions); }
+.directory-record .rent-row { text-decoration: none; }
+.directory-record a.rent-row:focus-visible { outline-offset: -3px; }
+.directory-record div.rent-row:hover { background: white; }
+.directory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .25rem;
+  border-top: 1px solid #edf1f7;
+  padding: .4rem .8rem .4rem 0;
+}
+.directory-actions :is(a,button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: .38rem .55rem;
+  font-size: .84rem;
+  overflow-wrap: anywhere;
+}
+.directory-actions a { color: var(--rent-blue); font-weight: 600; }
+@media (max-width: 1150px) {
+  .directory-general .rent-columns { padding-right: 1.25rem; }
+  .directory-record { grid-template-columns: minmax(0,1fr); }
+  .directory-actions { border: 0; padding: 0 .85rem .65rem; justify-content: flex-start; }
+  .directory-actions:empty { display: none; }
+}
+@media (max-width: 640px) {
+  .directory-scope span { flex-basis: 100%; margin: .25rem 0 0; }
+  .directory-scope a, .directory-actions :is(a,button) { min-height: 44px; }
+}
