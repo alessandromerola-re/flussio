@@ -1,0 +1,92 @@
+/* Only custom properties live at :root. Legacy surfaces retain their own CSS.
+   Apply studio-surface and optionally data-studio-theme to migrated containers. */
+:root,
+[data-studio-theme="light"] {
+  --studio-color-scheme: light;
+  --studio-page: #eaf0f2;
+  --studio-surface: #ffffff;
+  --studio-surface-soft: #f5f8f9;
+  --studio-surface-raised: #ffffff;
+  --studio-hover: #f0f8f6;
+  --studio-ink: #19333e;
+  --studio-muted: #596c75;
+  --studio-line: #dce5e8;
+  --studio-line-strong: #758e9a;
+  --studio-brand: #087b77;
+  --studio-brand-strong: #066662;
+  --studio-brand-soft: #e7f5f2;
+  --studio-on-brand: #ffffff;
+  --studio-success: #23784f;
+  --studio-success-soft: #e9f5ee;
+  --studio-warning: #946200;
+  --studio-warning-soft: #fff3da;
+  --studio-danger: #b84040;
+  --studio-danger-soft: #fdecec;
+  --studio-info: #2666b4;
+  --studio-info-soft: #eaf2fe;
+  --studio-focus: #087b77;
+  --studio-overlay: rgb(9 22 28 / 48%);
+  --studio-shadow: 0 8px 26px rgb(22 54 67 / 5%);
+  --studio-shadow-dialog: 0 24px 80px rgb(14 35 44 / 24%);
+  --studio-radius: 16px;
+  --studio-radius-control: 10px;
+  --studio-font: "Segoe UI", "Arial", sans-serif;
+}
+
+[data-studio-theme="dark"] {
+  --studio-color-scheme: dark;
+  --studio-page: #09161c;
+  --studio-surface: #12252d;
+  --studio-surface-soft: #0e2028;
+  --studio-surface-raised: #19303a;
+  --studio-hover: #1b3338;
+  --studio-ink: #edf5f6;
+  --studio-muted: #afc2ca;
+  --studio-line: #2a424c;
+  --studio-line-strong: #607d89;
+  --studio-brand: #77d7ce;
+  --studio-brand-strong: #98e7df;
+  --studio-brand-soft: #173c3d;
+  --studio-on-brand: #0b2a2a;
+  --studio-success: #8be0b2;
+  --studio-success-soft: #173a2d;
+  --studio-warning: #f0ca80;
+  --studio-warning-soft: #42351d;
+  --studio-danger: #ffaaaa;
+  --studio-danger-soft: #42292f;
+  --studio-info: #a7cdff;
+  --studio-info-soft: #203851;
+  --studio-focus: #77d7ce;
+  --studio-overlay: rgb(0 0 0 / 65%);
+  --studio-shadow: 0 10px 28px rgb(0 0 0 / 12%);
+  --studio-shadow-dialog: 0 24px 80px rgb(0 0 0 / 46%);
+}
+
+/* Printing must remain readable even when the on-screen preference is dark. */
+@media print {
+  .studio-surface {
+    --studio-color-scheme: light;
+    --studio-page: #ffffff;
+    --studio-surface: #ffffff;
+    --studio-surface-soft: #f5f8f9;
+    --studio-surface-raised: #ffffff;
+    --studio-hover: #f0f8f6;
+    --studio-ink: #19333e;
+    --studio-muted: #596c75;
+    --studio-line: #b9c9cf;
+    --studio-line-strong: #758e9a;
+    --studio-brand: #087b77;
+    --studio-brand-strong: #066662;
+    --studio-brand-soft: #e7f5f2;
+    --studio-on-brand: #ffffff;
+    --studio-success: #23784f;
+    --studio-success-soft: #e9f5ee;
+    --studio-warning: #946200;
+    --studio-warning-soft: #fff3da;
+    --studio-danger: #b84040;
+    --studio-danger-soft: #fdecec;
+    --studio-info: #2666b4;
+    --studio-info-soft: #eaf2fe;
+    --studio-focus: #087b77;
+  }
+}

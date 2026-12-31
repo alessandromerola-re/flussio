@@ -75,11 +75,12 @@ const App = () => {
       const branding = await api.getBranding();
       if (!isCurrentRequest()) return;
 
-      const [logoBlob, faviconBlob, appleTouchBlob] = await Promise.all([
+      const downloads = await Promise.allSettled([
         branding?.has_logo ? api.downloadBrandLogo() : null,
         branding?.icons?.variants?.favicon?.available ? api.downloadBrandIcon('favicon') : null,
         branding?.icons?.variants?.apple_touch_icon?.available ? api.downloadBrandIcon('apple-touch-icon') : null,
       ]);
+      const [logoBlob, faviconBlob, appleTouchBlob] = downloads.map(result => result.status === 'fulfilled' ? result.value : null);
 
       if (logoBlob) nextUrls.logo = URL.createObjectURL(logoBlob);
       if (faviconBlob) nextUrls.favicon = URL.createObjectURL(faviconBlob);

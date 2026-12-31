@@ -8,6 +8,7 @@ import ModulesPage from '../src/pages/ModulesPage.jsx';
 import SettingsAdminPage from '../src/pages/SettingsAdminPage.jsx';
 import { api } from '../src/services/api.js';
 import { writeCompanies } from '../src/utils/companyStorage.js';
+import { DEFAULT_BRANDING } from '../src/utils/defaultBranding.js';
 
 vi.mock('../src/routes.jsx', () => ({
   default: ({ token, moduleFeedback }) => [
@@ -148,6 +149,58 @@ describe('App mobile-first shell', () => {
     const manifest = document.head.querySelector('link[data-branding-icon="manifest"]');
     expect(manifest?.getAttribute('href')).toContain('company_id=2');
     expect(manifest?.getAttribute('href')).not.toContain('old-brand');
+  });
+
+  it('keeps a valid company logo and favicon when the Apple icon download fails', async () => {
+    const logo = new Blob(['logo'], { type: 'image/png' });
+    const favicon = new Blob(['favicon'], { type: 'image/png' });
+    const previousCreate = URL.createObjectURL, previousRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(blob => blob === logo ? 'blob:company-logo' : 'blob:company-favicon');
+    URL.revokeObjectURL = vi.fn();
+    api.getBranding.mockResolvedValue({ has_logo: true, icons: { updated_at: 'partial-brand', variants: { favicon: { available: true }, apple_touch_icon: { available: true } } } });
+    vi.spyOn(api, 'downloadBrandLogo').mockResolvedValue(logo);
+    vi.spyOn(api, 'downloadBrandIcon').mockImplementation(variant => variant === 'favicon' ? Promise.resolve(favicon) : Promise.reject(new Error('Apple icon missing')));
+    const view = renderApp();
+    try {
+      await waitFor(() => expect(document.head.querySelector('link[data-branding-icon="icon"]')?.getAttribute('href')).toBe('blob:company-favicon'));
+      expect(screen.getAllByRole('img', { name: 'Logo azienda' }).every(image => image.getAttribute('src') === 'blob:company-logo')).toBe(true);
+      expect(document.head.querySelector('link[data-branding-icon="apple"]')?.getAttribute('href')).toBe(DEFAULT_BRANDING.variants.apple_touch_icon.url);
+      expect(document.head.querySelector('link[data-branding-icon="manifest"]')?.getAttribute('href')).toContain('company_id=1&v=partial-brand');
+      expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+    } finally {
+      view.unmount(); URL.createObjectURL = previousCreate; URL.revokeObjectURL = previousRevoke;
+    }
+  });
+
+  it('revokes fulfilled stale downloads after a company switch even when another old variant fails', async () => {
+    const oldLogoDownload = deferred();
+    const oldLogo = new Blob(['old logo']), oldApple = new Blob(['old Apple']), newFavicon = new Blob(['new favicon']);
+    const urls = new Map([[oldLogo, 'blob:old-logo'], [oldApple, 'blob:old-apple'], [newFavicon, 'blob:new-favicon']]);
+    const previousCreate = URL.createObjectURL, previousRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(blob => urls.get(blob)); URL.revokeObjectURL = vi.fn();
+    api.getBranding.mockResolvedValueOnce({ has_logo: true, icons: { updated_at: 'old-partial', variants: { favicon: { available: true }, apple_touch_icon: { available: true } } } })
+      .mockResolvedValue({ has_logo: false, icons: { updated_at: 'new-company', variants: { favicon: { available: true } } } });
+    vi.spyOn(api, 'downloadBrandLogo').mockReturnValue(oldLogoDownload.promise);
+    vi.spyOn(api, 'downloadBrandIcon').mockImplementation(variant => {
+      if (localStorage.getItem('flussio_company_id') === '2') return Promise.resolve(newFavicon);
+      return variant === 'favicon' ? Promise.reject(new Error('Old favicon missing')) : Promise.resolve(oldApple);
+    });
+    const view = renderApp();
+    try {
+      await waitFor(() => expect(api.downloadBrandLogo).toHaveBeenCalledTimes(1));
+      fireEvent.change(screen.getAllByLabelText('Azienda')[0], { target: { value: '2' } });
+      await waitFor(() => expect(document.head.querySelector('link[data-branding-icon="icon"]')?.getAttribute('href')).toBe('blob:new-favicon'));
+      await act(async () => { oldLogoDownload.resolve(oldLogo); await oldLogoDownload.promise; });
+      await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:old-logo'));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:old-apple');
+      expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:new-favicon');
+      expect(document.head.querySelector('link[data-branding-icon="icon"]')?.getAttribute('href')).toBe('blob:new-favicon');
+      expect(document.head.querySelector('link[data-branding-icon="apple"]')?.getAttribute('href')).toBe(DEFAULT_BRANDING.variants.apple_touch_icon.url);
+      expect(document.head.querySelector('link[data-branding-icon="manifest"]')?.getAttribute('href')).toContain('company_id=2&v=new-company');
+      expect(document.querySelector('img[src="blob:old-logo"]')).toBeNull();
+    } finally {
+      view.unmount(); URL.createObjectURL = previousCreate; URL.revokeObjectURL = previousRevoke;
+    }
   });
 });
 
