@@ -62,6 +62,7 @@ export default function MovementFilters({
             if (!event.currentTarget.contains(event.relatedTarget)) closeContact();
           }}>
             <StudioField label={t('pages.movements.contact')} type="text" value={filterContactSearch}
+              hint={filterContactSearch && !draftFilters.contact_id ? t('pages.movements.chooseContact') : undefined}
               onChange={event => handleFilterContactSearch(event.target.value)}
               onFocus={() => filterContactSearch && setShowFilterContactResults(true)}
               onKeyDown={event => handleAutocompleteKeyDown(event, filterContactResults, filterContactActiveIndex,
@@ -107,7 +108,8 @@ export default function MovementFilters({
           </StudioField>
         </div>
         <div className="ledger-actions">
-          <StudioButton variant="primary" icon="check" onClick={applyFilters}>{t('buttons.apply')}</StudioButton>
+          <StudioButton variant="primary" icon="check" disabled={Boolean(filterContactSearch && !draftFilters.contact_id)}
+            onClick={applyFilters}>{t('buttons.apply')}</StudioButton>
           <StudioButton variant="quiet" icon="arrow-counter-clockwise" onClick={resetFilters}>{t('buttons.reset')}</StudioButton>
           {exportButton}
         </div>

@@ -496,6 +496,10 @@ const MovementsPage = () => {
   };
 
   const validate = () => {
+    // Historical rows can contain a label without a link. An unchanged label
+    // must not prevent editing other fields or imply a new contact assignment.
+    const historicalLabel = !editingSource?.contact_id && contactSearch === editingSource?.contact_name;
+    if (contactSearch && !form.contact_id && !historicalLabel) return t('pages.movements.chooseContact');
     if (!form.amount_total || Number(form.amount_total) <= 0) {
       return t('errors.VALIDATION_MISSING_AMOUNT');
     }

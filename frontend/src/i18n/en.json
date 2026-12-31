@@ -880,6 +880,7 @@
   "pages.dashboard.showLess": "Show less",
   "pages.dashboard.topCategories": "Top categories",
   "pages.movements.title": "Movements",
+  "pages.movements.chooseContact": "Select a contact from the list or clear the field to continue without one.",
   "pages.movements.editor.retry": "Retry attachment",
   "pages.movements.editor.finish": "Finish without attachment",
   "pages.movements.editor.chooseFile": "Choose a file",

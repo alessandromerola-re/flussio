@@ -508,3 +508,22 @@ it('requires a file to import, exposes partial CSV errors and refreshes the list
   expect(api.getTransactions).toHaveBeenCalledTimes(2);
   expect(api.getDashboardSummary).toHaveBeenCalledTimes(2);
 });
+
+it('never silently detaches an existing contact while a replacement name is still being typed', async () => {
+  api.getTransactions.mockResolvedValue([{ ...movement, contact_id: 1 }]);
+  api.updateTransaction.mockResolvedValue({ id: 10 });
+  renderPage();
+  await screen.findByText('1 movimenti');
+  fireEvent.click(screen.getByRole('button', { name: 'Apri' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Modifica' }));
+  const editor = screen.getByRole('dialog');
+  const contact = within(editor).getByRole('combobox', { name: 'Contatto' });
+  expect(contact.value).toBe('Amministratore Rossi');
+  fireEvent.change(contact, { target: { value: 'Rossi' } });
+  fireEvent.submit(editor.querySelector('form'));
+  expect(await within(editor).findByText('pages.movements.chooseContact')).toBeTruthy();
+  expect(api.updateTransaction).not.toHaveBeenCalled();
+  fireEvent.change(contact, { target: { value: '' } });
+  fireEvent.submit(editor.querySelector('form'));
+  await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(10, expect.objectContaining({ contact_id: null })));
+});

@@ -880,6 +880,7 @@
   "pages.dashboard.showLess": "Mostra meno",
   "pages.dashboard.topCategories": "Categorie principali",
   "pages.movements.title": "Prima nota",
+  "pages.movements.chooseContact": "Seleziona un contatto dall’elenco oppure svuota il campo per proseguire senza contatto.",
   "pages.movements.editor.retry": "Riprova allegato",
   "pages.movements.editor.finish": "Concludi senza allegato",
   "pages.movements.editor.chooseFile": "Scegli file",
