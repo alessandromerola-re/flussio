@@ -1,5 +1,11 @@
 import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import { useStudioChartColors } from '../components/studio/useStudioChartColors.js';
+import AppIcon from '../components/AppIcon.jsx';
+import StudioButton from '../components/studio/StudioButton.jsx';
+import StudioCard from '../components/studio/StudioCard.jsx';
+import StudioField from '../components/studio/StudioField.jsx';
+import DashboardChart from '../components/DashboardChart.jsx';
+import '../styles/studio-dashboard.css';
 import { getErrorMessage } from '../utils/errorMessages.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,6 +17,7 @@ import {
   ArcElement,
   BarElement,
   CategoryScale,
+  Filler,
   Legend,
   LineElement,
   LinearScale,
@@ -22,10 +29,11 @@ import { formatCurrencyFromCents } from '../utils/currency.js';
 import { formatDateIT } from '../utils/date.js';
 import { financialDeltaClass, financialDeltaLabel } from '../utils/financialSemantics.js';
 
-ChartJS.register(LineElement, BarElement, ArcElement, CategoryScale, LinearScale, PointElement, Tooltip, Legend);
+ChartJS.register(LineElement, BarElement, ArcElement, CategoryScale, LinearScale, PointElement, Tooltip, Legend, Filler);
 
 const centsToEuro = (cents) => formatCurrencyFromCents(Number(cents || 0)) || formatCurrencyFromCents(0);
 const absCents = (value) => Math.abs(Number(value || 0));
+const shortenLabel = (label, max) => label?.length > max ? label.slice(0, max - 1) + '…' : label;
 
 const computeDelta = (current, previousValue) => {
   const currentNumber = Number(current || 0);
@@ -39,6 +47,28 @@ const deltaClassName = financialDeltaClass;
 const deltaLabel = (delta, inverse = false) => financialDeltaLabel(delta, formatDelta(delta), inverse);
 
 const dimensionOptions = ['category', 'contact', 'account', 'job'];
+
+function DashboardMetric({ to, label, amount, icon, tone, delta, inverse, action }) {
+  const deltaText = deltaLabel(delta, inverse);
+  return <Link className={`dash-metric dash-metric--${tone}`} to={to} aria-label={action}
+    aria-description={`${label} ${centsToEuro(amount)}. ${deltaText}`}>
+    <span className="dash-metric-title"><AppIcon name={icon} size={22} />{label}</span>
+    <strong>{centsToEuro(amount)}</strong>
+    <small className={deltaClassName(delta, inverse)} aria-label={deltaText} title={deltaText}>
+      {formatDelta(delta)}
+    </small>
+    <span className="dash-open">{action}<AppIcon name="arrow-right" size={18} /></span>
+  </Link>;
+}
+
+function DashboardError({ message, retry }) {
+  const { t } = useTranslation();
+  return <div className="studio-error" role="alert">
+    <AppIcon name="warning" />
+    <span>{message}</span>
+    <StudioButton variant="danger" icon="arrows-clockwise" onClick={retry}>{t('buttons.retry')}</StudioButton>
+  </div>;
+}
 
 const DashboardPage = () => {
   const { t } = useTranslation();
@@ -161,16 +191,13 @@ const DashboardPage = () => {
 
   const bucketSeries = summary?.by_bucket || [];
 
-  const currencyTooltip = (context) => {
-    const value = Number(context?.parsed?.y ?? context?.parsed ?? 0);
-    return centsToEuro(Math.round(value * 100));
-  };
-
   const commonLineOptions = useMemo(
     () => ({
       responsive: true,
       maintainAspectRatio: false,
+      animation: false,
       interaction: { mode: 'index', intersect: false },
+      elements: { line: { borderWidth: 2.5 }, point: { radius: 3, hoverRadius: 5, hitRadius: 8 } },
       scales: {
         y: {
           beginAtZero: true,
@@ -193,7 +220,7 @@ const DashboardPage = () => {
         },
         tooltip: {
           callbacks: {
-            label: (context) => `${context.dataset.label}: ${currencyTooltip(context)}`,
+            label: ({ dataset, parsed }) => `${dataset.label}: ${centsToEuro(Math.round(parsed.y * 100))}`,
           },
         },
       },
@@ -206,14 +233,21 @@ const DashboardPage = () => {
     () => ({
       responsive: true,
       maintainAspectRatio: false,
+      animation: false,
       plugins: {
         legend: {
           position: 'bottom',
-          labels: { color: colors.label, boxWidth: 12, usePointStyle: true, padding: 14 },
+          labels: {
+            color: colors.label, boxWidth: 10, usePointStyle: true, padding: 12,
+            generateLabels(chart) {
+              const items = ChartJS.overrides.pie.plugins.legend.labels.generateLabels(chart);
+              return items.map(item => ({ ...item, text: shortenLabel(item.text, 22) }));
+            },
+          },
         },
         tooltip: {
           callbacks: {
-            label: (context) => `${context.label}: ${currencyTooltip(context)}`,
+            label: ({ label, parsed }) => `${label}: ${centsToEuro(Math.round(parsed * 100))}`,
           },
         },
       },
@@ -264,7 +298,7 @@ const DashboardPage = () => {
           label: t('pages.dashboard.income'),
           data: bucketSeries.map((row) => Number(row.income_sum_cents || 0) / 100),
           borderColor: colors.income,
-          backgroundColor: 'rgba(22,163,74,0.2)',
+          backgroundColor: `${colors.income}18`,
           fill: true,
           tension: 0.35,
         },
@@ -272,7 +306,7 @@ const DashboardPage = () => {
           label: t('pages.dashboard.expense'),
           data: bucketSeries.map((row) => absCents(row.expense_sum_cents) / 100),
           borderColor: colors.expense,
-          backgroundColor: 'rgba(220,38,38,0.2)',
+          backgroundColor: `${colors.expense}18`,
           fill: true,
           tension: 0.35,
         },
@@ -289,7 +323,8 @@ const DashboardPage = () => {
           label: t('pages.dashboard.netMonthlyTrend'),
           data: bucketSeries.map((row) => Number(row.net_sum_cents || 0) / 100),
           borderColor: colors.net,
-          backgroundColor: 'rgba(29,78,216,0.2)',
+          backgroundColor: `${colors.net}18`,
+          fill: true,
           tension: 0.35,
         },
       ],
@@ -333,6 +368,8 @@ const DashboardPage = () => {
           label: t('pages.dashboard.topExpensesByCategory'),
           data: visibleSlices.map((slice) => Number(slice.value_cents || 0) / 100),
           backgroundColor: colors.bar,
+          borderRadius: 5,
+          maxBarThickness: 26,
         },
       ],
     };
@@ -360,184 +397,170 @@ const DashboardPage = () => {
       responsive: true,
       maintainAspectRatio: false,
       indexAxis: 'y',
+      animation: false,
       plugins: {
-        legend: { labels: { color: colors.label } },
+        legend: {
+          position: 'bottom',
+          labels: { color: colors.label, boxWidth: 12, usePointStyle: true, padding: 12 },
+        },
         tooltip: {
           callbacks: {
-            label: (context) => `${context.label}: ${currencyTooltip(context)}`,
+            label: ({ parsed }) => centsToEuro(Math.round(parsed.x * 100)),
           },
         },
       },
       scales: {
         x: { beginAtZero: true, grid: { color: colors.grid }, ticks: { color: colors.label, maxTicksLimit: isMobile ? 5 : 8, font: { size: isMobile ? 10 : 12 } } },
-        y: { ticks: { color: colors.label, autoSkip: false, font: { size: isMobile ? 10 : 12 } }, grid: { display: false } },
+        y: {
+          ticks: {
+            color: colors.label, autoSkip: false, font: { size: isMobile ? 11 : 12 },
+            callback(value) { return shortenLabel(this.getLabelForValue(value), isMobile ? 13 : 32); },
+          },
+          grid: { display: false },
+        },
       },
     }),
     [isMobile, colors]
   );
 
-  const renderDimensionTabs = (selected, onChange) => (
-    <div className="dashboard-tabs" role="group">
-      {dimensionOptions.map((dimension) => (
-        <button
-          key={dimension}
-          disabled={dimension === 'job' && !modules.can('job_reports')}
-          title={dimension === 'job' && !modules.can('job_reports') ? t('modules.ui.unavailable') : undefined}
-          type="button"
-          className={`dashboard-tab ${selected === dimension ? 'active' : ''}`.trim()}
-          onClick={() => onChange(dimension)}
-          aria-pressed={selected === dimension}
-        >
-          {t(`pages.dashboard.dim.${dimension}`)}
-        </button>
-      ))}
-    </div>
+  const renderBreakdown = (kind, title, source, selected, onChange) => {
+    const data = pieToChartData(source);
+    const group = t(`pages.dashboard.dim.${selected}`);
+    const caption = title + ' ' + group;
+    const restricted = !modules.can('job_reports');
+    const ranked = isMobile || shouldFallbackPieToList(source);
+    return <StudioCard className={`dash-breakdown dash-breakdown--${kind}`} title={title}>
+      <div className="dash-dimensions" role="group" aria-label={title}>
+        {dimensionOptions.map(dimension => (
+          <button key={dimension} type="button" aria-pressed={selected === dimension}
+            disabled={dimension === 'job' && restricted}
+            title={dimension === 'job' && restricted ? t('modules.ui.unavailable') : undefined}
+            onClick={() => onChange(dimension)}>
+            {t(`pages.dashboard.dim.${dimension}`)}
+          </button>
+        ))}
+      </div>
+      {sectionErrors[kind] ? (
+        <DashboardError message={sectionErrors[kind]} retry={() => retrySection(kind)} />
+      ) : data?.labels.length && data.datasets[0].data.some(value => value !== 0) ? (
+        <DashboardChart chart={Pie} type="pie" title={caption} dimension={group}
+          data={data} options={pieOptions} ranking={ranked ? buildPieTopList(source) : null} />
+      ) : <p className="dash-empty">{t('pages.dashboard.emptyPeriod')}</p>}
+    </StudioCard>;
+  };
+
+  const renderTrend = (title, data) => (
+    <StudioCard title={title}>
+      {hasBucketData ? (
+        <DashboardChart chart={Line} type="line" title={title} dimension={t('pages.dashboard.period')}
+          data={data} options={commonLineOptions} />
+      ) : <p className="dash-empty">{t('pages.dashboard.emptyPeriod')}</p>}
+    </StudioCard>
   );
 
+  const selectPeriod = event => {
+    if (event.target.value === 'custom') {
+      setCustomRange(activeRange);
+      setDraftRange(activeRange);
+    }
+    setPeriod(event.target.value);
+  };
+
   return (
-    <div className="page">
-      <div className="page-header dashboard-page-header">
-        <h1>{t('pages.dashboard.title')}</h1>
-        <div className="dashboard-period">
-          <label htmlFor="period" className="muted">
-            {t('pages.dashboard.period')}
-          </label>
-          <select id="period" value={period} onChange={(event) => { if (event.target.value === 'custom') { setCustomRange(activeRange); setDraftRange(activeRange); } setPeriod(event.target.value); }}>
+    <div className="studio-core studio-surface studio-dashboard">
+      <header className="studio-core-header">
+        <div>
+          <div className="studio-core-kicker"><AppIcon name="dashboard" size={18} />{t('pages.movements.overview')}</div>
+          <h1>{t('pages.dashboard.title')}</h1>
+        </div>
+        <div className="studio-core-actions dash-controls">
+          <StudioField as="select" id="period" className="dash-period" label={t('pages.dashboard.period')}
+            value={period} onChange={selectPeriod}>
             <option value="last30days">{t('pages.dashboard.last30days')}</option>
             <option value="currentmonth">{t('pages.dashboard.currentMonth')}</option>
             <option value="last6months">{t('pages.dashboard.last6months')}</option>
             <option value="currentyear">{t('pages.dashboard.currentYear')}</option>
             <option value="custom">{t('pages.dashboard.custom')}</option>
-          </select>
+          </StudioField>
+          <StudioButton icon="arrows-clockwise" disabled={loading} className="dash-refresh"
+            title={t('pages.dashboard.refresh')} onClick={() => setRefresh(value => value + 1)}>
+            {t('pages.dashboard.refresh')}
+          </StudioButton>
         </div>
-      </div>
+      </header>
 
-      {period === 'custom' && <form className="card property-period dashboard-custom-period" onSubmit={(event) => { event.preventDefault(); if (!invalidCustomRange) setCustomRange({ ...draftRange }); }}>
-        <label>{t('pages.movements.dateFrom')}<input type="date" required value={draftRange.from} onChange={(event) => setDraftRange({ ...draftRange, from: event.target.value })} /></label>
-        <label>{t('pages.movements.dateTo')}<input type="date" required min={draftRange.from || undefined} value={draftRange.to} onChange={(event) => setDraftRange({ ...draftRange, to: event.target.value })} /></label>
-        <button disabled={invalidCustomRange} type="submit">{t('buttons.apply')}</button>
-        {invalidCustomRange && <p role="alert">{t('pages.property.invalidPeriod')}</p>}
-      </form>}
-      <div className="dashboard-range-summary"><span>{t('pages.jobs.appliedPeriod')}: {formatDateIT(activeRange.from)} – {formatDateIT(activeRange.to)}</span><button type="button" className="secondary" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>{t('pages.dashboard.refresh')}</button></div>
+      {period === 'custom' && (
+        <form className="dash-dates" onSubmit={event => {
+          event.preventDefault();
+          if (!invalidCustomRange) setCustomRange({ ...draftRange });
+        }}>
+          <StudioField label={t('pages.movements.dateFrom')} type="date" required value={draftRange.from}
+            onChange={event => setDraftRange({ ...draftRange, from: event.target.value })} />
+          <StudioField label={t('pages.movements.dateTo')} type="date" required value={draftRange.to}
+            min={draftRange.from || undefined} onChange={event => setDraftRange({ ...draftRange, to: event.target.value })} />
+          <StudioButton variant="primary" icon="check" disabled={invalidCustomRange} type="submit">{t('buttons.apply')}</StudioButton>
+          {invalidCustomRange && <p className="studio-error" role="alert">{t('pages.property.invalidPeriod')}</p>}
+        </form>
+      )}
 
-      <div aria-live="polite">
-        {loading && (
-          <div className="dashboard-loading" role="status">
-            <span className="sr-only">{t('pages.dashboard.loading')}</span>
-            <div className="kpi-grid" aria-hidden="true">
-              {[0, 1, 2].map((item) => <div className="card kpi dashboard-skeleton-card" key={item}><span /><strong /></div>)}
-            </div>
-            <div className="grid-two" aria-hidden="true">
-              <div className="card dashboard-skeleton-chart" />
-              <div className="card dashboard-skeleton-chart" />
-            </div>
-          </div>
+      <div className="dash-range">
+        <span><AppIcon name="calendar" size={19} />{t('pages.jobs.appliedPeriod')} <b>{formatDateIT(activeRange.from)} – {formatDateIT(activeRange.to)}</b></span>
+        {!loading && !loadError && previous.from && previous.to && (
+          <span><AppIcon name="clock-counter-clockwise" size={19} />{t('pages.dashboard.comparedWith')} <b>{formatDateIT(previous.from)} – {formatDateIT(previous.to)}</b></span>
         )}
-        {loadError && <div className="error" role="alert">{loadError} <button type="button" onClick={loadDashboard}>{t('buttons.retry')}</button></div>}
       </div>
+
+      {loading && (
+        <div className="dash-loading" role="status">
+          <span className="sr-only">{t('pages.dashboard.loading')}</span>
+          <div className="dash-metrics" aria-hidden="true">
+            {[0, 1, 2].map(item => <div key={item} className="dash-placeholder" />)}
+          </div>
+          <div className="dash-charts" aria-hidden="true">
+            <div className="dash-placeholder" />
+            <div className="dash-placeholder" />
+          </div>
+        </div>
+      )}
+      {loadError && <DashboardError message={loadError} retry={loadDashboard} />}
 
       {!loading && !loadError && summary && <>
-
-      <p className="muted">{t('pages.dashboard.cashflowHint')}</p>
-      {summary.previous?.from && summary.previous?.to && <p className="muted">{t('pages.dashboard.comparedWith')}: {formatDateIT(summary.previous.from)} – {formatDateIT(summary.previous.to)}</p>}
-      <div className="kpi-grid">
-        <div className="card kpi kpi-income">
-          <span>{t('pages.dashboard.income')}</span>
-          <small className={deltaClassName(kpiDeltas.income)} aria-label={deltaLabel(kpiDeltas.income)} title={deltaLabel(kpiDeltas.income)}>{formatDelta(kpiDeltas.income)}</small>
-          <strong className="positive">{centsToEuro(summary.income_sum_cents)}</strong>
-          <Link className="dashboard-kpi-link" to={movementUrl('income')}>{t('pages.dashboard.open.' + 'income')}</Link>
-        </div>
-
-        <div className="card kpi kpi-expense">
-          <span>{t('pages.dashboard.expense')}</span>
-          <small className={deltaClassName(kpiDeltas.expense, true)} aria-label={deltaLabel(kpiDeltas.expense, true)} title={deltaLabel(kpiDeltas.expense, true)}>{formatDelta(kpiDeltas.expense)}</small>
-          <strong className="negative">{centsToEuro(absCents(summary.expense_sum_cents))}</strong>
-          <Link className="dashboard-kpi-link" to={movementUrl('expense')}>{t('pages.dashboard.open.' + 'expense')}</Link>
-        </div>
-
-        <div className="card kpi kpi-net">
-          <span>{t('pages.dashboard.net')}</span>
-          <small className={deltaClassName(kpiDeltas.net)} aria-label={deltaLabel(kpiDeltas.net)} title={deltaLabel(kpiDeltas.net)}>{formatDelta(kpiDeltas.net)}</small>
-          <strong>{centsToEuro(summary.net_sum_cents)}</strong>
-          <Link className="dashboard-kpi-link" to={movementUrl('')}>{t('pages.dashboard.open.' + 'net')}</Link>
-        </div>
-      </div>
-
-      <div className="grid-two">
-        <div className="card dashboard-chart-card">
-          <h2>{t('pages.dashboard.cashflowTrend')}</h2>
-          <div className="dashboard-chart-wrap dashboard-chart-wrap--line">
-            {hasBucketData ? <Line data={trendData} options={commonLineOptions} /> : <p className="muted dashboard-empty-chart">{t('pages.dashboard.emptyPeriod')}</p>}
+        <div>
+          <div className="dash-metrics">
+            <DashboardMetric tone="income" icon="hand-coins" label={t('pages.dashboard.income')}
+              amount={summary.income_sum_cents} delta={kpiDeltas.income}
+              to={movementUrl('income')} action={t('pages.dashboard.open.income')} />
+            <DashboardMetric tone="expense" icon="receipt" label={t('pages.dashboard.expense')}
+              amount={absCents(summary.expense_sum_cents)} delta={kpiDeltas.expense} inverse
+              to={movementUrl('expense')} action={t('pages.dashboard.open.expense')} />
+            <DashboardMetric tone="net" icon="chart-line-up" label={t('pages.dashboard.net')}
+              amount={summary.net_sum_cents} delta={kpiDeltas.net}
+              to={movementUrl()} action={t('pages.dashboard.open.net')} />
           </div>
+          <p className="dash-hint"><AppIcon name="info" size={18} />{t('pages.dashboard.cashflowHint')}</p>
         </div>
 
-        <div className="card dashboard-chart-card">
-          <h2>{t('pages.dashboard.netTrend')}</h2>
-          <div className="dashboard-chart-wrap dashboard-chart-wrap--line">
-            {hasBucketData ? <Line data={netTrendData} options={commonLineOptions} /> : <p className="muted dashboard-empty-chart">{t('pages.dashboard.emptyPeriod')}</p>}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid-two dashboard-section-grid">
-        <div className="card dashboard-chart-card">
-          <h2>{t('pages.dashboard.incomeBy')}</h2>
-          {renderDimensionTabs(incomeDimension, setIncomeDimension)}
-          <div className="dashboard-chart-wrap dashboard-chart-wrap--pie">
-            {sectionErrors.income && <div className="error" role="alert">{sectionErrors.income} <button type="button" onClick={() => retrySection('income')}>{t('buttons.retry')}</button></div>}
-            {!sectionErrors.income && (pieToChartData(incomePie) ? (
-              isMobile || shouldFallbackPieToList(incomePie) ? (
-                <ul className="list dashboard-pie-fallback-list">
-                  {buildPieTopList(incomePie).map((item) => (
-                    <li key={item.label} className="list-item-row">
-                      <span>{item.label}</span>
-                      <strong>{item.value} <small className="muted">({item.percent})</small></strong>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <Pie data={pieToChartData(incomePie)} options={pieOptions} />
-              )
-            ) : <p className="muted">{t('common.none')}</p>)}
-          </div>
+        <div className="dash-charts">
+          {renderTrend(t('pages.dashboard.cashflowTrend'), trendData)}
+          {renderTrend(t('pages.dashboard.netTrend'), netTrendData)}
+          {renderBreakdown('income', t('pages.dashboard.incomeBy'), incomePie, incomeDimension, setIncomeDimension)}
+          {renderBreakdown('expense', t('pages.dashboard.expenseBy'), expensePie, expenseDimension, setExpenseDimension)}
         </div>
 
-        <div className="card dashboard-chart-card">
-          <h2>{t('pages.dashboard.expenseBy')}</h2>
-          {renderDimensionTabs(expenseDimension, setExpenseDimension)}
-          <div className="dashboard-chart-wrap dashboard-chart-wrap--pie">
-            {sectionErrors.expense && <div className="error" role="alert">{sectionErrors.expense} <button type="button" onClick={() => retrySection('expense')}>{t('buttons.retry')}</button></div>}
-            {!sectionErrors.expense && (pieToChartData(expensePie) ? (
-              isMobile || shouldFallbackPieToList(expensePie) ? (
-                <ul className="list dashboard-pie-fallback-list">
-                  {buildPieTopList(expensePie).map((item) => (
-                    <li key={item.label} className="list-item-row">
-                      <span>{item.label}</span>
-                      <strong>{item.value} <small className="muted">({item.percent})</small></strong>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <Pie data={pieToChartData(expensePie)} options={pieOptions} />
-              )
-            ) : <p className="muted">{t('common.none')}</p>)}
-          </div>
-        </div>
-      </div>
-
-      <div className="card dashboard-chart-card dashboard-top-expenses">
-        <h2>{t('pages.dashboard.topExpensesByCategory')}</h2>
-        {isMobile && topExpenses?.slices?.length > 5 && (
-          <div className="row-actions dashboard-show-all">
-            <button type="button" className="ghost" onClick={() => setShowAllTopExpenses((prev) => !prev)}>
+        <StudioCard title={t('pages.dashboard.topExpensesByCategory')}
+          actions={isMobile && topExpenses?.slices?.length > 5 && (
+            <StudioButton variant="quiet" icon={showAllTopExpenses ? 'caret-up' : 'caret-down'}
+              aria-expanded={showAllTopExpenses} onClick={() => setShowAllTopExpenses(prev => !prev)}>
               {showAllTopExpenses ? t('pages.dashboard.showLess') : t('pages.dashboard.showAll')}
-            </button>
-          </div>
-        )}
-        <div className={`dashboard-chart-wrap dashboard-chart-wrap--bar ${showAllTopExpenses ? 'dashboard-chart-wrap--scroll' : ''}`}>
-          {sectionErrors.top ? <div className="error" role="alert">{sectionErrors.top} <button type="button" onClick={() => retrySection('top')}>{t('buttons.retry')}</button></div> : (topExpensesBarData.labels.length ? <Bar data={topExpensesBarData} options={topExpensesOptions} /> : <p className="muted dashboard-empty-chart">{t('pages.dashboard.emptyPeriod')}</p>)}
-        </div>
-      </div>
+            </StudioButton>
+          )}>
+          {sectionErrors.top ? (
+            <DashboardError message={sectionErrors.top} retry={() => retrySection('top')} />
+          ) : topExpensesBarData.labels.length ? (
+            <DashboardChart chart={Bar} type="bar" title={t('pages.dashboard.topExpensesByCategory')}
+              dimension={t('pages.dashboard.dim.category')} data={topExpensesBarData} options={topExpensesOptions} />
+          ) : <p className="dash-empty">{t('pages.dashboard.emptyPeriod')}</p>}
+        </StudioCard>
       </>}
     </div>
   );

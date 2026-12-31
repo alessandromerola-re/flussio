@@ -5,22 +5,34 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AdvancedReportsPage from '../src/pages/AdvancedReportsPage.jsx';
 import { api } from '../src/services/api.js';
+import { canPermission } from '../src/utils/permissions.js';
 import { ADV_REPORT_TEMPLATES } from '../src/utils/advancedReportTemplates.js';
 vi.mock('react-chartjs-2', () => ({Bar: () => <canvas data-testid="bar-chart" />, Line: () => <canvas data-testid="line-chart" />, Pie: () => <canvas data-testid="pie-chart" />}));
-vi.mock('react-i18next', () => { const t = (key) => key.startsWith('errors.MODULE_') ? `${key} translated` : key; return { useTranslation: () => ({ t }) }; });
-vi.mock('../src/utils/permissions.js', () => ({ canPermission: () => true }));
+vi.mock('react-i18next', async () => {
+  const { default: it } = await import('../src/i18n/it.json');
+  const t = (key, values) => {
+    if (key.startsWith('errors.MODULE_')) return `${key} translated`;
+    if (['pages.reportsAdvanced.openRow', 'pages.reportsAdvanced.openSaved', 'pages.reportsAdvanced.update'].includes(key)) {
+      return it[key].replace(/{{(\w+)}}/g, (_, field) => values[field]);
+    }
+    return key;
+  };
+  return { useTranslation: () => ({ t }) };
+});
+vi.mock('../src/utils/permissions.js', () => ({ canPermission: vi.fn(() => true) }));
 vi.mock('../src/services/api.js', () => ({ api: Object.fromEntries(['getAccounts','getCategories','getContacts','getJobs','getProperties','listSavedReports','runAdvancedReport','exportAdvancedReportCsv','createSavedReport','updateSavedReport','deleteSavedReport'].map((key) => [key, vi.fn()])) }));
 const Location = () => <output data-testid="location">{useLocation().search}</output>;
 const setup = () => render(<MemoryRouter><AdvancedReportsPage /><Location /></MemoryRouter>);
 const response = (spec, rows = [{ bucket: '2026-09', income_sum_cents: 10000, expense_sum_cents: 2000, net_sum_cents: 8000, count: 2 }]) => ({ spec, rows, export_snapshot: {id:'snapshot-test',expires_at:'2026-09-13T10:00:00Z'}, totals: { income_sum_cents: 10000, expense_sum_cents: 2000, net_sum_cents: 8000, count: 2 } });
 beforeEach(() => {
   vi.clearAllMocks();
+  canPermission.mockReturnValue(true);
   for (const key of ['getAccounts','getCategories','getContacts','getJobs','getProperties','listSavedReports']) api[key].mockResolvedValue([]);
   api.runAdvancedReport.mockImplementation(async (spec) => response(spec));
   api.exportAdvancedReportCsv.mockRejectedValue(new Error('offline'));
 });
 it('keeps export and result columns bound to the applied configuration after edits', async () => {
-  setup(); expect(screen.getByText('buttons.exportCsv').disabled).toBe(true);
+  setup(); expect(screen.getByRole('button', { name: 'buttons.exportCsv' }).disabled).toBe(true);
   fireEvent.click(screen.getByText('buttons.runReport')); await screen.findByRole('table');
   const applied = api.runAdvancedReport.mock.calls[0][0];
   fireEvent.change(screen.getByLabelText('pages.movements.dateFrom'), { target: { value: '2026-01-01' } });
@@ -60,7 +72,7 @@ it('clears old results on a new failing run and disables export', async () => {
   setup(); fireEvent.click(screen.getByText('buttons.runReport')); await screen.findByRole('table');
   api.runAdvancedReport.mockRejectedValueOnce(new Error('offline'));
   fireEvent.click(screen.getByText('buttons.runReport')); await screen.findByRole('alert');
-  expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByText('buttons.exportCsv').disabled).toBe(true);
+  expect(screen.queryByRole('table')).toBeNull(); expect(screen.getByRole('button', { name: 'buttons.exportCsv' }).disabled).toBe(true);
 });
 
 it('downloads one CSV and releases its URL after a successful export', async () => {
@@ -198,9 +210,98 @@ it('opens and exports a read-only specific report but disables save, replacement
   api.listSavedReports.mockResolvedValue([{id:42,name:'Read-only jobs',spec_json:spec,module_access:{allowed:true}}]);
   render(<MemoryRouter><AdvancedReportsPage /></MemoryRouter>, {modules:{jobs:'read_only'}});
   fireEvent.click(await screen.findByRole('button',{name:'Apri report Read-only jobs'})); await screen.findByRole('table');
-  expect(screen.getByText('buttons.exportCsv').disabled).toBe(false); expect(screen.getByText('Aggiorna report').disabled).toBe(true);
-  expect(screen.getByText('buttons.delete').disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'buttons.exportCsv' }).disabled).toBe(false); expect(screen.getByRole('button', { name: 'Aggiorna report' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'buttons.delete' }).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('pages.reportsAdvanced.groupBy1'),{target:{value:'month'}});
-  expect(screen.getByText('Aggiorna report').disabled).toBe(true); // The old saved spec remains protected.
+  expect(screen.getByRole('button', { name: 'Aggiorna report' }).disabled).toBe(true); // The old saved spec remains protected.
   expect(api.updateSavedReport).not.toHaveBeenCalled(); expect(api.deleteSavedReport).not.toHaveBeenCalled();
+});
+
+it('keeps the complete catalogue in Studio with keyboard shortcuts and no stale export copy', async () => {
+  setup();
+  const catalogue = screen.getByRole('region', { name: 'pages.reportsAdvanced.readyReports' });
+  expect(catalogue.closest('.studio-core.studio-surface')).toBeTruthy();
+  const templates = within(catalogue).getAllByRole('button');
+  expect(templates).toHaveLength(11);
+  ADV_REPORT_TEMPLATES.forEach((template, i) => {
+    expect(templates[i].textContent).toContain(template.titleKey);
+    expect(templates[i].querySelector('svg').dataset.icon).not.toBe('list');
+    expect(templates[i].disabled).toBe(false);
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'pages.reportsAdvanced.readyReports' }));
+  expect(document.activeElement).toBe(catalogue);
+  fireEvent.click(templates[1]);
+  await screen.findByRole('table');
+  expect(templates[1].getAttribute('aria-current')).toBe('true');
+  expect(screen.getByText(/reportsSnapshot.hint/)).toBeTruthy();
+  expect(screen.queryByText('reportsIntegrity.exportHint')).toBeNull();
+});
+
+it('keeps filtered account allocations and disallows two time dimensions after a primary grouping change', async () => {
+  api.getCategories.mockResolvedValueOnce([{ id: 8, name: 'Spese' }]);
+  api.getAccounts.mockResolvedValueOnce([{ id: 43, name: 'Cassa' }]);
+  setup();
+  await screen.findByRole('option', { name: 'Cassa' });
+  const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  change('pages.movements.account', '43');
+  change('pages.movements.category', '8');
+  fireEvent.click(screen.getByLabelText('pages.reportsAdvanced.includeCategoryChildren'));
+  change('pages.reportsAdvanced.recurring', '0');
+  change('pages.reportsAdvanced.hasAttachments', '1');
+  change('pages.reportsAdvanced.groupBy1', 'category');
+  change('pages.reportsAdvanced.groupBy2', 'day');
+  change('pages.reportsAdvanced.groupBy1', 'month');
+  expect(screen.getByLabelText('pages.reportsAdvanced.groupBy2').value).toBe('');
+  fireEvent.click(screen.getByText('buttons.runReport'));
+  await screen.findByRole('table');
+  expect(api.runAdvancedReport).toHaveBeenCalledWith(expect.objectContaining({
+    groupBy: ['month'],
+    filters: expect.objectContaining({ accountId: 43, categoryId: 8, includeCategoryChildren: false, isRecurring: false, hasAttachments: true }),
+  }));
+});
+
+it('does not expose saved controls, snapshot details or export to a viewer', async () => {
+  canPermission.mockReturnValue(false);
+  render(<MemoryRouter><AdvancedReportsPage /></MemoryRouter>, { modules: { role: 'viewer' } });
+  fireEvent.click(screen.getByText('buttons.runReport'));
+  await screen.findByRole('table');
+  expect(screen.queryByText('buttons.exportCsv')).toBeNull();
+  expect(screen.queryByText(/reportsSnapshot.hint/)).toBeNull();
+  expect(screen.queryByLabelText('pages.reportsAdvanced.savedName')).toBeNull();
+  expect(screen.queryByText('pages.reportsAdvanced.savedReports')).toBeNull();
+});
+
+it('keeps missing-link reports read-only and lets the user choose the expected dimensions', async () => {
+  api.runAdvancedReport.mockImplementation(async spec => ({
+    spec, rows: [{ dimension: 'contact', missing_count: 7, total_count: 20, missing_pct: 35 }],
+    columns: ['dimension', 'missing_count', 'total_count', 'missing_pct'], report_note: 'qualityLinks',
+  }));
+  setup();
+  fireEvent.click(screen.getByText('reportsTemplates.dataQualityMissingLinks.title'));
+  const table = await screen.findByRole('table');
+  expect(within(table).getByText('35%')).toBeTruthy();
+  expect(within(table).queryByRole('button')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'pages.reportsAdvanced.groupOptions.contact' }));
+  fireEvent.click(screen.getByText('buttons.runReport'));
+  await screen.findByRole('table');
+  expect(api.runAdvancedReport.mock.calls.at(-1)[0].qualityDimensions).toEqual(['account', 'category', 'contact']);
+});
+
+it('confirms explicitly before updating a saved report and keeps its sharing choice', async () => {
+  const spec = { dateFrom: '2026-01-01', dateTo: '2026-01-31', groupBy: ['month'], metrics: ['count'], filters: { type: 'all' } };
+  api.listSavedReports.mockResolvedValue([{ id: 77, name: 'Affitti', spec_json: spec, is_shared: true }]);
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Apri report Affitti' }));
+    await screen.findByRole('table');
+    const update = screen.getByRole('button', { name: 'Aggiorna report' });
+    fireEvent.click(update);
+    expect(confirm).toHaveBeenCalledWith('pages.reportsAdvanced.confirmUpdate');
+    expect(api.updateSavedReport).not.toHaveBeenCalled();
+    fireEvent.click(update);
+    await waitFor(() => expect(api.updateSavedReport).toHaveBeenCalledWith(77, {
+      name: 'Affitti', spec_json: spec, is_shared: true,
+    }));
+  } finally { confirm.mockRestore(); }
 });

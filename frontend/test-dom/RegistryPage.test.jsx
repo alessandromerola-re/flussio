@@ -1,7 +1,7 @@
 import { render } from './helpers/moduleRender.jsx';
 import React from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RegistryPage from '../src/pages/RegistryPage.jsx';
 import { api } from '../src/services/api.js';
@@ -42,7 +42,24 @@ vi.mock('react-i18next', () => ({
       'forms.currentBalance': 'Saldo attuale',
       'forms.search': 'Cerca',
       'forms.propertyCode': 'Codice immobile',
+      'buttons.exportCsv': 'Esporta CSV',
+      'pages.movements.importCsv': 'Importa CSV',
+      'pages.movements.selectCsv': 'Seleziona un file CSV',
+      'pages.registry.importConfirm': 'Importa e aggiorna',
+      'pages.registry.importSummary': `Righe valide ${options.ok} · Create ${options.created} · Aggiornate ${options.updated} · Errori ${options.errors}`,
       'buttons.new': 'Nuovo',
+      'buttons.save': 'Salva',
+      'buttons.cancel': 'Annulla',
+      'buttons.close': 'Chiudi',
+      'forms.name': 'Nome',
+      'forms.jobExpectedRevenue': 'Ricavi previsti',
+      'forms.jobExpectedCost': 'Costi previsti',
+      'forms.parentCategory': 'Categoria superiore',
+      'forms.defaultCategory': 'Categoria predefinita',
+      'forms.email': 'Email',
+      'forms.phone': 'Telefono',
+      'pages.jobs.expectedMargin': 'Margine previsto',
+      'common.notSet': 'Non impostato',
       'buttons.edit': 'Modifica',
       'buttons.delete': 'Elimina',
       'buttons.details': 'Dettagli',
@@ -62,6 +79,10 @@ vi.mock('../src/services/api.js', () => ({
     getRentalDirectory: vi.fn(),
     getProperties: vi.fn(),
     getJobs: vi.fn(),
+    updateAccount: vi.fn(),
+    updateJob: vi.fn(),
+    updateContact: vi.fn(),
+    importEntityCsv: vi.fn(),
   },
 }));
 
@@ -87,6 +108,30 @@ beforeEach(() => {
 });
 
 describe('RegistryPage scalable responsive UX', () => {
+  it('does not close a fresh draft after browser back while a previous update is pending', async () => {
+    let finish;
+    api.updateAccount.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    function WithBack() {
+      const navigate = useNavigate();
+      return <><button onClick={() => navigate(-1)}>Back</button><RegistryPage /></>;
+    }
+    render(<MemoryRouter initialEntries={['/registry?tab=categories', '/registry?tab=accounts']} initialIndex={1}>
+      <WithBack />
+    </MemoryRouter>);
+    await screen.findByText('Banca aziendale');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Modifica' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
+    await waitFor(() => expect(api.updateAccount).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByRole('heading', { name: 'Categorie' });
+    fireEvent.click(screen.getByRole('button', { name: 'Nuovo' }));
+    const name = () => within(screen.getByRole('dialog')).getByLabelText('Nome');
+    fireEvent.change(name(), { target: { value: 'Nuova categoria' } });
+    await act(async () => finish({}));
+    expect(name().value).toBe('Nuova categoria');
+    expect(api.getAccounts).toHaveBeenCalledTimes(2);
+  });
+
   it('loads only the active registry and exposes a mobile selector', async () => {
     renderPage();
     await waitFor(() => expect(api.getJobs).toHaveBeenCalledTimes(1));
@@ -236,4 +281,92 @@ it('keeps finance usable without reading rental profiles when disabled',async()=
   await screen.findByText('Supplier');
   expect(api.getRentalDirectory).not.toHaveBeenCalled();
   expect(screen.queryByText('rentals.rentalsList')).toBeNull();
+});
+
+describe('Studio registries', () => {
+  it('keeps form data visible on an error and retries the same account', async () => {
+    api.updateAccount.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});
+    renderPage('accounts');
+    const row = (await screen.findByText('Banca aziendale')).closest('li');
+    fireEvent.click(within(row).getByRole('button', { name: 'Modifica' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Nome'), { target: { value: 'Banca nuova' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Salva' }));
+    await dialog.findByRole('alert');
+    expect(dialog.getByLabelText('Nome').value).toBe('Banca nuova');
+    fireEvent.click(dialog.getByRole('button', { name: 'Salva' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.updateAccount).toHaveBeenLastCalledWith(1, {
+      name: 'Banca nuova', opening_balance: 100, is_active: true, type: 'bank',
+    });
+  });
+
+  it('preserves zero, missing and negative expected margins and sends integer cents', async () => {
+    api.getJobs.mockResolvedValue([
+      { id: 8, title: 'Preventivo', is_active: true, expectedRevenueCents: 0, expectedCostCents: 150 },
+      { id: 9, title: 'Nuova commessa', is_active: true, expectedRevenueCents: null, expectedCostCents: 0 },
+    ]);
+    renderPage();
+    const row = (await screen.findByText('Preventivo')).closest('li');
+    const otherRow = screen.getByText('Nuova commessa').closest('li');
+    expect(within(row).getByText('Margine previsto').nextElementSibling.textContent).toMatch(/-1,50/);
+    expect(within(otherRow).getByText('Margine previsto').nextElementSibling.textContent).toBe('Non impostato');
+    fireEvent.click(within(row).getByRole('button', { name: 'Modifica' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByLabelText('Ricavi previsti').value).toBe('0.00');
+    fireEvent.change(dialog.getByLabelText('Costi previsti'), { target: { value: '3.45' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Salva' }));
+    await waitFor(() => expect(api.updateJob).toHaveBeenCalledWith(8, expect.objectContaining({
+      expectedRevenueCents: 0, expectedCostCents: 345,
+    })));
+  });
+
+  it('excludes the current category and its descendants from the parent picker', async () => {
+    renderPage('categories');
+    const row = (await screen.findByText('Costi')).closest('li');
+    fireEvent.click(within(row).getByRole('button', { name: 'Modifica' }));
+    const picker = within(screen.getByRole('dialog')).getByLabelText('Categoria superiore');
+    expect(Array.from(picker.options, option => option.value)).toEqual(['', '1']);
+    expect(picker.value).toBe('1');
+  });
+
+  it('allows only the default category on contacts linked to rental identities', async () => {
+    api.getContacts.mockResolvedValue([{ id: 30, name: 'Rossi', rental_party_id: 6, is_active: true }]);
+    renderPage('contacts');
+    fireEvent.click(await screen.findByRole('button', { name: 'Categoria predefinita' }));
+    const dialog = within(screen.getByRole('dialog'));
+    for (const label of ['Nome', 'Telefono', 'Email', 'Stato']) {
+      expect(dialog.getByLabelText(label).disabled).toBe(true);
+    }
+    const picker = dialog.getByLabelText('Categoria predefinita');
+    await waitFor(() => expect(picker.options.length).toBe(4));
+    fireEvent.change(picker, { target: { value: '3' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Salva' }));
+    await waitFor(() => expect(api.updateContact).toHaveBeenCalledWith(30, expect.objectContaining({
+      name: 'Rossi', default_category_id: 3,
+    })));
+  });
+
+  it('keeps the active tab and filter after CSV import and never reuses a previous file', async () => {
+    api.importEntityCsv.mockResolvedValue({ ok: 1, created: 1, updated: 0, errors: 1 });
+    renderPage('accounts');
+    await screen.findByText('Banca aziendale');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Banca' } });
+    fireEvent.click(screen.getByText('Importa CSV'));
+    const file = new File(['name\nCassa'], 'accounts.csv', { type: 'text/csv' });
+    file.text = async () => 'name\nCassa';
+    fireEvent.change(screen.getByLabelText('Seleziona un file CSV'), { target: { files: [file] } });
+    await screen.findByText('name Cassa');
+    fireEvent.click(screen.getByRole('button', { name: 'Importa e aggiorna' }));
+    await screen.findByText(/Righe valide 1 .*Errori 1/);
+    expect(api.importEntityCsv).toHaveBeenCalledWith('accounts', file);
+    fireEvent.click(screen.getByText('Chiudi'));
+    expect(screen.getByRole('searchbox').value).toBe('Banca');
+    fireEvent.click(screen.getByRole('button', { name: 'Categorie' }));
+    await screen.findByText('Manutenzione');
+    fireEvent.click(screen.getByText('Importa CSV'));
+    expect(screen.getByRole('button', { name: 'Importa e aggiorna' }).disabled).toBe(true);
+    expect(screen.queryByText('name Cassa')).toBeNull();
+    expect(screen.queryByText(/Righe valide/)).toBeNull();
+  });
 });

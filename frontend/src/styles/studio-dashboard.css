@@ -1,0 +1,220 @@
+/* Keep the selected range and the comparison visible above every chart. */
+.studio-dashboard .dash-period {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.studio-dashboard .dash-period select,
+.studio-dashboard .dash-refresh { background: var(--studio-surface); border-color: var(--studio-line); }
+.studio-dashboard .dash-refresh { color: var(--studio-brand-strong); min-height: 46px; }
+.dash-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+  padding: var(--core-pad);
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius);
+}
+.dash-dates .studio-error { grid-column: 1 / -1; margin: 0; }
+.dash-range, .dash-range > span, .dash-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 24px;
+  color: var(--studio-muted);
+  font-size: 14px;
+}
+.dash-range > span { gap: 4px 8px; }
+.dash-range b { color: var(--studio-ink); font-weight: 600; }
+.dash-hint { flex-wrap: nowrap; gap: 8px; align-items: start; margin: 12px 0 0; }
+.dash-hint .app-icon { margin-top: 2px; }
+.dash-metrics, .dash-charts, .dash-loading {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--core-gap);
+}
+.dash-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.dash-loading { grid-template-columns: minmax(0, 1fr); }
+.dash-placeholder {
+  height: 140px;
+  border-radius: var(--studio-radius);
+  background: linear-gradient(110deg, var(--studio-surface) 20%, var(--studio-page), var(--studio-surface) 80%);
+}
+.dash-charts .dash-placeholder { height: 290px; }
+
+/* The full metric is one link. Its direction is independent of the comparison. */
+.dash-metric {
+  --dash-tone: var(--studio-brand-strong);
+  --dash-tint: var(--studio-brand-soft);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title change" "amount amount" "link link";
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: var(--core-pad);
+  color: var(--studio-ink);
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius);
+  box-shadow: var(--studio-shadow);
+}
+.dash-metric--income { --dash-tone: var(--studio-success); --dash-tint: var(--studio-success-soft); }
+.dash-metric--expense { --dash-tone: var(--studio-danger); --dash-tint: var(--studio-danger-soft); }
+.dash-metric:hover, .dash-metric:focus-visible { background: var(--studio-hover); border-color: var(--studio-brand); }
+.dash-metric-title, .dash-open {
+  grid-area: title;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dash-metric-title .app-icon {
+  color: var(--dash-tone);
+  background: var(--dash-tint);
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 11px;
+}
+.dash-metric strong {
+  grid-area: amount;
+  font-size: clamp(22px, 2.15vw, 36px);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+  color: var(--dash-tone);
+}
+.dash-open { grid-area: link; color: var(--studio-brand-strong); justify-content: space-between; font-size: 14px; }
+.dash-metric .kpi-delta-badge {
+  grid-area: change;
+  position: static;
+  color: var(--studio-muted);
+  background: var(--studio-surface-soft);
+  border: none;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.dash-metric .kpi-delta-badge.positive { color: var(--studio-success); background: var(--studio-success-soft); }
+.dash-metric .kpi-delta-badge.negative { color: var(--studio-danger); background: var(--studio-danger-soft); }
+
+.studio-dashboard .studio-card__header { padding: var(--core-pad) var(--core-pad) 0; align-items: center; gap: 8px; }
+.studio-dashboard .studio-card__body { padding: 14px var(--core-pad) var(--core-pad); }
+.studio-dashboard .studio-card__title { font-size: clamp(18px, 1.45vw, 22px); }
+.dash-plot { width: 100%; position: relative; height: clamp(220px, 20vw, 320px); }
+.dash-plot--pie { height: 330px; }
+.dash-empty { padding-block: 34px; margin: 0; text-align: center; font-size: 14px; color: var(--studio-muted); }
+.dash-dimensions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  background: var(--studio-surface-soft);
+  padding: 4px;
+  border-radius: 13px;
+  margin-bottom: 14px;
+}
+.dash-dimensions button, .dash-values-toggle {
+  min-height: 44px;
+  padding: 6px 4px;
+  background: transparent;
+  color: var(--studio-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.dash-dimensions button[aria-pressed=true] {
+  color: var(--studio-brand-strong);
+  background: var(--studio-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--studio-brand);
+}
+.dash-dimensions button:not(:disabled):hover, .dash-values-toggle:hover {
+  color: var(--studio-brand-strong);
+  background: var(--studio-hover);
+}
+.dash-ranking { list-style: none; margin: 0; padding: 0; }
+.dash-ranking li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 9px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dash-ranking small { color: var(--studio-muted); font-weight: 500; font-size: 13px; margin-left: 6px; }
+.dash-track { width: 100%; height: 5px; background: var(--studio-line); border-radius: 8px; }
+.dash-track span { display: block; height: 100%; background: var(--studio-success); border-radius: inherit; }
+.dash-breakdown--expense .dash-track span { background: var(--studio-danger); }
+.dash-values-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--studio-brand-strong);
+  margin-top: 10px;
+}
+.dash-values {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.dash-values :is(th, td) { text-align: right; padding: 9px 4px; border-top: 1px solid var(--studio-line); }
+.dash-values th:first-child { text-align: left; }
+.dash-values thead { color: var(--studio-muted); }
+.dash-values tbody th { font-weight: 500; }
+
+@media (max-width: 979px) {
+  .dash-charts { grid-template-columns: minmax(0, 1fr); }
+  .dash-metrics { gap: 10px; }
+  .dash-metric-title { gap: 6px; font-size: 14px; }
+  .dash-metric-title .app-icon { padding: 4px; }
+}
+@media (max-width: 719px) {
+  .studio-dashboard .studio-core-header { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .studio-dashboard .dash-controls { flex-wrap: nowrap; }
+  .studio-dashboard .dash-period { flex: 1; }
+  .dash-metrics { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .dash-metric {
+    grid-template-areas: "title change link" "amount amount link";
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto;
+    padding: 10px 14px;
+    gap: 2px 8px;
+  }
+  .dash-metric strong { font-size: 21px; }
+  .dash-open { font-size: 0; gap: 0; }
+  .dash-placeholder { height: 80px; }
+  .dash-range, .dash-hint, .dash-values { font-size: 13px; }
+  .dash-range { justify-content: space-between; }
+  .dash-range > span { display: grid; grid-template-columns: auto 1fr; gap: 2px 6px; }
+  .dash-range b { grid-column: 2; }
+  .dash-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-dates .studio-button { grid-column: 1 / -1; }
+}
+@media (max-width: 519px) {
+  .studio-dashboard :is(.dash-period label, .dash-refresh span) {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .studio-dashboard .dash-period, .dash-dates { grid-template-columns: minmax(0, 1fr); }
+  .studio-dashboard .dash-refresh { padding: 8px; min-width: 46px; }
+  .dash-dimensions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-range > span { display: flex; }
+  .dash-plot { height: 202px; }
+}
+@media (max-width: 379px) {
+  .dash-range b { flex-basis: 100%; margin-left: 25px; }
+}
+@media print {
+  .studio-dashboard .dash-metric, .studio-dashboard .studio-card { break-inside: avoid; box-shadow: none; }
+  .studio-dashboard :is(.dash-dimensions button:not([aria-pressed=true]), .dash-open, .dash-values-toggle) { display: none; }
+}

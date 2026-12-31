@@ -9,6 +9,8 @@ import './styles/index.css';
 import './styles/studio-tokens.css';
 import './styles/studio-legacy.css';
 import './styles/studio-shell.css';
+import './styles/studio-components.css';
+import './styles/studio-core.css';
 
 const renderApp = () => {
   ReactDOM.createRoot(document.getElementById('root')).render(
