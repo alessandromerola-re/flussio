@@ -1,0 +1,213 @@
+/* Studio – Anagrafiche */
+.studio-registry .registry-switch {
+  display: flex;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid var(--studio-line);
+  background: var(--studio-surface);
+  border-radius: var(--studio-radius);
+}
+.studio-registry .registry-switch .studio-button {
+  flex: 1 1 0;
+  color: var(--studio-muted);
+  padding-inline: 8px;
+}
+.studio-registry .registry-switch .studio-button[aria-pressed=true] {
+  background: var(--studio-brand-soft);
+  color: var(--studio-brand-strong);
+}
+.studio-registry .registry-picker { display: none; }
+.studio-registry .registry-controls {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(145px, .42fr)) auto;
+  padding: var(--core-pad);
+  gap: 14px;
+}
+.studio-registry .registry-controls.registry-roles {
+  grid-template-columns: minmax(0, 1fr) repeat(3, minmax(140px, .5fr)) auto;
+}
+.registry-controls label > span, .registry-tally, .registry-heading, .registry-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.registry-controls .app-icon, .registry-tally strong { color: var(--studio-brand-strong); }
+.registry-tally { min-height: 44px; color: var(--studio-muted); font-size: 14px; }
+.registry-tally strong { font-size: 17px; }
+.registry-list, .registry-metrics { margin: 0; padding: 0; list-style: none; }
+.registry-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 16px var(--core-pad);
+  border-top: 1px solid var(--studio-line);
+  break-inside: avoid;
+}
+.registry-entry:hover { background: var(--studio-hover); }
+.registry-entry:last-child { border-radius: 0 0 var(--studio-radius) var(--studio-radius); }
+.registry-entry--categories { grid-template-columns: minmax(0, 1fr) auto; }
+.registry-identity, .registry-metrics, .registry-actions { min-width: 0; overflow-wrap: anywhere; }
+.registry-heading { flex-wrap: wrap; gap: 6px 10px; }
+.registry-heading strong { min-width: 0; font-weight: 650; }
+.registry-heading .studio-badge { font-size: 13px; padding: 3px 8px; }
+.registry-identity .studio-muted { margin-top: 4px; font-size: 14px; }
+.registry-identity[data-depth] {
+  --indent: clamp(6px, 1.1vw, 18px);
+  padding-left: calc(var(--registry-depth) * var(--indent));
+  position: relative;
+}
+.registry-identity[data-depth]:not([data-depth="0"])::before {
+  content: "";
+  position: absolute;
+  left: calc((var(--registry-depth) - .65) * var(--indent));
+  inset-block: 4px;
+  border-inline-start: 2px solid var(--studio-line);
+}
+.registry-dot {
+  flex: 0 0 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--studio-line-strong);
+}
+.registry-identity span + .registry-direction::before { content: " · "; }
+.registry-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  font-size: 15px;
+  text-align: right;
+}
+.registry-entry--jobs .registry-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.registry-metrics dt { font-size: 13px; color: var(--studio-muted); }
+.registry-metrics dd { margin: 3px 0 0; font-weight: 600; }
+.registry-metrics div:last-child dd { color: var(--studio-brand-strong); font-weight: 700; }
+.registry-actions { justify-content: flex-end; flex-wrap: wrap; }
+.studio-registry :is(.registry-actions, .directory-actions) .studio-button { padding-inline: 10px; gap: 6px; }
+.studio-registry :is(.registry-actions, .directory-actions) .studio-button--danger { padding: 8px; }
+.registry-feedback {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+  border-top: 1px solid var(--studio-line);
+  padding: clamp(24px, 4vw, 56px) var(--core-pad);
+  overflow-wrap: anywhere;
+}
+.registry-feedback .app-icon { color: var(--studio-brand); }
+.registry-feedback[role=alert] > .app-icon { color: var(--studio-danger); }
+.registry-feedback h2, .registry-feedback p { margin: 0; }
+
+/* Shared finance/rental records retain the same links and order. */
+.studio-registry .directory-scope { margin: 0; color: var(--studio-muted); gap: 6px; }
+.studio-registry .directory-scope a {
+  color: var(--studio-muted);
+  background: var(--studio-surface);
+  border-color: var(--studio-line);
+  min-height: 44px;
+}
+.studio-registry .directory-scope a[aria-current] {
+  background: var(--studio-brand-soft);
+  color: var(--studio-brand-strong);
+  border-color: var(--studio-brand);
+}
+.studio-registry .directory-general {
+  --rent-line: var(--studio-line);
+  --rent-blue: var(--studio-brand-strong);
+  --actions: 235px;
+  background: var(--studio-surface);
+  color: var(--studio-ink);
+  border: 0;
+  border-radius: 0 0 var(--studio-radius) var(--studio-radius);
+}
+.studio-registry .rent-row, .studio-registry .directory-actions { border-color: var(--studio-line); }
+.studio-registry .rent-row, .studio-registry div.rent-row:hover { background: var(--studio-surface); font-size: 15px; }
+.studio-registry a.rent-row:hover { background: var(--studio-hover); }
+.studio-registry .rent-row :is(.app-icon,small), .studio-registry .rent-columns { color: var(--studio-muted); }
+.studio-registry .directory-general .rent-columns { background: var(--studio-surface-soft); font-size: 13px; }
+.studio-registry .rent-badge { color: var(--studio-warning); background: var(--studio-warning-soft); }
+.studio-registry .directory-actions a {
+  color: var(--studio-brand-strong);
+  gap: 6px;
+  min-height: 44px;
+  text-decoration: none;
+  border-radius: var(--studio-radius-control);
+}
+.studio-registry .directory-actions a:hover { background: var(--studio-hover); }
+.studio-registry .directory-actions:empty { display: none; }
+
+.registry-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+.registry-form .registry-wide { grid-column: 1 / -1; margin: 0; }
+.registry-form input[type=color] { padding: 4px; height: 46px; }
+
+@media (max-width: 1060px) {
+  .registry-entry--jobs { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
+  .registry-entry--jobs .registry-metrics { grid-column: 1 / -1; grid-row: 2; text-align: left; }
+  .studio-registry .registry-controls.registry-roles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .registry-roles .registry-query { grid-column: 1 / 3; }
+  .registry-roles .registry-tally { grid-column: 3; grid-row: 1; justify-self: end; }
+}
+@media (max-width: 840px) {
+  .studio-registry .registry-controls { gap: 10px; }
+  .studio-registry .registry-switch .studio-button { gap: 6px; padding-inline: 4px; }
+}
+@media (max-width: 767px) {
+  .studio-registry .registry-switch { display: none; }
+  .studio-registry .registry-picker { display: flex; }
+  .studio-registry .registry-controls, .studio-registry .registry-controls.registry-roles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .registry-query { grid-column: 1 / -1; }
+  .registry-tally { min-height: 0; }
+  .registry-roles .registry-tally { grid-column: auto; grid-row: auto; align-self: center; justify-self: end; }
+  .registry-entry { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .registry-metrics { text-align: left; }
+  .registry-actions { justify-content: flex-start; }
+  .studio-registry .studio-core-actions { gap: 5px; }
+  .studio-registry .studio-core-actions .studio-button { padding: 9px; }
+  .studio-registry .studio-core-actions .studio-button:not(.studio-button--primary) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 560px) {
+  .registry-form { grid-template-columns: minmax(0, 1fr); }
+  .registry-entry--jobs .registry-metrics { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .registry-metrics > div { display: flex; justify-content: space-between; gap: 6px; }
+  .registry-metrics dd { margin: 0; text-align: right; }
+  .registry-entry--accounts .registry-metrics { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+@media (max-width: 399px) {
+  .studio-registry .studio-core-actions .studio-button--primary span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .studio-registry .registry-controls { padding: 12px; }
+  .studio-registry .registry-controls select { padding-inline: 6px; }
+  .studio-registry .registry-actions { gap: 4px; }
+  .studio-registry .registry-actions .studio-button { padding-inline: 7px; }
+  .studio-registry .registry-actions .studio-button--quiet > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media print {
+  .studio-registry :is(.registry-controls, .registry-switch, .registry-picker, .registry-actions, .directory-actions) {
+    display: none;
+  }
+}

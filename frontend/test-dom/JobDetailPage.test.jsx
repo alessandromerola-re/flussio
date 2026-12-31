@@ -78,3 +78,22 @@ it('shows read-only job details and exports without linked movement creation', a
   expect(screen.queryByRole('link',{name:'pages.movements.new'})).toBeNull();
   expect(screen.getByText('pages.jobs.exportLifetime')).toBeTruthy();
 });
+
+it('retains the breakdown and distinguishes a zero progress indicator from an unknown one', async () => {
+  api.getJob.mockResolvedValue({ ...job, revenueCompletionPct: 0, costConsumptionPct: 118.25, marginVsTargetPct: null });
+  api.getJobReportSummary.mockResolvedValue({
+    ...periodSummary,
+    by_category: [{ category_id: 4, category_name: 'Infissi', direction: 'expense', amount_cents: 4000 }],
+  });
+  setup();
+  await screen.findByText('Infissi Centro');
+  fireEvent.click(screen.getByText('pages.jobs.progressSection'));
+  const details = within(screen.getByText('pages.jobs.progressSection').closest('details'));
+  expect(details.getByText('0.0%')).toBeTruthy();
+  expect(details.getByText('118.3%')).toBeTruthy();
+  expect(details.getByText('common.notSet')).toBeTruthy();
+  fireEvent.click(screen.getByText('pages.jobs.breakdownByCategory'));
+  const categories = within(screen.getByText('pages.jobs.breakdownByCategory').closest('details'));
+  expect(categories.getByText('Infissi')).toBeTruthy();
+  expect(categories.getByText(/40,00/)).toBeTruthy();
+});

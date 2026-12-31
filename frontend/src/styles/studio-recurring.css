@@ -1,0 +1,103 @@
+.recurring-wide { grid-column: 1 / -1; }
+.studio-recurring :is(.recurring-notice, .recurring-generator, .recurring-generator > div,
+  .recurring-heading, .recurring-info > *, .recurring-actions, .recurring-runs li) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.recurring-notice {
+  padding: 14px;
+  color: var(--studio-brand-strong);
+  background: var(--studio-brand-soft);
+  border-radius: var(--studio-radius-control);
+  overflow-wrap: anywhere;
+}
+.recurring-generator, .recurring-runs li { justify-content: space-between; flex-wrap: wrap; }
+.recurring-generator > div { flex: 1 1 260px; font-size: 15px; font-weight: 600; }
+.recurring-tools { display: grid; align-items: end; gap: 14px; grid-template-columns: minmax(0, 2fr) minmax(190px, 1fr) auto; }
+.recurring-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding-block: 16px;
+  border-top: 1px solid var(--studio-line);
+}
+.recurring-items, .recurring-runs { list-style: none; margin: 0; padding: 0; }
+.recurring-items > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  gap: 14px;
+  align-items: start;
+  border-top: 1px solid var(--studio-line);
+  padding-block: var(--core-pad);
+  overflow-wrap: anywhere;
+}
+.recurring-items li:last-child { padding-bottom: 0; }
+.recurring-items p { margin: 0; }
+.recurring-info { display: grid; gap: 5px; }
+.recurring-info > div, .recurring-actions { flex-wrap: wrap; }
+.recurring-info > span, .recurring-money span, .recurring-runs .muted { color: var(--studio-muted); font-size: 14px; }
+.recurring-info > span .app-icon { color: var(--studio-brand); }
+.recurring-money { display: grid; text-align: right; gap: 4px; }
+.recurring-money strong { line-height: 1.25; font-size: clamp(20px, 1.7vw, 25px); letter-spacing: -.025em; }
+.recurring-actions .studio-button { border-color: var(--studio-line); }
+.recurring-actions .studio-button--danger { margin-left: auto; }
+.recurring-runs li { padding: 14px 0; border-top: 1px solid var(--studio-line); overflow-wrap: anywhere; }
+.recurring-runs li:first-child { padding-top: 0; border-top: 0; }
+.studio-recurring .recurring-dialog { width: min(100%, 740px); }
+.recurring-dialog fieldset {
+  margin: 0;
+  border: none;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.recurring-dialog fieldset + fieldset { margin-top: 22px; }
+.recurring-dialog legend {
+  color: var(--studio-brand-strong);
+  font-size: 17px;
+  font-weight: 650;
+  padding: 0;
+  margin-bottom: 12px;
+}
+.recurring-dialog legend svg { margin-right: 7px; }
+.recurring-dialog fieldset p { margin: 0; font-size: 14px; }
+@media (max-width: 767px) {
+  /* Keep the mobile creation shortcut in the header without obscuring rows. */
+  .studio-recurring .studio-core-header { flex-wrap: nowrap; gap: 6px; }
+  .studio-recurring .studio-core-actions { flex-wrap: nowrap; gap: 4px; }
+  .studio-recurring .studio-core-actions .studio-button { padding: 0; width: 44px; }
+  .studio-recurring .studio-core-actions .studio-button span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .studio-recurring .recurring-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recurring-actions :is(.button, .studio-button) { width: 100%; padding-inline: 8px; }
+  .recurring-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .recurring-tools { grid-template-columns: minmax(0, 1fr) auto; }
+  .recurring-tools > :first-child { grid-column: 1 / -1; }
+  .recurring-generator .studio-button { width: 100%; }
+}
+@media (max-width: 767px) and (min-height: 541px) {
+  .studio-recurring .studio-core-header {
+    position: sticky;
+    top: calc(64px + env(safe-area-inset-top));
+    z-index: 4;
+    margin-inline: -4px;
+    padding: 8px 4px;
+    background: var(--studio-surface-soft);
+  }
+  .studio-recurring :where(button, select, input, textarea, a) { scroll-margin-top: 146px; }
+}
+@media (max-width: 580px) {
+  .recurring-items > li, .recurring-dialog fieldset { grid-template-columns: minmax(0, 1fr); }
+  .recurring-money { text-align: left; }
+}
+@media (max-width: 390px) {
+  .studio-recurring .recurring-actions { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .studio-recurring .studio-core-header { position: static; }
+  .studio-recurring .recurring-actions, .recurring-tools { display: none; }
+  .recurring-items > li { break-inside: avoid; }
+}

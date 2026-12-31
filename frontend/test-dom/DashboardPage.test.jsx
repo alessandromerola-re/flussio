@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DashboardPage from '../src/pages/DashboardPage.jsx';
+import { StudioThemeContext } from '../src/components/studio/StudioThemeContext.js';
 import { api } from '../src/services/api.js';
 
 vi.mock('react-i18next', () => ({
@@ -25,9 +26,12 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('react-chartjs-2', () => ({
-  Line: ({ data }) => <div data-testid="line-chart">{data.labels.join(',')}</div>,
+  Line: ({ data }) => <div data-testid="line-chart" data-stroke={data.datasets[0].borderColor}>{data.labels.join(',')}</div>,
   Pie: ({ data }) => <div data-testid="pie-chart">{data.labels.join(',')}</div>,
-  Bar: ({ data }) => <div data-testid="bar-chart">{data.labels.join(',')}</div>,
+  Bar: ({ data, options }) => <div data-testid="bar-chart"
+    data-tooltip={options.plugins.tooltip.callbacks.label({ parsed: { x: data.datasets[0].data[0], y: 0 } })}>
+    {data.labels.join(',')}
+  </div>,
 }));
 
 vi.mock('../src/services/api.js', () => ({
@@ -227,4 +231,69 @@ it('allows read-only job widgets to query their dimension', async () => {
   await screen.findByText('+20.0%'); const job=screen.getAllByRole('button',{name:'pages.dashboard.dim.job'})[0];
   expect(job.disabled).toBe(false); fireEvent.click(job);
   await waitFor(()=>expect(api.getDashboardPie.mock.calls.some(([params])=>params.dimension==='job')).toBe(true));
+});
+
+describe('Dashboard Studio', () => {
+  it('exposes exact amounts without a pointer and keeps the selected chart on a theme change', async () => {
+    function WithTheme() {
+      const [theme, setTheme] = React.useState('light');
+      return <StudioThemeContext.Provider value={theme}>
+        <button onClick={() => setTheme('dark')}>Scuro</button>
+        <DashboardPage />
+      </StudioThemeContext.Provider>;
+    }
+    renderDashboard(<WithTheme />);
+    const trend = within(await screen.findByRole('region', { name: 'pages.dashboard.cashflowTrend' }));
+    const line = trend.getByTestId('line-chart');
+    const original = line.getAttribute('data-stroke');
+    const user = userEvent.setup();
+    const toggle = trend.getByRole('button', { name: 'pages.dashboard.chartData' });
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    const table = within(trend.getByRole('table'));
+    expect(table.getByRole('rowheader', { name: 'Gen' })).toBeTruthy();
+    expect(table.getByRole('cell', { name: /120,00/ })).toBeTruthy();
+    expect(table.getByRole('cell', { name: /40,00/ })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Scuro' }));
+    expect(line.getAttribute('data-stroke')).not.toBe(original);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(api.getDashboardSummary).toHaveBeenCalledTimes(1);
+    expect(api.getDashboardPie).toHaveBeenCalledTimes(3);
+  });
+
+  it('preserves the full labels and values behind a compact mobile ranking and horizontal bars', async () => {
+    window.innerWidth = 320;
+    const slices = Array.from({ length: 10 }, (_, index) => ({
+      label: 'Categoria con descrizione lunga ' + (index + 1),
+      value_cents: 4567 - index * 100,
+    }));
+    api.getDashboardPie.mockResolvedValue({ slices, others_cents: 234 });
+    renderDashboard();
+    const bar = await screen.findByTestId('bar-chart');
+    expect(bar.getAttribute('data-tooltip')).toContain('45,67');
+    expect(bar.textContent).not.toContain(slices[9].label);
+    fireEvent.click(screen.getByRole('button', { name: 'pages.dashboard.showAll' }));
+    expect(bar.textContent).toContain(slices[9].label);
+    const expense = within(screen.getByRole('region', { name: 'pages.dashboard.expenseBy' }));
+    expect(expense.getAllByRole('listitem')).toHaveLength(5);
+    fireEvent.click(expense.getByRole('button', { name: 'pages.dashboard.chartData' }));
+    const table = within(expense.getByRole('table'));
+    expect(table.getByRole('rowheader', { name: slices[9].label })).toBeTruthy();
+    expect(table.getByRole('rowheader', { name: 'pages.dashboard.other' })).toBeTruthy();
+    expect(table.getByRole('cell', { name: /2,34/ })).toBeTruthy();
+    expect(api.getDashboardPie).toHaveBeenCalledTimes(3);
+  });
+
+  it('distinguishes an empty breakdown from a failed request and keeps the three movement links', async () => {
+    api.getDashboardPie.mockResolvedValue({ slices: [], others_cents: 0 });
+    renderDashboard();
+    await screen.findByText('+20.0%');
+    expect(screen.getAllByText('pages.dashboard.emptyPeriod')).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const { from, to } = api.getDashboardSummary.mock.calls[0][0];
+    const base = `/movements?date_from=${from}&date_to=${to}`;
+    expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+      base + '&type=income', base + '&type=expense', base,
+    ]);
+  });
 });

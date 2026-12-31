@@ -1,0 +1,196 @@
+/* Reports keep the applied result and the editable specification independent. */
+.studio-reports :is(h2, h3), .rp-builder summary, .rp-actions, .rp-result-head > div,
+.rp-totals dt, .rp-export-hint, .rp-presets {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.studio-reports :is(h2, h3, summary) > .app-icon { color: var(--studio-brand); }
+.studio-reports p { margin: 0; font-size: 14px; }
+.studio-reports :is(summary, .studio-card[tabindex]) { scroll-margin-block: 156px 100px; }
+.studio-reports summary { cursor: pointer; list-style: none; }
+.studio-reports summary::-webkit-details-marker { display: none; }
+.studio-reports summary:focus-visible { outline: 3px solid var(--studio-focus); outline-offset: -3px; }
+.studio-reports details[open] > summary > .app-icon:last-child { transform: rotate(180deg); }
+.rp-workspace, .rp-sidebar, .rp-main, .rp-outcome, .rp-result, .rp-chart,
+.rp-fields, .rp-saved, .rp-templates, .rp-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+.rp-workspace {
+  grid-template-columns: clamp(390px, 33%, 470px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--core-gap);
+}
+.studio-reports :is(.rp-outcome,.rp-templates,.rp-saved) { padding: var(--core-pad); }
+.rp-template-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 286px), 1fr));
+}
+.studio-reports .rp-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--studio-line);
+  color: var(--studio-ink);
+  text-align: left;
+  background: var(--studio-surface);
+}
+.rp-option strong { display: block; font-size: 15px; line-height: 1.35; }
+.rp-option small { display: block; margin-top: 5px; font-size: 13px; line-height: 1.45; color: var(--studio-muted); }
+.rp-option > .app-icon { color: var(--studio-brand); }
+.rp-option > .app-icon:first-child {
+  align-self: start;
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--studio-brand-soft);
+}
+.rp-option .rp-chart-type { color: var(--studio-brand-strong); font-weight: 600; }
+.studio-reports .rp-option:enabled:is(:hover, [aria-current]) {
+  border-color: var(--studio-brand);
+  background: var(--studio-hover);
+}
+.rp-saved { gap: 12px; }
+.rp-saved ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rp-saved li { min-width: 0; }
+.rp-actions, .rp-presets { flex-wrap: wrap; gap: 8px; }
+.rp-builder summary {
+  border-radius: var(--studio-radius);
+  font-weight: 700;
+  font-size: 19px;
+  padding: var(--core-pad);
+}
+.rp-builder summary > .app-icon:last-child { margin-left: auto; }
+.rp-fields { padding: 0 var(--core-pad) var(--core-pad); }
+.rp-mode { display: grid; gap: 4px; background: var(--studio-brand-soft); padding: 10px; border-radius: 12px; }
+.rp-mode strong { font-size: 14px; }
+.studio-reports .rp-presets .studio-button {
+  flex: 1 1 92px;
+  padding-inline: 8px;
+  font-size: 13px;
+  border-color: var(--studio-line);
+  color: var(--studio-brand-strong);
+}
+.rp-field-grid {
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+  gap: 12px;
+}
+.rp-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 6px; border: 0; padding: 0; margin: 0; }
+.rp-checks legend { font-size: 14px; font-weight: 600; margin-bottom: 6px; padding: 0; }
+.rp-checks label, .rp-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.rp-checks label { padding: 6px 9px; border-radius: 9px; border: 1px solid var(--studio-line); }
+.rp-checks label:has(:checked) { background: var(--studio-brand-soft); color: var(--studio-brand-strong); }
+.rp-checks label:has(:disabled) { cursor: not-allowed; opacity: .7; }
+.studio-reports input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--studio-brand); }
+
+/* Applied report. Only the table scrolls horizontally on large comparisons. */
+.rp-result-head { display: grid; gap: 5px; }
+.rp-result-head > div { font-size: 14px; font-weight: 600; }
+.rp-result-head > div > span { min-width: 0; overflow-wrap: anywhere; }
+.rp-result { container-type: inline-size; }
+.rp-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
+@container (min-width: 610px) {
+  .rp-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.rp-brand { --tone: var(--studio-brand-strong); --tint: var(--studio-brand-soft); }
+.rp-success { --tone: var(--studio-success); --tint: var(--studio-success-soft); }
+.rp-danger { --tone: var(--studio-danger); --tint: var(--studio-danger-soft); }
+.rp-info { --tone: var(--studio-info); --tint: var(--studio-info-soft); }
+.rp-warning { --tone: var(--studio-warning); --tint: var(--studio-warning-soft); }
+.rp-totals > div, .rp-note {
+  padding: 12px;
+  background: var(--tint, var(--studio-surface-soft));
+  color: var(--tone, var(--studio-muted));
+  border-radius: var(--studio-radius-control);
+}
+.rp-totals dt { font-weight: 600; font-size: 14px; }
+.rp-totals dd { margin: 4px 0 0; font-size: clamp(18px, 1.5vw, 23px); font-weight: 700; letter-spacing: -.025em; }
+.rp-export-hint { color: var(--studio-muted); }
+.rp-chart { padding-block: 16px; border-top: 1px solid var(--studio-line); }
+.rp-chart .rp-field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr)); }
+.rp-canvas { position: relative; width: 100%; min-width: 0; height: clamp(265px, 34vw, 370px); }
+.rp-table { overflow-x: auto; max-width: 100%; border: 1px solid var(--studio-line); border-radius: 12px; }
+.rp-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+.rp-table :is(td, th) { padding: 12px; min-width: 98px; max-width: 310px; overflow-wrap: anywhere; }
+.rp-table th { font-size: 12px; line-height: 1.4; color: var(--studio-muted); background: var(--studio-surface-soft); text-transform: uppercase; }
+.rp-table td { border-top: 1px solid var(--studio-line); }
+.rp-table .rp-wide :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  max-width: 160px;
+  background: var(--studio-surface-soft);
+  box-shadow: 1px 0 var(--studio-line);
+}
+.rp-table tr:hover { background: var(--studio-hover); }
+.rp-table .rp-number { text-align: right; }
+.rp-table td.rp-number { white-space: nowrap; font-weight: 600; }
+.rp-table .rp-actions { min-width: 144px; }
+.rp-table .rp-actions .studio-button { width: 100%; font-size: 13px; padding: 8px; }
+.rp-cards { display: none; }
+.rp-cards .report-result-card { border-color: var(--studio-line); margin: 0; }
+.rp-cards .report-result-card[data-missing] { background: var(--studio-warning-soft); }
+.rp-cards summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
+.rp-cards summary span { color: var(--studio-muted); grid-column: 1; }
+.rp-cards summary b { grid-column: 1; font-size: 14px; color: var(--studio-brand-strong); }
+.rp-cards summary svg { grid-area: 1 / 2 / span 3; }
+.rp-cards .report-result-card dl > div { border-color: var(--studio-line); font-size: 14px; }
+.rp-cards .report-result-card dt { color: var(--studio-muted); }
+.rp-cards .report-result-card dd { font-weight: 600; }
+
+@media (max-width: 899px) {
+  .rp-workspace { grid-template-columns: minmax(0, 1fr); }
+  .rp-main, .rp-sidebar { display: contents; }
+  .rp-outcome { order: -2; }
+  .rp-builder { order: -1; }
+  .rp-saved { order: 1; }
+}
+@media (max-width: 767px) {
+  .studio-reports :is(summary, .studio-card[tabindex]) { scroll-margin-block: 80px 105px; }
+  .rp-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px; }
+  .rp-shortcuts .studio-button { font-size: 13px; gap: 6px; padding: 8px 6px; }
+  .rp-table { display: none; }
+  .rp-cards { display: grid; gap: 10px; }
+  .rp-cards .rp-actions .studio-button { width: 100%; }
+  .rp-totals > div { padding: 9px; }
+  .rp-totals dt { gap: 5px; font-size: 13px; }
+  .rp-totals dd { font-size: 17px; }
+  .studio-reports .rp-option { padding: 10px; gap: 8px; }
+}
+@media (max-width: 379px) {
+  .rp-totals dt > .app-icon { display: none; }
+  .rp-totals dd { font-size: 16px; }
+  .rp-option > .app-icon:first-child { padding: 5px; }
+}
+@media print {
+  .studio-reports .rp-chart .rp-field-grid,
+  .studio-reports :is(.rp-sidebar, .rp-shortcuts, .rp-export-hint, .rp-table, .rp-actions),
+  .studio-reports:has(.rp-result) .rp-templates { display: none; }
+  .rp-workspace, .rp-main, .rp-cards { display: block; }
+  .rp-cards .report-result-card { break-inside: avoid; margin-block: 10px; }
+  .rp-cards details::details-content { content-visibility: visible; }
+  @supports not selector(details::details-content) {
+    .studio-reports .rp-cards { display: none; }
+    .studio-reports .rp-table { display: block; overflow: visible; }
+    .rp-table table { table-layout: fixed; }
+    .rp-table :is(td, th) { min-width: 0; padding: 3px; font-size: 9px; }
+    .rp-table td.rp-number { white-space: normal; }
+  }
+}

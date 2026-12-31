@@ -42,6 +42,8 @@ Gli elementi spuntati descrivono lavoro effettivamente svolto. I risultati e i l
 
 ## STU-4 — nucleo
 
+Per le verifiche di parità e le prove su 9809 vedere [Nucleo finanziario Studio](studio-nucleo.md).
+
 - [ ] Tutte le rotte dell'inventario restano raggiungibili sotto gli stessi permessi e moduli.
 - [ ] Dashboard, anagrafiche, commesse/immobili, ricorrenti e report avanzati conservano ogni opzione, totale e collegamento.
 - [ ] Nei report, configurazione applicata e snapshot restano distinti dalla bozza successiva; niente rilancio implicito di export scaduti.

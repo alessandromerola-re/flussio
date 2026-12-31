@@ -55,6 +55,26 @@ it('shows empty periods and hides creation from viewers', async () => {
   expect(screen.queryByRole('link', { name: 'pages.movements.new' })).toBeNull();
 });
 
+it('keeps the previous movement link until valid dates are applied, then resets it to all time', async () => {
+  setup();
+  await screen.findByText('Canone');
+  const url = () => screen.getByRole('link', { name: 'pages.property.openMovements' }).getAttribute('href');
+  const change = (key, value) => fireEvent.change(screen.getByLabelText('pages.property.' + key), { target: { value } });
+  const initial = url();
+  change('from', '2026-09-10');
+  change('to', '2026-09-01');
+  expect(screen.getByRole('alert').textContent).toBe('pages.property.invalidPeriod');
+  expect(screen.getByRole('button', { name: 'pages.property.apply' }).disabled).toBe(true);
+  expect(url()).toBe(initial);
+  change('to', '2026-09-30');
+  fireEvent.click(screen.getByRole('button', { name: 'pages.property.apply' }));
+  await screen.findByText('Canone');
+  expect(url()).toBe('/movements?property_id=5&date_from=2026-09-10&date_to=2026-09-30');
+  fireEvent.click(screen.getByRole('button', { name: 'pages.property.allTime' }));
+  await screen.findByText('Canone');
+  expect(url()).toBe(initial);
+});
+
 it('shows read-only property totals without linked movement creation', async () => {
   render(<MemoryRouter initialEntries={['/registry/properties/5']}><Routes><Route path="/registry/properties/:id" element={<PropertyDetailPage />} /></Routes></MemoryRouter>,{modules:{real_estate:'read_only'}});
   await screen.findByText('Via Roma 1'); expect(screen.getByRole('status').textContent).toBe('modules.ui.readOnly');
