@@ -35,6 +35,7 @@ export function ThemeSwitch({ compact = false }) {
   const { t } = useTranslation();
   const theme = useContext(StudioThemeContext);
   const select = useContext(ChangeTheme);
+  if (!select) return null;
   const dark = theme === 'dark';
   if (compact) {
     const label = t(dark ? 'nav.useLight' : 'nav.useDark');

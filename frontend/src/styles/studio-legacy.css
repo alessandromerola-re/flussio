@@ -43,12 +43,12 @@
     --border: var(--studio-line);
 
     /* Common form fields, dialogs and feedback */
-    & .card, & .modal-content, & .modal-actions, & .dropdown, & .movement-mobile-card,
-    & .movements-import-tools[open] .row-actions, & .movement-title-badge, & .dashboard-tab {
+    & .card, & .modal-content, & .modal-actions, & .dropdown,
+    & .movement-title-badge, & .dashboard-tab {
       background: var(--studio-surface);
       border-color: var(--studio-line);
     }
-    & .card, & .movement-mobile-card { box-shadow: var(--studio-shadow); }
+    & .card { box-shadow: var(--studio-shadow); }
     & .modal { background: var(--studio-overlay); }
     & .modal-content { box-shadow: var(--studio-shadow-dialog); }
     & input, & select, & textarea {
@@ -77,13 +77,13 @@
       border-color: var(--studio-brand);
     }
     & button.danger { background: var(--studio-danger-soft); color: var(--studio-danger); }
-    & .modal-close, & .movement-title-badge, & .movement-mobile-card, & .registry-result-count strong,
+    & .modal-close, & .movement-title-badge, & .registry-result-count strong,
     & .dropdown button { color: var(--studio-ink); }
     & .dropdown button[aria-selected=true], & .dropdown button:hover {
       color: var(--studio-brand);
       background: var(--studio-brand-soft);
     }
-    & .muted, & .neutral, & .link-button.subtle, & .page-loader, & .kpi > span, & .movements-table th,
+    & .muted, & .neutral, & .link-button.subtle, & .page-loader, & .kpi > span,
     & .registry-toolbar label > span, & .registry-mobile-selector > span, & .registry-result-count,
     & .users-table-head, & .module-state, & .property-info dt, & .job-comparison dt, & .job-progress dt,
     & .report-result-card dt, & .report-result-card summary span { color: var(--studio-muted); }
@@ -101,7 +101,7 @@
       background: var(--studio-danger-soft);
       border-color: var(--studio-danger-soft);
     }
-    & .kpi-delta-badge.neutral, & .badge-neutral, & .status-badge.inactive, & .movement-mobile-meta > span {
+    & .kpi-delta-badge.neutral, & .badge-neutral, & .status-badge.inactive {
       color: var(--studio-muted);
       background: var(--studio-surface-raised);
       border-color: var(--studio-line);
@@ -112,14 +112,14 @@
     & .page-loader-spinner { border-color: var(--studio-line); border-top-color: var(--studio-brand); }
 
     /* Tables, dashboard, reports and movement lists */
-    & .list-item, & .filter-chip, & .registry-loading, & .registry-error-state, & .movements-loading,
+    & .list-item, & .registry-loading, & .registry-error-state,
     & .empty-state, & .module-preview dl {
       background: var(--studio-surface-soft);
       color: var(--studio-ink);
       border-color: var(--studio-line);
     }
-    & .list-item:hover, & .filter-chip:hover, & .movement-mobile-open:hover, & .movements-table tbody tr:hover { background: var(--studio-hover); }
-    & .users-table-head, & .users-row, & .movements-table :is(th,td), & .table-scroll :is(th,td),
+    & .list-item:hover { background: var(--studio-hover); }
+    & .users-table-head, & .users-row, & .table-scroll :is(th,td),
     & .property-movements li, & .module-history li, & .report-result-card, & .report-result-card dl > div,
     & .report-chart-group, & .dashboard-pie-fallback-list .list-item-row { border-color: var(--studio-line); }
     & .dashboard-tab { color: var(--studio-muted); border-color: var(--studio-line-strong); }

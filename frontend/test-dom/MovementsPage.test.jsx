@@ -36,6 +36,8 @@ vi.mock('react-i18next', () => ({
       'pages.movements.searchPlaceholder': 'Cerca movimenti…',
       'pages.movements.results': `${options.count} movimenti`,
       'pages.movements.open': 'Apri',
+      'pages.movements.next': 'Successiva',
+      'pages.movements.previous': 'Precedente',
       'pages.movements.links': 'Collegamenti',
       'pages.movements.income': 'Entrata',
       'pages.movements.expense': 'Uscita',
@@ -58,7 +60,9 @@ vi.mock('react-i18next', () => ({
 vi.mock('../src/services/api.js', () => ({
   api: {
     getTransactions: vi.fn(),
+    getDashboardSummary: vi.fn().mockResolvedValue({ income_sum_cents: 0, expense_sum_cents: 0, net_sum_cents: 0 }),
     exportTransactions: vi.fn(),
+    importMovementsCsv: vi.fn(),
     getAccounts: vi.fn(),
     getCategories: vi.fn(),
     getContacts: vi.fn(),
@@ -72,7 +76,8 @@ vi.mock('../src/services/api.js', () => ({
   },
 }));
 
-vi.mock('../src/utils/permissions.js', () => ({ canPermission: () => true }));
+const rights = vi.hoisted(() => ({ writable: true }));
+vi.mock('../src/utils/permissions.js', () => ({ canPermission: () => rights.writable }));
 
 const movement = {
   id: 10,
@@ -97,6 +102,7 @@ const renderPage = () => render(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  rights.writable = true;
   api.getTransactions.mockResolvedValue({
     data: [movement],
     headers: new Headers({ 'X-Has-More': 'false', 'X-Total-Count': '1' }),
@@ -388,4 +394,117 @@ it('editing split movements preserves every allocation and prevents silently rep
   fireEvent.change(within(dialog).getByLabelText('Descrizione'), { target: { value: 'Updated note' } });
   fireEvent.submit(dialog.querySelector('form'));
   await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(10, expect.objectContaining({ description: 'Updated note', accounts: allocations.map(({ account_id, direction, amount }) => ({ account_id, direction, amount })) })));
+});
+
+it('keeps company balances and monthly flow distinct from the filtered list and applies pending search', async () => {
+  api.getAccounts.mockResolvedValue([{ id: 1, name: 'Banca', balance: '125.51' }, { id: 2, name: 'Cassa', balance: -15.11 }]);
+  api.getDashboardSummary.mockResolvedValueOnce({ income_sum_cents: 9523, expense_sum_cents: 3001, net_sum_cents: 6522 });
+  renderPage();
+  const metrics = await screen.findByRole('region', { name: 'pages.movements.overview' });
+  await waitFor(() => expect(metrics.textContent).toContain('110,40'));
+  expect(metrics.textContent).toContain('65,22');
+  expect(api.getDashboardSummary).toHaveBeenCalledWith(expect.objectContaining({ period: 'currentmonth' }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'condominio' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Tipo' }), { target: { value: 'expense' } });
+  await waitFor(() => expect(api.getTransactions).toHaveBeenLastCalledWith(expect.objectContaining({
+    type: 'expense', offset: 0, q: 'condominio',
+  })));
+  expect(api.getDashboardSummary).toHaveBeenCalledTimes(1);
+  expect(metrics.textContent).toContain('110,40');
+  expect(metrics.textContent).toContain('65,22');
+});
+
+it('keeps advanced fields as drafts and queries them together only when applied', async () => {
+  renderPage();
+  await screen.findByText('1 movimenti');
+  fireEvent.click(screen.getByRole('button', { name: 'Filtri' }));
+  fireEvent.change(screen.getByLabelText('Allegati'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('pages.movements.searchText'), { target: { value: 'spese' } });
+  fireEvent.change(screen.getByLabelText('Conto'), { target: { value: '1' } });
+  expect(api.getTransactions).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'buttons.apply' }));
+  await waitFor(() => expect(api.getTransactions).toHaveBeenLastCalledWith(expect.objectContaining({
+    has_attachments: '1', account_id: '1', q: 'spese', offset: 0,
+  })));
+  expect(screen.queryByLabelText('Allegati')).toBeNull();
+});
+
+it('keeps the movement visible on a failed attachment request and lets the user retry in the drawer', async () => {
+  api.getAttachments.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([
+    { id: 7, original_name: 'Conferma.png', mime_type: 'image/png' },
+  ]);
+  renderPage();
+  await screen.findByText('1 movimenti');
+  fireEvent.click(screen.getByRole('button', { name: 'Apri' }));
+  const detail = within(screen.getByRole('dialog'));
+  expect(await detail.findByText('Impossibile caricare gli allegati.')).toBeTruthy();
+  fireEvent.click(detail.getByRole('button', { name: 'Riprova' }));
+  const open = await detail.findByRole('button', { name: 'Conferma.png' });
+  const create = URL.createObjectURL;
+  const revoke = URL.revokeObjectURL;
+  URL.createObjectURL = vi.fn(() => 'blob:demo-preview');
+  URL.revokeObjectURL = vi.fn();
+  try {
+    api.downloadAttachment.mockResolvedValueOnce(new Blob(['demo'], { type: 'image/png' }));
+    fireEvent.click(open);
+    const preview = await screen.findByRole('dialog', { name: 'Anteprima allegato' });
+    expect((await within(preview).findByAltText('Conferma.png')).getAttribute('src')).toBe('blob:demo-preview');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:demo-preview'));
+    expect(detail.getByText('Movimento #10')).toBeTruthy();
+  } finally {
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = revoke;
+  }
+  expect(api.getAttachments).toHaveBeenCalledTimes(2);
+  expect(api.getTransactions).toHaveBeenCalledTimes(1);
+});
+
+it('ignores late attachments after opening another movement and preserves the rental lock', async () => {
+  let finish;
+  api.getAttachments.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce([]);
+  api.getTransactions.mockResolvedValue([movement, { ...movement, id: 11, rental_code: 'R-11', description: 'Canone' }]);
+  renderPage();
+  await screen.findByText('2 movimenti');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Apri' })[0]);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chiudi' }));
+  fireEvent.click(screen.getAllByRole('button', { name: 'Apri' })[1]);
+  const detail = within(screen.getByRole('dialog'));
+  await detail.findByText('Nessun allegato');
+  finish([{ id: 61, original_name: 'Other.pdf' }]);
+  await waitFor(() => expect(detail.getByText('Movimento #11')).toBeTruthy());
+  expect(detail.queryByText('Other.pdf')).toBeNull();
+  expect(detail.queryByRole('button', { name: 'Modifica' })).toBeNull();
+  expect(detail.queryByRole('button', { name: 'Elimina' })).toBeNull();
+});
+
+it('keeps read-only users out of write and CSV actions while allowing detail and preview', async () => {
+  rights.writable = false;
+  renderPage();
+  await screen.findByText('1 movimenti');
+  expect(screen.queryByRole('button', { name: 'Nuovo movimento' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Esporta CSV' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'pages.movements.importCsv' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: /Apri allegati/ })).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Apri' }));
+  const detail = within(screen.getByRole('dialog'));
+  await detail.findByText('Nessun allegato');
+  for (const name of ['Modifica', 'Elimina', 'Carica']) expect(detail.queryByRole('button', { name })).toBeNull();
+});
+
+it('requires a file to import, exposes partial CSV errors and refreshes the list and dashboard', async () => {
+  api.importMovementsCsv.mockResolvedValue({ imported: 1, skipped: 2, errors: [{ line: 3, message: 'Data' }] });
+  renderPage();
+  await screen.findByText('1 movimenti');
+  fireEvent.click(screen.getByRole('button', { name: 'pages.movements.importCsv' }));
+  const confirm = screen.getByRole('button', { name: 'pages.movements.import' });
+  expect(confirm.disabled).toBe(true);
+  const csv = new File(['header'], 'esempio.csv', { type: 'text/csv' });
+  fireEvent.change(screen.getByLabelText('pages.movements.selectCsv'), { target: { files: [csv] } });
+  fireEvent.click(confirm);
+  expect(await screen.findByText('pages.movements.importDone')).toBeTruthy();
+  expect(await screen.findByText('pages.movements.importLine')).toBeTruthy();
+  expect(api.importMovementsCsv).toHaveBeenCalledWith(csv);
+  expect(api.getTransactions).toHaveBeenCalledTimes(2);
+  expect(api.getDashboardSummary).toHaveBeenCalledTimes(2);
 });
