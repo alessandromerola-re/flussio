@@ -5,14 +5,18 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import { canPermission } from '../utils/permissions.js';
 import { getErrorMessage } from '../utils/errorMessages.js';
-import { formatDateInTimeZone, formatDateIT } from '../utils/date.js';
-import { formatCurrency } from '../utils/currency.js';
+import { formatDateInTimeZone } from '../utils/date.js';
 import { previousPageAfterDelete } from '../utils/pagination.js';
 import { saveMovementWithAttachment } from '../utils/saveMovement.js';
-import AttachmentPreviewModal from '../components/AttachmentPreviewModal.jsx';
-import MovementAttachmentsButton from '../components/MovementAttachmentsButton.jsx';
-import Modal from '../components/Modal.jsx';
-import FloatingAddButton from '../components/FloatingAddButton.jsx';
+import AppIcon from '../components/AppIcon.jsx';
+import StudioButton from '../components/studio/StudioButton.jsx';
+import MovementOverview from '../components/studio/MovementOverview.jsx';
+import MovementFilters from '../components/studio/MovementFilters.jsx';
+import MovementList from '../components/studio/MovementList.jsx';
+import MovementEditor from '../components/studio/MovementEditor.jsx';
+import MovementDetail from '../components/studio/MovementDetail.jsx';
+import '../styles/studio-components.css';
+import '../styles/studio-ledger.css';
 
 const emptyForm = {
   date: formatDateInTimeZone(new Date()),
@@ -70,6 +74,8 @@ const MovementsPage = () => {
   const newJobId = searchParams.get('new') === '1' && canPermission('write') && modules.can('job_links', 'write') ? searchParams.get('job_id') || '' : '';
   const [form, setForm] = useState(() => ({ ...emptyForm, date: formatDateInTimeZone(new Date()), property_id: newPropertyId, job_id: newJobId }));
   const [accounts, setAccounts] = useState([]);
+  const [accountsUnavailable, setAccountsUnavailable] = useState(false);
+  const listRef = useRef(null);
   const [categories, setCategories] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [properties, setProperties] = useState([]);
@@ -99,7 +105,9 @@ const MovementsPage = () => {
   const [uploadError, setUploadError] = useState('');
   const [previewAttachment, setPreviewAttachment] = useState(null);
   const [importFile, setImportFile] = useState(null);
-  const [importPreview, setImportPreview] = useState([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [editingSource, setEditingSource] = useState(null);
   const [importMessage, setImportMessage] = useState('');
   const [importError, setImportError] = useState('');
   const [importLoading, setImportLoading] = useState(false);
@@ -131,6 +139,7 @@ const MovementsPage = () => {
 
     const [accountsResult, categoriesResult, contactsResult, propertiesResult, jobsResult] = results;
 
+    setAccountsUnavailable(accountsResult.status !== 'fulfilled');
     if (accountsResult.status === 'fulfilled') setAccounts(accountsResult.value);
     if (categoriesResult.status === 'fulfilled') setCategories(categoriesResult.value);
     if (contactsResult.status === 'fulfilled') setContacts(contactsResult.value);
@@ -138,13 +147,20 @@ const MovementsPage = () => {
     if (jobsResult.status === 'fulfilled') setJobs(jobsResult.value);
 
     if (results.some((result) => result.status === 'rejected')) {
-      setLookupLoadError(`Impossibile caricare le anagrafiche. ${getErrorMessage(t, null)}`);
+      setLookupLoadError(t('pages.movements.lookupError'));
     }
   };
 
   const loadMovements = async (activeFilters = defaultFilters) => {
     const requestId = ++movementRequestId.current;
-    if (!filtersAllowed(activeFilters)) { setMovements([]); setMovementLoadError(t('errors.MODULE_DISABLED')); setMovementsLoading(false); return { rows: [], hasNext: false }; }
+    if (!filtersAllowed(activeFilters)) {
+      setMovements([]);
+      setTotalCount(0);
+      setHasNextPage(false);
+      setMovementLoadError(t('errors.MODULE_DISABLED'));
+      setMovementsLoading(false);
+      return { rows: [], hasNext: false };
+    }
     setMovementLoadError('');
     setMovementsLoading(true);
     try {
@@ -162,7 +178,7 @@ const MovementsPage = () => {
       setMovements([]);
       setHasNextPage(false);
       setTotalCount(0);
-      setMovementLoadError(`Impossibile caricare i movimenti. ${getErrorMessage(t, null)}`);
+      setMovementLoadError(t('pages.movements.listError'));
     } finally {
       if (requestId === movementRequestId.current) setMovementsLoading(false);
     }
@@ -227,7 +243,7 @@ const MovementsPage = () => {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const currentFilters = filtersRef.current;
-      if (searchInput === currentFilters.q) return;
+      if (searchInput.trim() === currentFilters.q) return;
       const nextFilters = { ...currentFilters, q: searchInput.trim(), offset: 0 };
       replaceLinkedFilters(nextFilters);
       setFilters(nextFilters);
@@ -236,11 +252,6 @@ const MovementsPage = () => {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
-
-  const formatAccounts = (accountsList = []) => {
-    const names = accountsList.map((account) => account?.account_name).filter(Boolean);
-    return names.length ? names.join(' → ') : t('common.none');
-  };
 
   const normalizeDirection = (value) => {
     const normalized = String(value || '').trim().toLowerCase();
@@ -253,20 +264,43 @@ const MovementsPage = () => {
     return normalized;
   };
 
+  const [attachmentsLoading, setAttachmentsLoading] = useState(false);
+  const [attachmentsError, setAttachmentsError] = useState('');
+  const attachmentRequest = useRef(0);
+  const attachmentMutation = useRef(0);
+
+  const closeDetail = () => {
+    attachmentRequest.current++;
+    attachmentMutation.current++;
+    setSelected(null);
+    setPreviewAttachment(null);
+    setAttachmentFile(null);
+    setUploadError('');
+    setUploadMessage('');
+    setUploadLoading(false);
+  };
+
+  // Responses from a closed drawer must never populate the next movement.
+  const loadAttachments = async id => {
+    const current = ++attachmentRequest.current;
+    setAttachmentsError('');
+    setAttachmentsLoading(true);
+    try {
+      const files = await api.getAttachments(id);
+      if (current !== attachmentRequest.current) return;
+      setAttachments(files);
+      updateAttachmentCount(id, files.length);
+    } catch {
+      if (current === attachmentRequest.current) setAttachmentsError(t('pages.movements.attachmentsLoadError'));
+    } finally {
+      if (current === attachmentRequest.current) setAttachmentsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const loadAttachments = async () => {
-      if (!selected) {
-        setAttachments([]);
-        return;
-      }
-      try {
-        const data = await api.getAttachments(selected.id);
-        setAttachments(data);
-      } catch (loadAttachmentError) {
-        setAttachments([]);
-      }
-    };
-    loadAttachments();
+    setAttachments([]);
+    if (selected) loadAttachments(selected.id);
+    return () => { attachmentRequest.current++; };
   }, [selected]);
 
   const movementCategories = useMemo(() => {
@@ -372,8 +406,9 @@ const MovementsPage = () => {
 
   const handleContactSearch = (value) => {
     setContactSearch(value);
+    setContactResults([]);
+    handleChange('contact_id', '');
     if (!value) {
-      handleChange('contact_id', '');
       setContactResults([]);
       setShowContactResults(false);
       return;
@@ -383,8 +418,10 @@ const MovementsPage = () => {
 
   const handleFilterContactSearch = (value) => {
     setFilterContactSearch(value);
+    setFilterContactResults([]);
+    setFilterContactActiveIndex(-1);
+    setDraftFilters((prev) => ({ ...prev, contact_id: '' }));
     if (!value) {
-      setDraftFilters((prev) => ({ ...prev, contact_id: '' }));
       setFilterContactResults([]);
       setShowFilterContactResults(false);
       return;
@@ -397,7 +434,8 @@ const MovementsPage = () => {
     if (!contactSearch.trim()) return undefined;
     let active = true;
     const timer = window.setTimeout(async () => {
-      const results = await api.getContacts(contactSearch.trim());
+      const results = await api.getContacts(contactSearch.trim()).catch(() =>
+        contacts.filter(item => item.name?.toLowerCase().includes(contactSearch.trim().toLowerCase())));
       if (active) {
         setContactResults(results);
         setContactActiveIndex(-1);
@@ -410,7 +448,8 @@ const MovementsPage = () => {
     if (!filterContactSearch.trim()) return undefined;
     let active = true;
     const timer = window.setTimeout(async () => {
-      const results = await api.getContacts(filterContactSearch.trim());
+      const results = await api.getContacts(filterContactSearch.trim()).catch(() =>
+        contacts.filter(item => item.name?.toLowerCase().includes(filterContactSearch.trim().toLowerCase())));
       if (active) {
         setFilterContactResults(results);
         setFilterContactActiveIndex(-1);
@@ -457,6 +496,10 @@ const MovementsPage = () => {
   };
 
   const validate = () => {
+    // Historical rows can contain a label without a link. An unchanged label
+    // must not prevent editing other fields or imply a new contact assignment.
+    const historicalLabel = !editingSource?.contact_id && contactSearch === editingSource?.contact_name;
+    if (contactSearch && !form.contact_id && !historicalLabel) return t('pages.movements.chooseContact');
     if (!form.amount_total || Number(form.amount_total) <= 0) {
       return t('errors.VALIDATION_MISSING_AMOUNT');
     }
@@ -489,8 +532,6 @@ const MovementsPage = () => {
     [filters]
   );
 
-
-
   const activeFilterChips = useMemo(() => {
     const labels = [];
     for (const key of ['cashflow_only','include_category_children','missing_account','missing_category','missing_contact','missing_job','missing_property']) {
@@ -505,23 +546,23 @@ const MovementsPage = () => {
     if (filters.type) labels.push({ key: 'type', label: `${t('pages.movements.type')}: ${t(`pages.movements.${filters.type}`)}` });
 
     const account = accounts.find((a) => String(a.id) === String(filters.account_id));
-    if (filters.account_id && account) labels.push({ key: 'account_id', label: `${t('pages.movements.account')}: ${account.name}` });
+    if (filters.account_id) labels.push({ key: 'account_id', label: `${t('pages.movements.account')}: ${account?.name || '#' + filters.account_id}` });
 
     const category = categories.find((c) => String(c.id) === String(filters.category_id));
-    if (filters.category_id && category) labels.push({ key: 'category_id', label: `${t('pages.movements.category')}: ${category.name}` });
+    if (filters.category_id) labels.push({ key: 'category_id', label: `${t('pages.movements.category')}: ${category?.name || '#' + filters.category_id}` });
 
     const contact = contacts.find((c) => String(c.id) === String(filters.contact_id));
-    if (filters.contact_id && contact) labels.push({ key: 'contact_id', label: `${t('pages.movements.contact')}: ${contact.name}` });
+    if (filters.contact_id) labels.push({ key: 'contact_id', label: `${t('pages.movements.contact')}: ${contact?.name || '#' + filters.contact_id}` });
 
     const property = properties.find((p) => String(p.id) === String(filters.property_id));
-    if (filters.property_id && property) labels.push({ key: 'property_id', label: `${t('pages.movements.property')}: ${property.name}` });
+    if (filters.property_id) labels.push({ key: 'property_id', label: `${t('pages.movements.property')}: ${property?.name || '#' + filters.property_id}` });
 
     const job = jobs.find((j) => String(j.id) === String(filters.job_id));
-    if (filters.job_id && job) labels.push({ key: 'job_id', label: `${t('pages.movements.job')}: ${job.name || job.title}` });
+    if (filters.job_id) labels.push({ key: 'job_id', label: `${t('pages.movements.job')}: ${job?.name || job?.title || '#' + filters.job_id}` });
 
     if (filters.q) labels.push({ key: 'q', label: `${t('pages.movements.searchText')}: ${filters.q}` });
-    if (filters.is_recurring !== '') labels.push({ key: 'is_recurring', label: `Ricorrenza: ${filters.is_recurring === '1' ? 'sì' : 'no'}` });
-    if (filters.has_attachments !== '') labels.push({ key: 'has_attachments', label: `Allegati: ${filters.has_attachments === '1' ? 'presenti' : 'assenti'}` });
+    if (filters.is_recurring !== '') labels.push({ key: 'is_recurring', label: t('pages.movements.recurrence') + ': ' + t(filters.is_recurring === '1' ? 'common.yes' : 'common.no') });
+    if (filters.has_attachments !== '') labels.push({ key: 'has_attachments', label: t(filters.has_attachments === '1' ? 'pages.movements.withAttachments' : 'pages.movements.withoutAttachments') });
     if (filters.sort_by !== defaultFilters.sort_by || filters.sort_dir !== defaultFilters.sort_dir) {
       labels.push({ key: 'sort', label: `${t('pages.movements.sort')}: ${t(`pages.movements.sort.${filters.sort_by}`)} (${filters.sort_dir === 'asc' ? '↑' : '↓'})` });
     }
@@ -547,14 +588,41 @@ const MovementsPage = () => {
     await loadMovements(nextFilters);
   };
 
+  const onQuickFilter = (key, value) => {
+    const next = { ...filters, [key]: value, q: searchInput.trim(), offset: 0 };
+    replaceLinkedFilters(next);
+    setFilters(next);
+    setDraftFilters(next);
+    loadMovements(next);
+  };
+
+  const onPage = offset => {
+    const next = { ...filters, offset };
+    setFilters(next);
+    setDraftFilters(previous => ({ ...previous, offset }));
+    replaceLinkedFilters(next);
+    loadMovements(next);
+    listRef.current?.focus({ preventScroll: true });
+    listRef.current?.scrollIntoView?.({ block: 'start' });
+  };
+
+  const toggleFilters = open => {
+    setDraftFilters(filters);
+    setFilterContactSearch(contacts.find(contact => String(contact.id) === String(filters.contact_id))?.name || '');
+    setShowFilterContactResults(false);
+    setFiltersOpen(open);
+  };
+
   const applyFilters = async () => {
     const nextFilters = {
       ...draftFilters,
+      q: draftFilters.q !== filters.q ? draftFilters.q.trim() : searchInput.trim(),
       offset: 0,
     };
     replaceLinkedFilters(nextFilters);
     setFilters(nextFilters);
     setSearchInput(nextFilters.q);
+    setFiltersOpen(false);
     await loadMovements(nextFilters);
   };
 
@@ -569,11 +637,10 @@ const MovementsPage = () => {
     await loadMovements(defaultFilters);
   };
 
-
-
   const closeMovementModal = () => {
     if (submitLoading || createdMovementId) return;
     setMovementModalOpen(false);
+    setEditingSource(null);
     setEditingMovementId(null);
     setForm(emptyForm);
     setContactSearch('');
@@ -597,7 +664,7 @@ const MovementsPage = () => {
       setError('');
       setSubmitMessage('');
       setCreatedMovementId(null);
-      setPageMessage('Operazione completata: movimento salvato senza allegato.');
+      setPageMessage(t('pages.movements.savedWithoutFile'));
     } finally {
       setSubmitLoading(false);
     }
@@ -605,6 +672,7 @@ const MovementsPage = () => {
 
   const openNewMovementModal = async () => {
     await loadLookupData();
+    setEditingSource(null);
     setEditingMovementId(null);
     setForm({ ...emptyForm, date: formatDateInTimeZone(new Date()), property_id: modules.can('property_links', 'write') ? filters.property_id : '', job_id: modules.can('job_links', 'write') ? filters.job_id : '' });
     setContactSearch('');
@@ -695,7 +763,7 @@ const MovementsPage = () => {
           : api.createTransaction(payload),
         uploadAttachment: api.uploadAttachment,
         attachment: newAttachmentFile,
-        onMovementSaved: (id) => setCreatedMovementId(id),
+        onMovementSaved: id => { setCreatedMovementId(id); setRevision(value => value + 1); },
       });
 
       setForm(emptyForm);
@@ -705,14 +773,14 @@ const MovementsPage = () => {
       setCreatedMovementId(null);
       await loadMovements(filters);
       await loadLookupData();
-      setSubmitMessage(newAttachmentFile ? 'Movimento e allegato salvati.' : t('pages.movements.createSuccess'));
-      setPageMessage(newAttachmentFile ? 'Operazione completata: movimento e allegato salvati.' : 'Operazione completata: movimento salvato.');
+      setSubmitMessage('');
+      setPageMessage(t(newAttachmentFile ? 'pages.movements.savedWithFile' : 'pages.movements.createSuccess'));
       setMovementModalOpen(false);
     } catch (submitError) {
       setError(getErrorMessage(t, submitError));
       setSubmitMessage(submitError.movementId || createdMovementId
-        ? 'Movimento creato, ma allegato non caricato. Riprova: verrà caricato sul movimento esistente.'
-        : 'Movimento non creato. Controlla i dati e riprova.');
+        ? t('pages.movements.retryUpload')
+        : t('pages.movements.createError'));
     } finally {
       setSubmitLoading(false);
     }
@@ -749,745 +817,219 @@ const MovementsPage = () => {
     setEditingMovementId(selected.id);
     setNewAttachmentFile(null);
     setMovementModalOpen(true);
-    setSelected(null);
+    setEditingSource(selected);
+    closeDetail();
     setError('');
     setSubmitMessage('');
   };
 
-  const handleUploadAttachment = async () => {
-    if (!selected || !attachmentFile) {
-      return;
-    }
-
-    if (attachmentFile.size > maxAttachmentMb * 1024 * 1024) {
-      setUploadError(t('errors.FILE_TOO_LARGE', { maxMb: maxAttachmentMb }));
-      setUploadMessage('');
-      return;
-    }
-
-    setUploadLoading(true);
-    setUploadError('');
-    setUploadMessage('');
-
-    try {
-      await api.uploadAttachment(selected.id, attachmentFile);
-      setAttachmentFile(null);
-      const updatedAttachments = await api.getAttachments(selected.id);
-      setAttachments(updatedAttachments);
-      updateAttachmentCount(selected.id, updatedAttachments.length);
-      setUploadMessage(t('pages.movements.uploadSuccess'));
-    } catch (uploadAttachmentError) {
-      const messageKey = uploadAttachmentError.code
-        ? `errors.${uploadAttachmentError.code}`
-        : 'pages.movements.uploadError';
-      setUploadError(t(messageKey));
-    } finally {
-      setUploadLoading(false);
-    }
-  };
-
-  const handleDownloadAttachment = async (attachment) => {
-    try {
-      const blob = await api.downloadAttachment(attachment.id);
-      if (!mounted.current) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = attachment.file_name;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    } catch (failure) {
-      if (mounted.current) setError(getErrorMessage(t, failure));
-    }
-  };
-
-  const handleImportFile = async (event) => {
-    const file = event.target.files?.[0] || null;
-    setImportFile(file);
-    setImportMessage('');
-    setImportError('');
-    if (!file) {
-      setImportPreview([]);
-      return;
-    }
-    const text = await file.text();
-    setImportPreview(text.split(/\r?\n/).filter((line) => line.trim()).slice(0, 6));
-  };
-
-  const handleImportCsv = async () => {
-    if (!importFile) {
-      setImportMessage('');
-      setImportError('Seleziona un file CSV prima di importare.');
-      return;
-    }
-
-    setImportLoading(true);
-    setImportMessage('');
-    setImportError('');
-
-    try {
-      const out = await api.importMovementsCsv(importFile);
-      const errorCount = out.errors?.length || 0;
-      setImportMessage(`Import completato: importati ${out.imported}, saltati ${out.skipped}, errori ${errorCount}.`);
-      if (errorCount) {
-        const topErrors = out.errors.slice(0, 3).map((entry) => `riga ${entry.line}: ${entry.message}`).join(' | ');
-        setImportError(`Alcune righe non sono state importate (${topErrors})`);
-      }
-      await loadMovements(filters);
-    } catch (errorImportCsv) {
-      setImportError(`Import fallito: ${getErrorMessage(t, errorImportCsv)}`);
-    } finally {
-      setImportLoading(false);
-    }
-  };
-
-  const handleDeleteAttachment = async (attachmentId) => {
-    if (!window.confirm('Eliminare definitivamente questo allegato?')) return;
-    await api.deleteAttachment(attachmentId);
-    if (!selected) {
-      return;
-    }
-    const updatedAttachments = await api.getAttachments(selected.id);
-    setAttachments(updatedAttachments);
-    updateAttachmentCount(selected.id, updatedAttachments.length);
-  };
 
   const updateAttachmentCount = (movementId, count) => {
     setMovements(rows => rows.map(row => row.id === movementId
       ? { ...row, attachment_count: count, attachments_count: count } : row));
   };
 
-  const getAttachmentTypeLabel = (attachment) => {
-    const mime = (attachment?.mime_type || '').toLowerCase();
-    if (mime.startsWith('image/')) {
-      return 'image';
+  const changeAttachment = async (action, isUpload) => {
+    if (!selected || uploadLoading) return;
+    const current = ++attachmentMutation.current;
+    setUploadLoading(true);
+    setUploadMessage('');
+    setUploadError('');
+    try {
+      await action();
+      if (current !== attachmentMutation.current) return;
+      if (isUpload) {
+        setAttachmentFile(null);
+        setUploadMessage(t('pages.movements.uploadSuccess'));
+      }
+      await loadAttachments(selected.id);
+    } catch (failure) {
+      if (current === attachmentMutation.current) setUploadError(getErrorMessage(t, failure));
+    } finally {
+      if (current === attachmentMutation.current) setUploadLoading(false);
     }
-    if (mime === 'application/pdf') {
-      return 'pdf';
-    }
-    return 'other';
   };
 
-  const fetchPreviewBlob = async (attachment) => api.downloadAttachment(attachment.id);
-
-  const handleOpenPreview = (attachment) => {
-    setPreviewAttachment(attachment);
-  };
-
-  const handleClosePreview = () => {
-    setPreviewAttachment(null);
-  };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm(t('modals.confirmDelete'))) {
+  const handleUploadAttachment = () => {
+    if (!attachmentFile) return;
+    if (attachmentFile.size > maxAttachmentMb * 1024 * 1024) {
+      setUploadError(t('errors.FILE_TOO_LARGE', { maxMb: maxAttachmentMb }));
+      setUploadMessage('');
       return;
     }
-    await api.deleteTransaction(id);
-    setSelected(null);
-    const nextOffset = previousPageAfterDelete({ offset: filters.offset, pageSize: filters.limit, remainingRows: Math.max(0, movements.length - 1) });
-    if (nextOffset !== filters.offset) {
-      const nextFilters = { ...filters, offset: nextOffset };
-      setFilters(nextFilters);
-      setDraftFilters(nextFilters);
-      await loadMovements(nextFilters);
-    } else {
-      await loadMovements(filters);
-    }
-    setAccounts(await api.getAccounts());
+    return changeAttachment(() => api.uploadAttachment(selected.id, attachmentFile), true);
   };
 
+  const handleDeleteAttachment = id => {
+    if (window.confirm(t('pages.movements.confirmDeleteFile'))) {
+      return changeAttachment(() => api.deleteAttachment(id), false);
+    }
+  };
+
+  const handleDownloadAttachment = async attachment => {
+    const blob = await api.downloadAttachment(attachment.id);
+    if (!mounted.current) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    try {
+      link.href = url;
+      link.download = attachment.original_name || attachment.file_name;
+      document.body.appendChild(link);
+      link.click();
+    } finally {
+      link.remove();
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const handleImportCsv = async () => {
+    if (!importFile || importLoading) return;
+    setImportLoading(true);
+    setImportMessage('');
+    setImportError('');
+    try {
+      const out = await api.importMovementsCsv(importFile);
+      const errors = out.errors || [];
+      setImportMessage(t('pages.movements.importDone', { imported: out.imported, skipped: out.skipped, errors: errors.length }));
+      if (errors.length) {
+        setImportError(errors.slice(0, 3).map(entry => t('pages.movements.importLine', entry)).join(' · '));
+      }
+      setImportOpen(false);
+      setImportFile(null);
+      setRevision(value => value + 1);
+      await Promise.all([loadMovements(filtersRef.current), loadLookupData()]);
+    } catch (failure) {
+      setImportError(t('pages.movements.importFailed', { message: getErrorMessage(t, failure) }));
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
+  const handleDelete = async id => {
+    if (!window.confirm(t('modals.confirmDelete'))) return;
+    try {
+      await api.deleteTransaction(id);
+    } catch (failure) {
+      setUploadError(getErrorMessage(t, failure));
+      return;
+    }
+    closeDetail();
+    const offset = previousPageAfterDelete({
+      offset: filters.offset, pageSize: filters.limit, remainingRows: Math.max(0, movements.length - 1),
+    });
+    setRevision(value => value + 1);
+    onPage(offset);
+    loadLookupData();
+  };
+
+  const exportButton = canPermission('export') && (
+    <StudioButton className="ledger-export" icon="download-simple" onClick={handleExportCsv}
+      disabled={exportDisabled} loading={exportLoading}>
+      {t(exportLoading ? 'common.loading' : 'buttons.exportCsv')}
+    </StudioButton>
+  );
+
   return (
-    <div className="page">
-      <div className="page-header">
-        <h1>{t('pages.movements.title')}</h1>
-      </div>
-      {movementLoadError && <div className="error" role="alert">{movementLoadError} <button type="button" onClick={() => loadMovements(filters)}>Riprova</button></div>}
-      {lookupLoadError && <div className="error" role="alert">{lookupLoadError} <button type="button" onClick={loadLookupData}>Riprova</button></div>}
-      {exportError && <div className="error" role="alert">{exportError}</div>}
-      {pageMessage && <div className="success" aria-live="polite">{pageMessage}</div>}
-
-      <div className="row-actions movements-toolbar">
-        {canPermission('write') && (
-          <button
-            type="button"
-            className="primary movements-new-desktop"
-            onClick={openNewMovementModal}
-          >
-            {t('pages.movements.new')}
-          </button>
-        )}
-        <label className="movement-search">
-          <span className="sr-only">{t('pages.movements.search')}</span>
-          <input
-            type="search"
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder={t('pages.movements.searchPlaceholder')}
-          />
-        </label>
-        <button
-          type="button"
-          className="ghost"
-          aria-expanded={filtersOpen}
-          aria-controls="movement-filters"
-          onClick={() => setFiltersOpen((v) => !v)}
-        >{t('pages.movements.filters')} {hasActiveFilters ? '(attivi)' : ''}</button>
-        {canPermission('export') && <button type="button" className="ghost" onClick={handleExportCsv} disabled={exportDisabled} aria-busy={exportLoading}>{exportLoading ? t('common.loading') : 'Esporta CSV'}</button>}
-        {canPermission('import_movements') && (
-          <details className="movements-import-tools">
-            <summary>Importa CSV</summary>
-            <div className="row-actions">
-              <input type="file" accept=".csv,text/csv" onChange={handleImportFile} />
-              <button type="button" className="ghost" onClick={handleImportCsv} disabled={importLoading}>{importLoading ? 'Import in corso...' : 'Importa'}</button>
-            </div>
-          </details>
-        )}
-        {!filtersOpen && hasActiveFilters && <button type="button" className="ghost" onClick={resetFilters}>{t('buttons.reset')}</button>}
-      </div>
-
-      {importPreview.length > 0 && <div className="card" style={{ fontSize: '0.9rem' }}>CSV selezionato: {importFile?.name}</div>}
-      {importError && <div className="error">{importError}</div>}
-      {importMessage && <div className="success">{importMessage}</div>}
-
-      {!filtersOpen && hasActiveFilters && (
-        <div className="filter-chip-list">
-          {activeFilterChips.map((chip) => (
-            <button key={chip.key} type="button" className="filter-chip" onClick={() => clearFilterChip(chip.key)} title={t('buttons.reset')}>
-              {chip.label} ✕
-            </button>
-          ))}
-        </div>
-      )}
-
-      <Modal isOpen={movementModalOpen} onClose={closeMovementModal} dismissible={!submitLoading && !createdMovementId}>
+    <div className="studio-ledger studio-surface">
+      <header className="ledger-heading">
         <div>
-          <form onSubmit={handleSubmit}>
-            <h2>{editingMovementId ? `${t('buttons.edit')} #${editingMovementId}` : t('pages.movements.new')}</h2>
-            {preserveAllocations && <p role="status">{t('pages.movements.preserveAllocations')} {editingAllocations.map(leg => `${leg.account_name}: ${formatCurrency(leg.amount)}`).join(' · ')}</p>}
-            <div className="form-grid">
-            <label>
-              {t('pages.movements.date')}
-              <input type="date" value={form.date} onChange={(event) => handleChange('date', event.target.value)} required />
-            </label>
-            <label>
-              {t('pages.movements.type')}
-              <select disabled={preserveAllocations} value={form.type} onChange={(event) => handleTypeChange(event.target.value)} required>
-                <option value="" disabled>{t('forms.select')}</option>
-                <option value="income">{t('pages.movements.income')}</option>
-                <option value="expense">{t('pages.movements.expense')}</option>
-                <option value="transfer">{t('pages.movements.transfer')}</option>
-              </select>
-            </label>
-            <label>
-              {t('pages.movements.amount')}
-              <input type="number" step="0.01" disabled={preserveAllocations} value={form.amount_total} onChange={(event) => handleChange('amount_total', event.target.value)} required />
-            </label>
-            {form.type === 'transfer' ? (
-              <>
-                <label>
-                  {t('pages.movements.accountFrom')}
-                  <select disabled={preserveAllocations} value={form.account_out} onChange={(event) => handleChange('account_out', event.target.value)} required>
-                    <option value="">{t('common.none')}</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>{account.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t('pages.movements.accountTo')}
-                  <select disabled={preserveAllocations} value={form.account_in} onChange={(event) => handleChange('account_in', event.target.value)} required>
-                    <option value="">{t('common.none')}</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>{account.name}</option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            ) : (
-              <label>
-                {t('pages.movements.account')}
-                <select disabled={preserveAllocations} value={form.account_in || form.account_out} onChange={(event) => handleChange('account_in', event.target.value)} required>
-                  <option value="">{t('common.none')}</option>
-                  {accounts.map((account) => (
-                    <option key={account.id} value={account.id}>{account.name}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label className="relative">
-              {t('pages.movements.contact')}
-              <input
-                type="text"
-                value={contactSearch}
-                onChange={(event) => handleContactSearch(event.target.value)}
-                onFocus={() => contactSearch && setShowContactResults(true)}
-                onKeyDown={(event) => handleAutocompleteKeyDown(event, contactResults, contactActiveIndex, setContactActiveIndex, handleSelectContact, () => setShowContactResults(false))}
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded={showContactResults && contactResults.length > 0}
-                aria-controls="movement-contact-results"
-                aria-activedescendant={contactActiveIndex >= 0 ? `movement-contact-${contactResults[contactActiveIndex]?.id}` : undefined}
-                placeholder={t('placeholders.searchContacts')}
-              />
-              {showContactResults && contactResults.length > 0 && (
-                <div id="movement-contact-results" className="dropdown" role="listbox">
-                  {contactResults.map((contact) => (
-                    <button
-                      id={`movement-contact-${contact.id}`}
-                      key={contact.id}
-                      type="button"
-                      role="option"
-                      aria-selected={String(form.contact_id) === String(contact.id) || contactResults[contactActiveIndex]?.id === contact.id}
-                      onClick={() => handleSelectContact(contact)}
-                    >{contact.name}</button>
-                  ))}
-                </div>
-              )}
-            </label>
-            {form.type !== 'transfer' && (
-              <label>
-                {t('pages.movements.category')}
-                <select value={form.category_id} onChange={(event) => handleCategoryChange(event.target.value)}>
-                  <option value="">{t('common.none')}</option>
-                  {movementCategoryOptions.map((category) => (
-                    <option key={category.id} value={category.id}>{category.label}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {!(!modules.can('property_links') && !form.property_id) && <label>
-              {t('pages.movements.property')}
-              <select disabled={!modules.can('property_links', 'write')} value={form.property_id} onChange={(event) => handleChange('property_id', event.target.value)}>
-                <option value="">{t('common.none')}</option>
-                {form.property_id && !properties.some(item => String(item.id) === String(form.property_id)) && <option value={form.property_id}>{selected?.property_name || form.property_id}</option>}
-                {properties.map((property) => (
-                  <option key={property.id} value={property.id}>{property.name}</option>
-                ))}
-              </select>
-            </label>}
-            {!(!modules.can('job_links') && !form.job_id) && <label>
-              {t('pages.movements.job')}
-              <select disabled={!modules.can('job_links', 'write')} value={form.job_id} onChange={(event) => handleChange('job_id', event.target.value)}>
-                <option value="">{t('common.none')}</option>
-                {form.job_id && !jobs.some(item => String(item.id) === String(form.job_id)) && <option value={form.job_id}>{selected?.job_name || form.job_id}</option>}
-                {jobs.map((job) => (
-                  <option key={job.id} value={job.id}>{job.name || job.title}</option>
-                ))}
-              </select>
-            </label>}
-            <label className="full">
-              {t('pages.movements.description')}
-              <input
-                type="text"
-                value={form.description}
-                onChange={(event) => handleChange('description', event.target.value)}
-                placeholder={t('placeholders.description')}
-              />
-            </label>
-            <label className="full">
-              {t('pages.movements.attachments')}
-              <input
-                type="file"
-                accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx"
-                onChange={(event) => setNewAttachmentFile(event.target.files?.[0] || null)}
-              />
-            </label>
-          </div>
-          {error && <div className="error" role="alert">{error}</div>}
-          {submitMessage && <div aria-live="polite" className={error ? 'error' : 'success'}>{submitMessage}</div>}
-            <div className="modal-actions">
-              {canPermission('write') && <button type="submit" disabled={submitLoading}>{submitLoading ? t('common.loading') : createdMovementId ? 'Riprova allegato' : editingMovementId ? t('buttons.edit') : t('buttons.save')}</button>}
-              <button type="button" className="ghost" onClick={createdMovementId ? finishWithoutAttachment : closeMovementModal} disabled={submitLoading}>
-                {createdMovementId ? 'Concludi senza allegato' : t('buttons.cancel')}
-              </button>
-            </div>
-          </form>
+          <div className="ledger-kicker"><AppIcon name="movements" size={18} />{t('pages.movements.title')}</div>
+          <h1>{t('pages.movements.headline')}</h1>
         </div>
-      </Modal>
+        <div className="ledger-actions">
+          {canPermission('import_movements') &&
+            <StudioButton variant="quiet" icon="upload-simple" className="ledger-import-toggle"
+              aria-expanded={importOpen} aria-controls="ledger-import" disabled={importLoading}
+              onClick={() => { setImportOpen(!importOpen); setImportFile(null); setImportMessage(''); setImportError(''); }}>
+              {t('pages.movements.importCsv')}
+            </StudioButton>}
+          {exportButton}
+          {canPermission('write') &&
+            <StudioButton className="ledger-create" icon="plus" variant="primary" onClick={openNewMovementModal}>
+              {t('pages.movements.new')}
+            </StudioButton>}
+        </div>
+      </header>
 
-      <div className="grid-two">
-        <div className="card">
-          {filtersOpen && (
-            <div id="movement-filters" className="filters-drawer">
-              <h2>{t('pages.movements.filters')}</h2>
-              {hasActiveFilters && <div className="muted">{t('pages.movements.activeFilters')}</div>}
-{preserveAllocations && <p role="status">{t('pages.movements.preserveAllocations')} {editingAllocations.map(leg => `${leg.account_name}: ${formatCurrency(leg.amount)}`).join(' · ')}</p>}
-            <div className="form-grid">
-            <label>
-              {t('pages.movements.dateFrom')}
-              <input
-                type="date"
-                value={draftFilters.date_from}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, date_from: event.target.value }))}
-              />
-            </label>
-            <label>
-              {t('pages.movements.dateTo')}
-              <input
-                type="date"
-                value={draftFilters.date_to}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, date_to: event.target.value }))}
-              />
-            </label>
-            <label>
-              {t('pages.movements.type')}
-              <select
-                value={draftFilters.type}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, type: event.target.value }))}
-              >
-                <option value="">{t('common.all')}</option>
-                <option value="income">{t('pages.movements.income')}</option>
-                <option value="expense">{t('pages.movements.expense')}</option>
-                <option value="transfer">{t('pages.movements.transfer')}</option>
-              </select>
-            </label>
-            <label>
-              {t('pages.movements.account')}
-              <select
-                value={draftFilters.account_id}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, account_id: event.target.value }))}
-              >
-                <option value="">{t('common.all')}</option>
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>{account.name}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {t('pages.movements.category')}
-              <select
-                value={draftFilters.category_id}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, category_id: event.target.value }))}
-              >
-                <option value="">{t('common.all')}</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>{category.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="relative">
-              {t('pages.movements.contact')}
-              <input
-                type="text"
-                value={filterContactSearch}
-                onChange={(event) => handleFilterContactSearch(event.target.value)}
-                onFocus={() => filterContactSearch && setShowFilterContactResults(true)}
-                onKeyDown={(event) => handleAutocompleteKeyDown(event, filterContactResults, filterContactActiveIndex, setFilterContactActiveIndex, handleSelectFilterContact, () => setShowFilterContactResults(false))}
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded={showFilterContactResults && filterContactResults.length > 0}
-                aria-controls="movement-filter-contact-results"
-                aria-activedescendant={filterContactActiveIndex >= 0 ? `movement-filter-contact-${filterContactResults[filterContactActiveIndex]?.id}` : undefined}
-                placeholder={t('placeholders.searchContacts')}
-              />
-              {showFilterContactResults && filterContactResults.length > 0 && (
-                <div id="movement-filter-contact-results" className="dropdown" role="listbox">
-                  {filterContactResults.map((contact) => (
-                    <button
-                      id={`movement-filter-contact-${contact.id}`}
-                      key={contact.id}
-                      type="button"
-                      role="option"
-                      aria-selected={String(draftFilters.contact_id) === String(contact.id) || filterContactResults[filterContactActiveIndex]?.id === contact.id}
-                      onClick={() => handleSelectFilterContact(contact)}
-                    >{contact.name}</button>
-                  ))}
-                </div>
-              )}
-            </label>
-            {!(!modules.can('property_links')) && <label>
-              {t('pages.movements.property')}
-              <select
-                value={draftFilters.property_id}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, property_id: event.target.value }))}
-              >
-                <option value="">{t('common.all')}</option>
-                {properties.map((property) => (
-                  <option key={property.id} value={property.id}>{property.name}</option>
-                ))}
-              </select>
-            </label>}
-            {!(!modules.can('job_links')) && <label>
-              {t('pages.movements.job')}
-              <select
-                value={draftFilters.job_id}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, job_id: event.target.value }))}
-              >
-                <option value="">{t('common.all')}</option>
-                {jobs.map((job) => (
-                  <option key={job.id} value={job.id}>{job.name || job.title}</option>
-                ))}
-              </select>
-            </label>}
-            <label>
-              {t('pages.movements.recurrence')}
-              <select
-                value={draftFilters.is_recurring}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, is_recurring: event.target.value }))}
-              >
-                <option value="">{t('common.all')}</option>
-                <option value="1">{t('common.yes')}</option>
-                <option value="0">{t('common.no')}</option>
-              </select>
-            </label>
-            <label>
-              {t('pages.movements.attachments')}
-              <select
-                value={draftFilters.has_attachments}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, has_attachments: event.target.value }))}
-              >
-                <option value="">{t('common.all')}</option>
-                <option value="1">{t('pages.movements.withAttachments')}</option>
-                <option value="0">{t('pages.movements.withoutAttachments')}</option>
-              </select>
-            </label>
-            <label>
-              {t('pages.movements.searchText')}
-              <input
-                type="text"
-                value={draftFilters.q}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, q: event.target.value }))}
-                placeholder={t('pages.movements.searchText')}
-              />
-            </label>
-            <label>
-              {t('pages.movements.sort')}
-              <select
-                value={draftFilters.sort_by}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, sort_by: event.target.value }))}
-              >
-                <option value="date">{t('pages.movements.sort.date')}</option>
-                <option value="amount">{t('pages.movements.sort.amount')}</option>
-                <option value="description">{t('pages.movements.sort.description')}</option>
-                <option value="type">{t('pages.movements.sort.type')}</option>
-              </select>
-            </label>
-            <label>
-              {t('pages.movements.direction')}
-              <select
-                value={draftFilters.sort_dir}
-                onChange={(event) => setDraftFilters((prev) => ({ ...prev, sort_dir: event.target.value }))}
-              >
-                <option value="desc">{t('pages.movements.descending')}</option>
-                <option value="asc">{t('pages.movements.ascending')}</option>
-              </select>
-            </label>
-              </div>
-              <div className="row-actions">
-                <button type="button" onClick={applyFilters}>{t('buttons.apply')}</button>
-                <button type="button" className="ghost" onClick={resetFilters}>{t('buttons.reset')}</button>
-                {canPermission('export') && <button type="button" className="ghost" onClick={handleExportCsv} disabled={exportDisabled} aria-busy={exportLoading}>{t(exportLoading ? 'common.loading' : 'buttons.exportCsv')}</button>}
-              </div>
+      {importOpen && canPermission('import_movements') &&
+        <section id="ledger-import" className="ledger-import">
+          <label>{t('pages.movements.selectCsv')}
+            <input type="file" accept=".csv,text/csv" disabled={importLoading} onChange={event => {
+              setImportFile(event.target.files?.[0] || null);
+              setImportError('');
+            }} />
+          </label>
+          <StudioButton variant="primary" icon="upload-simple" onClick={handleImportCsv}
+            loading={importLoading} disabled={!importFile}>
+            {t(importLoading ? 'common.loading' : 'pages.movements.import')}
+          </StudioButton>
+        </section>}
 
-              {hasActiveFilters && (
-                <div className="filter-chip-list">
-                  {activeFilterChips.map((chip) => (
-                    <button key={chip.key} type="button" className="filter-chip" onClick={() => clearFilterChip(chip.key)} title={t('buttons.reset')}>
-                      {chip.label} ✕
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+      {lookupLoadError && <div className="ledger-notice is-error" role="alert">
+        <AppIcon name="warning" />{lookupLoadError}
+        <StudioButton onClick={loadLookupData}>{t('buttons.retry')}</StudioButton>
+      </div>}
+      {exportError && <div className="ledger-notice is-error" role="alert"><AppIcon name="warning" />{exportError}</div>}
+      {importMessage && <div className="ledger-notice" role="status"><AppIcon name="file-xls" />{importMessage}</div>}
+      {importError && <div className="ledger-notice is-error" role="alert"><AppIcon name="warning" />{importError}</div>}
+      {pageMessage && <div className="ledger-notice" role="status"><AppIcon name="check-circle" />{pageMessage}</div>}
 
-          <div className="movements-list-heading">
-            <h2>{t('pages.movements.latest')}</h2>
-            <span className="muted" aria-live="polite">
-              {movementsLoading ? t('common.loading') : t('pages.movements.results', { count: totalCount })}
-            </span>
+      <MovementOverview accounts={accountsUnavailable ? null : accounts} revision={revision} />
+
+      <section className="ledger-results" ref={listRef} tabIndex={-1} aria-label={t('pages.movements.title')}>
+        <MovementFilters {...{
+          filters, draftFilters, setDraftFilters, filtersOpen, setFiltersOpen: toggleFilters, searchInput, setSearchInput,
+          onQuickFilter, applyFilters, resetFilters, hasActiveFilters, activeFilterChips, clearFilterChip,
+          accounts, categories, jobs, properties, modules, filterContactSearch, handleFilterContactSearch,
+          showFilterContactResults, setShowFilterContactResults, filterContactResults, filterContactActiveIndex,
+          setFilterContactActiveIndex, handleAutocompleteKeyDown, handleSelectFilterContact, exportButton,
+        }} />
+        {movementLoadError ? (
+          <div className="ledger-notice is-error" role="alert">
+            <AppIcon name="warning" /><span>{movementLoadError}</span>
+            {filtersAllowed(filters) && <StudioButton onClick={() => loadMovements(filters)}>{t('buttons.retry')}</StudioButton>}
           </div>
-
-          {movementsLoading && movements.length === 0 && (
-            <div className="movements-loading" role="status">{t('common.loading')}</div>
-          )}
-
+        ) : <>
+          <div className="ledger-count" role="status">
+            {movementsLoading && <AppIcon name="spinner-gap" className="studio-spinner" />}
+            <span>{movementsLoading ? t('common.loading') : t('pages.movements.results', { count: totalCount })}</span>
+            {hasActiveFilters && <small>{t('pages.movements.summaryScope')}</small>}
+          </div>
           {!movementsLoading && movements.length === 0 && (
-            <div className="empty-state">
-              <h3>{t('pages.movements.emptyTitle')}</h3>
-              <p className="muted">{hasActiveFilters ? t('pages.movements.emptyFiltered') : t('pages.movements.emptyDescription')}</p>
-              {hasActiveFilters && <button type="button" className="ghost" onClick={resetFilters}>{t('buttons.reset')}</button>}
-              {!hasActiveFilters && canPermission('write') && <button type="button" onClick={openNewMovementModal}>{t('pages.movements.new')}</button>}
+            <div className="ledger-empty">
+              <AppIcon name={hasActiveFilters ? 'magnifying-glass' : 'movements'} size={38} />
+              <h2>{t('pages.movements.emptyTitle')}</h2>
+              {(hasActiveFilters || canPermission('write')) &&
+                <p>{t(hasActiveFilters ? 'pages.movements.emptyFiltered' : 'pages.movements.emptyDescription')}</p>}
+              {!hasActiveFilters && canPermission('write') &&
+                <StudioButton variant="primary" icon="plus" onClick={openNewMovementModal}>{t('pages.movements.new')}</StudioButton>}
             </div>
           )}
+          <MovementList rows={movements} selectedId={selected?.id} onOpen={setSelected} total={totalCount}
+            filters={filters} hasNext={hasNextPage} onPage={onPage} loading={movementsLoading} />
+        </>}
+      </section>
 
-          {movements.length > 0 && (
-            <div className="table-scroll desktop-only movement-grid">
-              <table className="movements-table">
-                <thead>
-                  <tr>
-                    <th>{t('pages.movements.date')}</th>
-                    <th>{t('pages.movements.description')}</th>
-                    <th>{t('pages.movements.account')}</th>
-                    <th>{t('pages.movements.category')}</th>
-                    <th>{t('pages.movements.links')}</th>
-                    <th className="align-right">{t('pages.movements.amount')}</th>
-                    <th><span className="sr-only">{t('pages.movements.details')}</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {movements.map((movement) => {
-                    return (
-                      <tr key={movement.id}>
-                        <td>{formatDateIT(movement.date)}</td>
-                        <td>
-                          <strong>{movement.description || t(`pages.movements.${movement.type}`)}</strong>
-                          <div className="muted">{t(`pages.movements.${movement.type}`)}</div>
-                        </td>
-                        <td>{formatAccounts(movement.accounts)}</td>
-                        <td>{movement.category_name || t('common.none')}</td>
-                        <td>
-                          {movement.contact_name && <div>{movement.contact_name}</div>}
-                          {movement.property_name && <div className="muted">{movement.property_name}</div>}
-                          {movement.job_name && <div className="muted">{movement.job_name}</div>}
-                          <MovementAttachmentsButton movement={movement} />
-                        </td>
-                        <td className={`align-right ${movement.type === 'income' ? 'amount positive' : movement.type === 'expense' ? 'amount negative' : 'amount'}`}>
-                          {formatCurrency(movement.amount_total)}
-                        </td>
-                        <td><button type="button" className="ghost compact-button" onClick={() => setSelected(movement)}>{t('pages.movements.open')}</button></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+      <MovementEditor {...{
+        movementModalOpen, closeMovementModal, handleSubmit, submitLoading, createdMovementId,
+        editingMovementId, preserveAllocations, editingAllocations, form, handleChange, handleTypeChange,
+        accounts, contactSearch, handleContactSearch, setShowContactResults, handleAutocompleteKeyDown,
+        contactResults, contactActiveIndex, setContactActiveIndex, handleSelectContact, showContactResults,
+        handleCategoryChange, movementCategoryOptions, modules, properties, jobs, selected: editingSource, newAttachmentFile,
+        setNewAttachmentFile, maxAttachmentMb, error, submitMessage, finishWithoutAttachment,
+      }} />
 
-          {movements.length > 0 && (
-            <div className="movements-mobile-list mobile-only">
-              {movements.map((movement) => {
-                return (
-                  <div key={movement.id} className="movement-mobile-card">
-                    <button type="button" className="movement-mobile-open" onClick={() => setSelected(movement)}>
-                      <span className="movement-mobile-main">
-                        <span className="movement-mobile-topline">
-                          <strong>{movement.description || t(`pages.movements.${movement.type}`)}</strong>
-                          <span className={movement.type === 'income' ? 'amount positive' : movement.type === 'expense' ? 'amount negative' : 'amount'}>{formatCurrency(movement.amount_total)}</span>
-                        </span>
-                        <span className="muted">{formatDateIT(movement.date)} · {formatAccounts(movement.accounts)}</span>
-                        <span className="movement-mobile-meta">
-                          {movement.category_name && <span>{movement.category_name}</span>}
-                          {movement.contact_name && <span>{movement.contact_name}</span>}
-                          {movement.property_name && <span>{movement.property_name}</span>}
-                          {movement.job_name && <span>{movement.job_name}</span>}
-                        </span>
-                      </span>
-                      <span aria-hidden="true">›</span>
-                    </button>
-                    <MovementAttachmentsButton movement={movement} />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {totalCount > 0 && <nav className="pagination" aria-label="Paginazione movimenti">
-            <button type="button" className="ghost" disabled={filters.offset === 0} onClick={() => { const next = { ...filters, offset: Math.max(0, filters.offset - filters.limit) }; setFilters(next); setDraftFilters(next); loadMovements(next); }}>Precedente</button>
-            <span>{totalCount > 0 ? `${filters.offset + 1}–${Math.min(filters.offset + movements.length, totalCount)} / ${totalCount}` : t('pages.movements.noResults')}</span>
-            <button type="button" className="ghost" disabled={!hasNextPage} onClick={() => { const next = { ...filters, offset: filters.offset + filters.limit }; setFilters(next); setDraftFilters(next); loadMovements(next); }}>Successiva</button>
-          </nav>}
-        </div>
-      </div>
+      {selected && <MovementDetail key={selected.id} selected={selected} attachments={attachments}
+        attachmentsLoading={attachmentsLoading} attachmentsError={attachmentsError} onRetryAttachments={() => loadAttachments(selected.id)}
+        attachmentFile={attachmentFile} setAttachmentFile={setAttachmentFile} maxAttachmentMb={maxAttachmentMb}
+        uploadError={uploadError} uploadMessage={uploadMessage} uploadLoading={uploadLoading}
+        previewAttachment={previewAttachment} fetchPreviewBlob={item => api.downloadAttachment(item.id)}
+        onPreview={setPreviewAttachment} onClosePreview={() => setPreviewAttachment(null)}
+        onDownload={handleDownloadAttachment} onUpload={handleUploadAttachment} onDeleteAttachment={handleDeleteAttachment}
+        onEdit={handleStartEdit} onDelete={handleDelete} canDeleteMovement={canDeleteMovement} onClose={closeDetail} />}
 
-      {selected && (
-        <Modal isOpen={Boolean(selected)} onClose={() => {
-          setSelected(null);
-          setUploadError('');
-          setUploadMessage('');
-          setAttachmentFile(null);
-          setPreviewAttachment(null);
-        }}>
-          <div>
-            <h2>{t('pages.movements.details')}</h2>
-            <p>{t('rentals.movement')} #{selected.id}</p>
-            <p><strong>{t('pages.movements.date')}:</strong> {formatDateIT(selected.date)}</p>
-            <p><strong>{t('pages.movements.type')}:</strong> {t(`pages.movements.${selected.type}`)}</p>
-            <p><strong>{t('pages.movements.amount')}:</strong> {formatCurrency(selected.amount_total)}</p>
-            <p><strong>{t('pages.movements.account')}:</strong> {formatAccounts(selected.accounts)}</p>
-            <p><strong>{t('pages.movements.category')}:</strong> {selected.category_name || t('common.none')}</p>
-            <p><strong>{t('pages.movements.contact')}:</strong> {selected.contact_name || t('common.none')}</p>
-            <p><strong>{t('pages.movements.property')}:</strong> {selected.property_name || t('common.none')}</p>
-            <p><strong>{t('pages.movements.job')}:</strong> {selected.job_name || t('common.none')}</p>
-            <p><strong>{t('pages.movements.description')}:</strong> {selected.description || t('common.none')}</p>
-            <p><strong>{t('pages.movements.createdBy')}:</strong> {selected.created_by_name || t('common.none')}</p>
-            {selected.recurring_template_title && (
-              <p><strong>{t('pages.recurring.badge')}:</strong> {selected.recurring_template_title}</p>
-            )}
-            <div>
-              <strong>{t('pages.movements.attachments')}:</strong>
-              <ul>
-                {attachments.length === 0 && <li className="muted">{t('pages.movements.noAttachments')}</li>}
-                {attachments.map((item) => (
-                  <li key={item.id} className="list-item-row">
-                    <div className="attachment-name-row">
-                      <button
-                        type="button"
-                        className="linklike"
-                        onClick={() => handleOpenPreview(item)}
-                      >
-                        {item.original_name || item.file_name}
-                      </button>
-                      <span className="muted attachment-type">[{getAttachmentTypeLabel(item)}]</span>
-                    </div>
-                    <div className="row-actions">
-                      <button type="button" className="ghost" onClick={() => handleDownloadAttachment(item)}>{t('buttons.download')}</button>
-                      {canPermission('delete_sensitive') && <button type="button" className="danger" onClick={() => handleDeleteAttachment(item.id)}>{t('buttons.delete')}</button>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              {canPermission('write') && <div className="attachment-upload">
-                <input
-                  type="file"
-                  accept="application/pdf,image/*,.doc,.docx,.xls,.xlsx"
-                  onChange={(event) => setAttachmentFile(event.target.files?.[0] || null)}
-                />
-                <button
-                  type="button"
-                  onClick={handleUploadAttachment}
-                  disabled={!attachmentFile || !selected || uploadLoading}
-                >
-                  {uploadLoading ? t('common.loading') : t('buttons.upload')}
-                </button>
-              </div>}
-              {uploadMessage && <div className="muted">{uploadMessage}</div>}
-              {uploadError && <div className="error">{uploadError}</div>}
-            </div>
-            <div className="modal-actions">
-              {selected.rental_code && <p>{t('rentals.lockedMovement')} · {selected.rental_code}</p>}
-              {!selected.rental_code && canPermission('write') && <button type="button" onClick={handleStartEdit}>{t('buttons.edit')}</button>}
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => {
-                  setSelected(null);
-                  setUploadError('');
-                  setUploadMessage('');
-                  setAttachmentFile(null);
-                  setPreviewAttachment(null);
-                }}
-              >
-                {t('buttons.close')}
-              </button>
-              {!selected.rental_code && canPermission('delete_sensitive') && canDeleteMovement(selected) && <button type="button" className="danger" onClick={() => handleDelete(selected.id)}>{t('buttons.delete')}</button>}
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      <AttachmentPreviewModal
-        isOpen={Boolean(previewAttachment)}
-        attachment={previewAttachment}
-        onClose={handleClosePreview}
-        fetchPreviewBlob={fetchPreviewBlob}
-        onDownload={handleDownloadAttachment}
-      />
-
-      {canPermission('write') && (
-        <FloatingAddButton onClick={openNewMovementModal} ariaLabel={t('pages.movements.new')} />
-      )}
+      {canPermission('write') && <StudioButton className="ledger-fab" variant="primary" icon="plus"
+        onClick={openNewMovementModal} aria-label={t('pages.movements.new')} />}
     </div>
   );
 };

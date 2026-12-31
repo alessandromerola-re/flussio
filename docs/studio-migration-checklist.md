@@ -33,10 +33,16 @@ Gli elementi spuntati descrivono lavoro effettivamente svolto. I risultati e i l
 - [x] Grafici con colori per entrambi i temi e regole per la stampa. Prove nel browser con dati dimostrativi.
 - [ ] Collaudo dei flussi reali con sessione e rinnovo, dispositivi touch, stampa fisica e permessi effettivi su 9809.
 
-## STU-3 — Prima Nota, STU-4 — nucleo
+## STU-3 — Prima nota
+
+- [x] [Prima nota Studio](studio-prima-nota.md) con tabella, schede su telefono, dettaglio, creazione, modifica, eliminazione consentita e blocco delle registrazioni da Locazioni.
+- [x] Riepilogo aziendale separato dai risultati, filtri rapidi e avanzati, collegamenti da report e ricorrenti, paginazione ed esportazione su tutte le pagine.
+- [x] Giroconti, conservazione delle ripartizioni e dei collegamenti in sola lettura, allegati, recupero del caricamento e gestione degli errori del CSV.
+- [ ] Confronto su 9809 con dati di prova, file reali, dispositivi touch, tastiere virtuali e Safari.
+
+## STU-4 — nucleo
 
 - [ ] Tutte le rotte dell'inventario restano raggiungibili sotto gli stessi permessi e moduli.
-- [ ] Prima Nota completa: righe e schede, dettagli, tutti i filtri, CRUD autorizzato, giroconti, split allocations, import/export, allegati e recupero upload.
 - [ ] Dashboard, anagrafiche, commesse/immobili, ricorrenti e report avanzati conservano ogni opzione, totale e collegamento.
 - [ ] Nei report, configurazione applicata e snapshot restano distinti dalla bozza successiva; niente rilancio implicito di export scaduti.
 
