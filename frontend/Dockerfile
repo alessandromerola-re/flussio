@@ -5,6 +5,7 @@ COPY vite.config.js ./
 RUN npm ci
 COPY scripts ./scripts
 COPY src ./src
+COPY public ./public
 COPY index.html ./
 RUN npm run build
 

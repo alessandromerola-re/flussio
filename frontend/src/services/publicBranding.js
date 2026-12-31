@@ -30,6 +30,8 @@ export const bootstrapPublicBrandingIcons = async () => {
     applyBrandingIconsToHead({
       faviconUrl: data?.icons?.variants?.favicon?.url || '',
       appleTouchUrl: data?.icons?.variants?.apple_touch_icon?.url || '',
+      faviconType: data?.icons?.variants?.favicon?.mime_type || '',
+      appleTouchType: data?.icons?.variants?.apple_touch_icon?.mime_type || '',
       manifestUrl: data?.manifest_url || '',
     });
   } catch {

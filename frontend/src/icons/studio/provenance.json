@@ -1,0 +1,26 @@
+{
+  "repository": "phosphor-icons/core",
+  "commit": "2b75f3ad12b420c9504ef05df8d2564a28f8500e",
+  "license": "MIT",
+  "sourcePath": "assets/duotone",
+  "originalKitCount": 67,
+  "addedForLegacyCompatibility": [
+    "list",
+    "sign-out",
+    "map-trifold"
+  ],
+  "additionalIcons": [
+    {
+      "name": "list",
+      "sha": "20459ba343096892473ae7717ca03a936eeb98cc"
+    },
+    {
+      "name": "sign-out",
+      "sha": "237204445012d5ce54a084d7a2ee18e745a11fc7"
+    },
+    {
+      "name": "map-trifold",
+      "sha": "f5e265c5662076ed0013fd0fea71114efcab15eb"
+    }
+  ]
+}

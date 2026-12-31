@@ -2,7 +2,7 @@
 
 Riferimento funzionale: [inventario STU-0](studio-functional-inventory.md), commit iniziale `fb0e5bbd372d5fdfeef562f71d0eefe3b3eaaf0d`. Data inventario: 31 dicembre 2026.
 
-Gli elementi spuntati descrivono lavoro documentale effettivamente svolto. I test e il collaudo non sono considerati eseguiti da questa checklist; riportarne i risultati nella PR del blocco pertinente.
+Gli elementi spuntati descrivono lavoro effettivamente svolto. I risultati e i limiti delle verifiche STU-1 sono in studio-foundations.md e nella PR #191; la checklist non certifica il collaudo NAS o su dispositivi fisici.
 
 ## STU-0 — inventario
 
@@ -17,13 +17,13 @@ Gli elementi spuntati descrivono lavoro documentale effettivamente svolto. I tes
 
 ## STU-1 — fondazioni e icona
 
-- [ ] Colori e componenti comuni Studio definiti in modo centralizzato; stati chiaro/scuro, focus, disabilitato/errore, tipografia e dimensioni coerenti.
-- [ ] Set duotono leggero integrato senza cambiare significato delle azioni; fallback dei nomi e dimensioni compatibili con gli usi esistenti.
-- [ ] Nuovo monogramma predefinito petrolio/bianco; un'unica sorgente e derivati appropriati per browser, Apple Touch e manifest.
-- [ ] Personalizzazioni aziendali prioritarie, logo distinto dall'icona, risposta obsoleta ignorata, variante mancante con default coerente.
-- [ ] Asset pronti prima dell'avvio applicativo e quando il branding non risponde; tipo MIME e cache coerenti.
-- [ ] Test mirati su ciò che cambia, suite di regressione pertinenti e build; registrare anche limiti/skip.
-- [ ] Verifica visiva PC/tablet/mobile dei componenti e piccoli formati dell'icona; non confondere preview componenti con migrazione completa delle pagine.
+- [x] Colori e componenti comuni Studio definiti in modo centralizzato; stati chiaro/scuro, focus, disabilitato/errore, tipografia e dimensioni coerenti.
+- [x] Set duotono leggero integrato senza cambiare significato delle azioni; fallback dei nomi e dimensioni compatibili con gli usi esistenti.
+- [x] Nuovo monogramma predefinito petrolio/bianco; un'unica sorgente e derivati appropriati per browser, Apple Touch e manifest.
+- [x] Personalizzazioni aziendali prioritarie, logo distinto dall'icona, risposta obsoleta ignorata, variante mancante con default coerente.
+- [x] Asset pronti prima dell'avvio applicativo e quando il branding non risponde; tipo MIME e cache coerenti.
+- [x] Test mirati su ciò che cambia, suite di regressione pertinenti e build; registrare anche limiti/skip.
+- [x] Verifica visiva PC/tablet/mobile dei componenti e piccoli formati dell'icona; non confondere preview componenti con migrazione completa delle pagine.
 
 ## STU-2 — shell, STU-3 — Prima Nota, STU-4 — nucleo
 
