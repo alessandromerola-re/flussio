@@ -7,7 +7,7 @@ const focusableElements = (root) => [...(root?.querySelectorAll(
   'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
 ) || [])].filter((element) => !element.closest('[aria-hidden="true"]'));
 
-const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di dialogo', closeOnOverlay = true, dismissible = true }) => {
+const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di dialogo', closeOnOverlay = true, dismissible = true, closeLabel = 'Chiudi finestra', overlayClassName = '' }) => {
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
   const dismissibleRef = useRef(dismissible);
@@ -58,12 +58,12 @@ const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di
 
   if (!isOpen) return null;
   return (
-    <div className="modal" onMouseDown={(event) => {
+    <div className={('modal ' + overlayClassName).trim()} onMouseDown={(event) => {
       if (event.target === event.currentTarget && closeOnOverlay && dismissible && modalStack.at(-1)?.dialog === dialogRef) onClose?.();
     }}>
       <div ref={dialogRef} tabIndex={-1} className={`modal-content ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <span id={titleId} className="sr-only">{title}</span>
-        <button type="button" className="modal-close" aria-label="Chiudi finestra" onClick={onClose} disabled={!dismissible}>×</button>
+        <button type="button" className="modal-close" aria-label={closeLabel} onClick={onClose} disabled={!dismissible}>×</button>
         {children}
       </div>
     </div>

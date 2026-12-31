@@ -2,8 +2,8 @@
 @supports selector(:has(*)) {
   @media screen and (min-width: 961px) {
     .rent-menu-toggle { display: inline-flex; align-items: center; padding-inline: .75rem; }
-    .shell:has(> .content .rent-wide-register) > .desktop-sidebar { display: none; }
-    .shell > .content:has(.rent-wide-register) { width: 100%; }
+    .studio-shell:has(> .studio-page .rent-wide-register) .studio-nav-bar { display: none; }
+    .studio-shell > .studio-page:has(.rent-wide-register) { max-width: none; }
     .rent-page.rent-wide-register { width: 100%; }
   }
 }

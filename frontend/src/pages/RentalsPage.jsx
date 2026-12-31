@@ -110,7 +110,8 @@ export default function RentalsPage({brandLogoUrl}) {
   const [owner,setOwner] = useState('');
   const [shortcut,setShortcut] = useState('');
   const [personId,setPersonId] = useState(null);
-  const [wide,setWide] = useState(()=>window.matchMedia?.('(min-width: 961px) and (max-width: 1250px)').matches ?? false);
+  // The Studio navigation no longer takes any horizontal space at tablet widths.
+  const [wide,setWide] = useState(false);
   const positions = useMemo(()=>registry ? balances(registry) : [],[registry]);
   const person = registry?.parties.find(p=>p.id===personId);
   function refreshConflict(code) {

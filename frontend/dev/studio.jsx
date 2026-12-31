@@ -90,7 +90,7 @@ function Preview() {
         <p className="studio-muted">Nessun documento: <StudioMovementAttachments movement={{ attachment_count: 0 }} /></p>
       </StudioCard>
     </div>
-    <StudioCard title="Icone duotono leggero" description="70 SVG ufficiali locali: il set scelto e tre simboli per i comandi già presenti.">
+    <StudioCard title="Icone duotono leggero" description={studioIconNames.length + " SVG ufficiali locali, inclusi i comandi e i temi."}>
       <StudioField label="Cerca un’icona" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="paperclip, arrows, calendar…" />
       <div className="studio-preview__icons">
         {studioIconNames.filter(name => name.includes(query.toLowerCase())).map(name => <div key={name}>

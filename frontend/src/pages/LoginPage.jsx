@@ -4,7 +4,13 @@ import { useNavigate } from 'react-router-dom';
 import { api, setActiveCompanyId, setToken } from '../services/api.js';
 import { writeCompanies } from '../utils/companyStorage.js';
 import { getErrorMessage } from '../utils/errorMessages.js';
-import BrandMark from '../components/BrandMark.jsx';
+import AppIcon from '../components/AppIcon.jsx';
+import StudioBadge from '../components/studio/StudioBadge.jsx';
+import StudioButton from '../components/studio/StudioButton.jsx';
+import StudioField from '../components/studio/StudioField.jsx';
+import { DEFAULT_BRANDING } from '../utils/defaultBranding.js';
+import '../styles/studio-components.css';
+import '../styles/studio-login.css';
 
 const LoginPage = ({ onLogin, brandLogoUrl }) => {
   const { t } = useTranslation();
@@ -64,54 +70,52 @@ const LoginPage = ({ onLogin, brandLogoUrl }) => {
   }
 
   return (
-    <div className="auth-container auth-layout">
-      <aside className="auth-welcome" aria-label={t('pages.login.welcomeTitle')}>
-        <div className="auth-welcome-panel card">
-          <div className="auth-brand-lockup">
-            <BrandMark logoUrl={brandLogoUrl} alt="Flussio" />
-            <span className="auth-badge">{t('pages.login.protectedBadge')}</span>
+    <main className="studio-surface studio-login">
+      <div className="studio-login__panel">
+        <div className="studio-login__welcome">
+          <div className="studio-login__identity">
+            {brandLogoUrl ? <img className="studio-login__logo" src={brandLogoUrl} alt="Flussio" /> : (
+              <span className="studio-login__brand">
+                <img src={DEFAULT_BRANDING.variants.favicon.url} alt="" width="40" height="40" />
+                Flussio
+              </span>
+            )}
+            <StudioBadge icon="shield-check" tone="brand">{t('pages.login.protectedBadge')}</StudioBadge>
           </div>
-          <div className="auth-welcome-copy">
-            <h1>{t('pages.login.welcomeTitle')}</h1>
-            <p className="muted auth-welcome-text">{t('pages.login.welcomeText')}</p>
-            <p className="auth-support-copy">{t('pages.login.supportText')}</p>
+          <div className="studio-login__intro">
+            <h2>{t('pages.login.welcomeTitle')}</h2>
+            <p>{t('pages.login.welcomeText')}</p>
           </div>
-          <div className="auth-insight-card" aria-hidden="true">
-            <div className="auth-insight-pill">{t('pages.login.insightLabel')}</div>
-            <div className="auth-insight-metric">24/7</div>
-            <p>{t('pages.login.insightText')}</p>
-            <div className="auth-insight-lines">
-              <span className="line blue" />
-              <span className="line slate" />
-            </div>
-          </div>
+          <svg className="studio-login__flow" viewBox="0 0 480 185" fill="none" aria-hidden="true" focusable="false">
+            <path d="M0 121 C114 121 118 46 226 70 S360 155 480 29 V185 H0Z" fill="currentColor" opacity=".07" />
+            <path d="M0 121 C114 121 118 46 226 70 S360 155 480 29" stroke="currentColor" opacity=".26" strokeWidth="2" />
+            <path d="M0 78 C91 78 90 149 190 139 S296 35 370 34 S440 56 480 54 V185 H0Z" fill="currentColor" opacity=".09" />
+            <path d="M0 78 C91 78 90 149 190 139 S296 35 370 34 S440 56 480 54" stroke="currentColor" strokeWidth="2.5" />
+            <circle cx="370" cy="34" r="13" fill="currentColor" opacity=".13" />
+            <circle cx="370" cy="34" r="5" fill="var(--studio-surface)" stroke="currentColor" strokeWidth="3" />
+          </svg>
         </div>
-      </aside>
 
-      <div className="auth-form-column">
-        {reset ? <form key="reset" className="card auth-form" onSubmit={submitReset}>
-          <h2>{t('reset.title')}</h2>
-          <label>{t('reset.code')}<input type="password" autoComplete="one-time-code" name="code" required /></label>
-          <label>{t('reset.new')}<input type="password" autoComplete="new-password" name="next" minLength={12} required /></label>
-          <label>{t('reset.repeat')}<input type="password" autoComplete="new-password" name="repeat" required /></label>
-          {error && <div role="alert" className="error">{error}</div>}
-          <button type="submit" className="login-submit" disabled={loading}>{t('reset.title')}</button>
-          <button type="button" className="ghost" disabled={loading} onClick={()=>{setReset(false);setError(null);}}>{t('reset.back')}</button>
-        </form> : <form key="login" className="card auth-form" onSubmit={handleSubmit} aria-busy={loading}>
-          <div className="auth-mobile-brand">
-            <BrandMark logoUrl={brandLogoUrl} alt="Flussio" />
-            <span className="auth-badge">{t('pages.login.protectedBadge')}</span>
-          </div>
-          <div className="auth-form-header">
-            <h2>{t('pages.login.title')}</h2>
-            <p className="muted">{t('pages.login.subtitle')}</p>
-          </div>
-
-          <div className="auth-divider" aria-hidden="true" />
-
-          <label>
-            {t('forms.email')}
-            <input
+        {reset ? (
+          <form key="reset" className="studio-login__form" onSubmit={submitReset} aria-busy={loading}>
+            <h1>{t('reset.title')}</h1>
+            <StudioField label={t('reset.code')} type="password" autoComplete="one-time-code" name="code" disabled={loading} required />
+            <StudioField label={t('reset.new')} type="password" autoComplete="new-password" name="next" minLength={12} disabled={loading} required />
+            <StudioField label={t('reset.repeat')} type="password" autoComplete="new-password" name="repeat" disabled={loading} required />
+            {error && <div role="alert" className="studio-error"><AppIcon name="x-circle" /><span>{error}</span></div>}
+            <StudioButton type="submit" variant="primary" icon="lock-key" loading={loading}>{t('reset.title')}</StudioButton>
+            <StudioButton variant="quiet" icon="arrow-left" disabled={loading} onClick={() => { setReset(false); setError(null); }}>
+              {t('reset.back')}
+            </StudioButton>
+          </form>
+        ) : (
+          <form key="login" className="studio-login__form" onSubmit={handleSubmit} aria-busy={loading}>
+            <div className="studio-login__heading">
+              <h1>{t('pages.login.title')}</h1>
+              <p>{t('pages.login.subtitle')}</p>
+            </div>
+            <StudioField
+              label={t('forms.email')}
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -123,64 +127,57 @@ const LoginPage = ({ onLogin, brandLogoUrl }) => {
               disabled={loading}
               required
             />
-          </label>
 
-          <div className="auth-password-group">
-            <label htmlFor={passwordId}>{t('forms.password')}</label>
-            <div className="password-field">
-              <input
-                id={passwordId}
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={t('placeholders.password')}
-                autoComplete="current-password"
-                disabled={loading}
-                required
-              />
-              <button
-                type="button"
-                className="password-toggle"
-                onClick={() => setShowPassword((current) => !current)}
-                aria-label={showPassword ? t('forms.hidePassword') : t('forms.showPassword')}
-                aria-pressed={showPassword}
-                aria-controls={passwordId}
-                title={showPassword ? t('forms.hidePassword') : t('forms.showPassword')}
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-                  <circle cx="12" cy="12" r="3" />
-                  {showPassword && <path d="m3 3 18 18" />}
-                </svg>
-              </button>
+            <div className="studio-field">
+              <label className="studio-field__label" htmlFor={passwordId}>{t('forms.password')}</label>
+              <div className="studio-login__password">
+                <input
+                  id={passwordId}
+                  className="studio-field__control"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder={t('placeholders.password')}
+                  autoComplete="current-password"
+                  disabled={loading}
+                  required
+                />
+                <button
+                  type="button"
+                  className="studio-login__visibility"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? t('forms.hidePassword') : t('forms.showPassword')}
+                  aria-pressed={showPassword}
+                  aria-controls={passwordId}
+                  title={showPassword ? t('forms.hidePassword') : t('forms.showPassword')}
+                >
+                  <AppIcon name="eye" size={23} />
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div className="auth-row">
-            <label className="checkbox-row">
+            <label className="studio-login__remember">
               <input type="checkbox" checked={remember} disabled={loading} onChange={(event) => setRemember(event.target.checked)} />
               <span>{t('forms.rememberMe')}</span>
             </label>
-          </div>
-
-          {error && <div className="error auth-error" role="alert">{error}</div>}
-
-          <button type="submit" disabled={loading} className="login-submit">
-            {loading ? t('common.loading') : t('buttons.login')}
-          </button>
-
-          {changed && <p role="status">{t('reset.done')}</p>}
-          <button type="button" className="ghost" disabled={loading}
-            onClick={()=>{setReset(true);setChanged(false);setError(null);}}>{t('reset.haveCode')}</button>
-          <details className="auth-helper-card">
-            <summary>{t('pages.login.firstAccessTitle')}</summary>
-            <p>{t('pages.login.firstAccessText')}</p>
-          </details>
-        </form>}
-
+            {error && <div className="studio-error" role="alert"><AppIcon name="x-circle" /><span>{error}</span></div>}
+            {changed && <p className="studio-login__success" role="status">{t('reset.done')}</p>}
+            <StudioButton type="submit" variant="primary" icon="arrow-right" className="studio-login__submit" loading={loading}>
+              {loading ? t('common.loading') : t('buttons.login')}
+            </StudioButton>
+            <StudioButton variant="quiet" icon="lock-key" disabled={loading}
+              onClick={() => { setReset(true); setChanged(false); setError(null); }}>
+              {t('reset.haveCode')}
+            </StudioButton>
+            <details className="studio-login__help">
+              <summary>{t('pages.login.firstAccessTitle')}<AppIcon name="caret-down" size={18} /></summary>
+              <p>{t('pages.login.firstAccessText')}</p>
+            </details>
+          </form>
+        )}
       </div>
-    </div>
+    </main>
   );
 };
 

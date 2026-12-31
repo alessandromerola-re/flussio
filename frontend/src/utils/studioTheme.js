@@ -37,8 +37,7 @@ export function bootstrapStudioTheme({ target, storage, fallback = 'light' } = {
   return applyStudioTheme(readStudioTheme({ storage, fallback }), { target });
 }
 
-// For a future migrated document's head, before styles paint. No script is
-// installed in the production index during STU-1. The key stays centralized.
+// Keep the synchronous initializers in both documents aligned with this helper.
 export function studioThemeHeadScript() {
   return '(function(){var t="light";try{var s=localStorage.getItem(' +
     JSON.stringify(STUDIO_THEME_STORAGE_KEY) +

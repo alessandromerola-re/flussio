@@ -1,4 +1,5 @@
 import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
+import { useStudioChartColors } from '../components/studio/useStudioChartColors.js';
 import { getErrorMessage } from '../utils/errorMessages.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -42,6 +43,7 @@ const dimensionOptions = ['category', 'contact', 'account', 'job'];
 const DashboardPage = () => {
   const { t } = useTranslation();
   const modules = useCompanyCapabilities();
+  const colors = useStudioChartColors();
 
   const [period, setPeriod] = useState('last6months');
   const [customRange, setCustomRange] = useState(() => buildDashboardRange('last6months'));
@@ -173,20 +175,21 @@ const DashboardPage = () => {
         y: {
           beginAtZero: true,
           ticks: {
+            color: colors.label,
             maxTicksLimit: isMobile ? 5 : 8,
             font: { size: isMobile ? 10 : 12 },
           },
-          grid: { color: 'rgba(148, 163, 184, 0.18)' },
+          grid: { color: colors.grid },
         },
         x: {
-          ticks: { maxTicksLimit: isMobile ? 6 : 12, font: { size: isMobile ? 10 : 12 } },
+          ticks: { color: colors.label, maxTicksLimit: isMobile ? 6 : 12, font: { size: isMobile ? 10 : 12 } },
           grid: { display: false },
         },
       },
       plugins: {
         legend: {
           position: 'bottom',
-          labels: { boxWidth: 12, usePointStyle: true, padding: isMobile ? 12 : 18 },
+          labels: { color: colors.label, boxWidth: 12, usePointStyle: true, padding: isMobile ? 12 : 18 },
         },
         tooltip: {
           callbacks: {
@@ -195,7 +198,7 @@ const DashboardPage = () => {
         },
       },
     }),
-    [isMobile]
+    [isMobile, colors]
   );
 
 
@@ -206,7 +209,7 @@ const DashboardPage = () => {
       plugins: {
         legend: {
           position: 'bottom',
-          labels: { boxWidth: 12, usePointStyle: true, padding: 14 },
+          labels: { color: colors.label, boxWidth: 12, usePointStyle: true, padding: 14 },
         },
         tooltip: {
           callbacks: {
@@ -215,7 +218,7 @@ const DashboardPage = () => {
         },
       },
     }),
-    []
+    [colors]
   );
 
   const hasBucketData = useMemo(() => {
@@ -260,7 +263,7 @@ const DashboardPage = () => {
         {
           label: t('pages.dashboard.income'),
           data: bucketSeries.map((row) => Number(row.income_sum_cents || 0) / 100),
-          borderColor: '#16a34a',
+          borderColor: colors.income,
           backgroundColor: 'rgba(22,163,74,0.2)',
           fill: true,
           tension: 0.35,
@@ -268,14 +271,14 @@ const DashboardPage = () => {
         {
           label: t('pages.dashboard.expense'),
           data: bucketSeries.map((row) => absCents(row.expense_sum_cents) / 100),
-          borderColor: '#dc2626',
+          borderColor: colors.expense,
           backgroundColor: 'rgba(220,38,38,0.2)',
           fill: true,
           tension: 0.35,
         },
       ],
     }),
-    [bucketSeries, t]
+    [bucketSeries, t, colors]
   );
 
   const netTrendData = useMemo(
@@ -285,13 +288,13 @@ const DashboardPage = () => {
         {
           label: t('pages.dashboard.netMonthlyTrend'),
           data: bucketSeries.map((row) => Number(row.net_sum_cents || 0) / 100),
-          borderColor: '#1d4ed8',
+          borderColor: colors.net,
           backgroundColor: 'rgba(29,78,216,0.2)',
           tension: 0.35,
         },
       ],
     }),
-    [bucketSeries, t]
+    [bucketSeries, t, colors]
   );
 
   const pieToChartData = (pieData) => {
@@ -310,21 +313,8 @@ const DashboardPage = () => {
       datasets: [
         {
           data: values,
-          backgroundColor: [
-            '#2563eb',
-            '#16a34a',
-            '#dc2626',
-            '#7c3aed',
-            '#ea580c',
-            '#0891b2',
-            '#65a30d',
-            '#9333ea',
-            '#0f766e',
-            '#f59e0b',
-            '#db2777',
-            '#6b7280',
-            '#111827',
-          ],
+          backgroundColor: colors.pie,
+          borderColor: colors.surface,
         },
       ],
     };
@@ -342,11 +332,11 @@ const DashboardPage = () => {
         {
           label: t('pages.dashboard.topExpensesByCategory'),
           data: visibleSlices.map((slice) => Number(slice.value_cents || 0) / 100),
-          backgroundColor: '#ef4444',
+          backgroundColor: colors.bar,
         },
       ],
     };
-  }, [isMobile, showAllTopExpenses, topExpenses, t]);
+  }, [isMobile, showAllTopExpenses, topExpenses, t, colors]);
 
   const previous = summary?.previous || {};
 
@@ -371,6 +361,7 @@ const DashboardPage = () => {
       maintainAspectRatio: false,
       indexAxis: 'y',
       plugins: {
+        legend: { labels: { color: colors.label } },
         tooltip: {
           callbacks: {
             label: (context) => `${context.label}: ${currencyTooltip(context)}`,
@@ -378,11 +369,11 @@ const DashboardPage = () => {
         },
       },
       scales: {
-        x: { beginAtZero: true, ticks: { maxTicksLimit: isMobile ? 5 : 8, font: { size: isMobile ? 10 : 12 } } },
-        y: { ticks: { autoSkip: false, font: { size: isMobile ? 10 : 12 } }, grid: { display: false } },
+        x: { beginAtZero: true, grid: { color: colors.grid }, ticks: { color: colors.label, maxTicksLimit: isMobile ? 5 : 8, font: { size: isMobile ? 10 : 12 } } },
+        y: { ticks: { color: colors.label, autoSkip: false, font: { size: isMobile ? 10 : 12 } }, grid: { display: false } },
       },
     }),
-    [isMobile]
+    [isMobile, colors]
   );
 
   const renderDimensionTabs = (selected, onChange) => (

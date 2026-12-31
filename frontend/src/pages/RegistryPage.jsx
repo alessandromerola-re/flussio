@@ -699,7 +699,7 @@ const RegistryPage = () => {
           <h3>Importa CSV ({entityForTab[tab]})</h3>
           <input type="file" accept=".csv,text/csv" onChange={handleImportFileChange} />
           {importPreview.length > 0 && (
-            <pre style={{ maxHeight: 160, overflow: 'auto', background: '#f7f7f7', padding: 8, marginTop: 8 }}>
+            <pre style={{ maxHeight: 160, overflow: 'auto', background: 'var(--registry-preview, #f7f7f7)', padding: 8, marginTop: 8 }}>
               {importPreview.join('\n')}
             </pre>
           )}

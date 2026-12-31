@@ -25,11 +25,17 @@ Gli elementi spuntati descrivono lavoro effettivamente svolto. I risultati e i l
 - [x] Test mirati su ciò che cambia, suite di regressione pertinenti e build; registrare anche limiti/skip.
 - [x] Verifica visiva PC/tablet/mobile dei componenti e piccoli formati dell'icona; non confondere preview componenti con migrazione completa delle pagine.
 
-## STU-2 — shell, STU-3 — Prima Nota, STU-4 — nucleo
+## STU-2 — navigazione e tema
+
+- [x] [Testata e menu Studio](studio-shell.md) adattati a PC, tablet e mobile. Scorciatoie condizionate dai moduli e dai permessi dell’azienda corrente.
+- [x] Accesso e recupero password responsive. Verificati cambio azienda, lingua, navigazione da tastiera e ritorno del focus.
+- [x] Cambio tema senza ricreare la pagina. Verificati filtro, dati in compilazione, persistenza, sincronizzazione tra schede e gestione dello storage indisponibile.
+- [x] Grafici con colori per entrambi i temi e regole per la stampa. Prove nel browser con dati dimostrativi.
+- [ ] Collaudo dei flussi reali con sessione e rinnovo, dispositivi touch, stampa fisica e permessi effettivi su 9809.
+
+## STU-3 — Prima Nota, STU-4 — nucleo
 
 - [ ] Tutte le rotte dell'inventario restano raggiungibili sotto gli stessi permessi e moduli.
-- [ ] Stato di sessione, azienda e lingua preservato; token e refresh non modificati dal tema.
-- [ ] Cambio tema conserva pagina, filtri, selezioni e compilazione; eventuale preferenza persistente gestisce storage non disponibile.
 - [ ] Prima Nota completa: righe e schede, dettagli, tutti i filtri, CRUD autorizzato, giroconti, split allocations, import/export, allegati e recupero upload.
 - [ ] Dashboard, anagrafiche, commesse/immobili, ricorrenti e report avanzati conservano ogni opzione, totale e collegamento.
 - [ ] Nei report, configurazione applicata e snapshot restano distinti dalla bozza successiva; niente rilancio implicito di export scaduti.
@@ -52,4 +58,4 @@ Gli elementi spuntati descrivono lavoro effettivamente svolto. I risultati e i l
 - [ ] Collaudo fisico Safari iPhone/iPad e browser supportati; cache favicon e aggiunta/aggiornamento Home verificati senza promettere sostituzione automatica universale.
 - [ ] Ambiente 9809 con dati di prova, confronto con release di riferimento e risultati documentati.
 - [ ] Backup e ritorno alla release precedente preparati prima del passaggio a 9808.
-- [ ] Approvazione del collaudo/rilascio ottenuta. L'autorizzazione a sviluppare STU-0/1 non è un rilascio in produzione.
+- [ ] Approvazione del collaudo/rilascio ottenuta. L'autorizzazione a sviluppare Studio non è un rilascio in produzione.
