@@ -1,7 +1,7 @@
 import { moduleProfile } from './helpers/moduleRender.jsx';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
 import ModulesPage from '../src/pages/ModulesPage.jsx';
@@ -9,44 +9,34 @@ import SettingsAdminPage from '../src/pages/SettingsAdminPage.jsx';
 import { api } from '../src/services/api.js';
 import { writeCompanies } from '../src/utils/companyStorage.js';
 import { DEFAULT_BRANDING } from '../src/utils/defaultBranding.js';
+import { STUDIO_THEME_STORAGE_KEY } from '../src/utils/studioTheme.js';
+import { rentalHome, rentalPaths } from '../src/utils/rentalPaths.js';
+import itLabels from '../src/i18n/it.json';
 
 vi.mock('../src/routes.jsx', () => ({
   default: ({ token, moduleFeedback }) => [
     { path: '/modules', element: <ModulesPage moduleFeedback={moduleFeedback} /> },
     { path: '/dashboard', element: token ? <div>Dashboard content<input aria-label="Page draft" defaultValue="" /></div> : <div>Login content</div> },
     { path: '/settings', element: <SettingsAdminPage /> },
-    { path: '*', element: <div>Fallback content</div> },
+    { path: '*', element: <RouteProbe /> },
   ],
 }));
 
+function RouteProbe() {
+  const { pathname, search, hash } = useLocation();
+  return <p>{pathname + search + hash}</p>;
+}
+
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => ({
-    'nav.dashboard': 'Dashboard',
-    'nav.movements': 'Movimenti',
-    'nav.registry': 'Anagrafiche',
-    'nav.reportsAdvanced': 'Report avanzati',
-    'nav.reportsShort': 'Report',
-    'nav.users': 'Utenti',
-    'nav.settings': 'Impostazioni',
-    'nav.roadmap': 'Roadmap',
-    'nav.firstNote': 'Prima nota',
-    'nav.administration': 'Amministrazione',
-    'nav.logout': 'Esci',
-    'nav.openMenu': 'Apri menu',
-    'nav.openAccountMenu': 'Apri menu account',
-    'nav.closeMenu': 'Chiudi menu',
-    'nav.mainMenu': 'Menu principale',
-    'nav.mainContent': 'Contenuto principale',
-    'nav.quickNavigation': 'Navigazione rapida',
-    'nav.more': 'Altro',
-    'common.company': 'Azienda',
-    'common.language': 'Lingua',
-    'common.user': 'Utente',
-  }[key] || key) }),
+  useTranslation: () => ({ t: key => (
+    /^(nav|common|rentals)\./.test(key) || key === 'pages.registry.jobs' || key === 'modules.title'
+      ? itLabels[key] || key
+      : key
+  ) }),
 }));
 
-vi.mock('../src/utils/permissions.js', () => ({
-  can: () => true,
+vi.mock('../src/utils/permissions.js', async importOriginal => ({
+  ...await importOriginal(),
   isRecurringEnabled: () => false,
 }));
 
@@ -60,9 +50,18 @@ const deferred = () => {
   return { promise, resolve };
 };
 
-const renderApp = () => render(<MemoryRouter initialEntries={['/dashboard']}><App /></MemoryRouter>);
+const renderApp = (path = '/dashboard') => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+const desktopBar = () => within(screen.getByRole('navigation', { name: 'Sezioni' }));
+const mobileBar = () => within(screen.getByRole('navigation', { name: 'Navigazione rapida' }));
+const openPanel = (button = 'Altro') => {
+  const trigger = screen.getByRole('button', { name: button });
+  trigger.focus();
+  fireEvent.click(trigger);
+  return within(screen.getByRole('dialog', { name: 'Menu principale' }));
+};
 
 beforeEach(() => {
+  document.documentElement.removeAttribute('data-studio-theme');
   localStorage.clear();
   sessionStorage.clear();
   vi.restoreAllMocks();
@@ -93,23 +92,180 @@ describe('App mobile-first shell', () => {
     expect(screen.queryByText('viewer', {selector:'small'})).toBeNull();
   });
 
-  it('exposes grouped navigation and the five-item quick mobile navigation', async () => {
+  it('exposes the full navigation, grouped menu and five-item mobile bar for an administrator', async () => {
     renderApp();
-    expect(screen.getByRole('navigation', { name: 'Navigazione rapida' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'Navigazione rapida' }).querySelectorAll('a,button')).toHaveLength(5);
-    expect(screen.getByText('Prima nota')).toBeTruthy();
-    expect(screen.getByText('Amministrazione')).toBeTruthy();
-    expect(await screen.findByText('Dashboard content')).toBeTruthy();
+    await screen.findByText('Dashboard content');
+    const desktop = desktopBar();
+    const mobile = mobileBar();
+    expect(desktop.getAllByRole('link').map(a => a.textContent)).toEqual([
+      'Dashboard', 'Prima nota', 'Immobiliare', 'Commesse', 'Report', 'Anagrafiche',
+    ]);
+    expect(mobile.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual([
+      '/dashboard', '/movements', rentalHome, '/reports/advanced',
+    ]);
+    expect(mobile.getAllByRole('button')).toHaveLength(1);
+    expect(mobile.getByRole('button', { name: 'Altro' })).toBeTruthy();
+    expect(desktop.getByRole('link', { name: 'Immobiliare' }).getAttribute('href')).toBe(rentalHome);
+    expect(desktop.getByRole('link', { name: 'Commesse' }).getAttribute('href')).toBe('/registry?tab=jobs');
+    const menu = openPanel();
+    for (const name of ['Prima nota', 'Moduli', 'Amministrazione', 'Preferenze']) {
+      expect(menu.getByRole('heading', { name })).toBeTruthy();
+    }
+    for (const [name, path] of Object.entries({
+      Dashboard: '/dashboard', Movimenti: '/movements', Anagrafiche: '/registry',
+      'Report avanzati': '/reports/advanced', Locazioni: rentalHome, Commesse: '/registry?tab=jobs',
+      Utenti: '/users', Moduli: '/modules', Impostazioni: '/settings',
+    })) {
+      expect(menu.getByRole('link', { name }).getAttribute('href')).toBe(path);
+    }
+    expect(menu.queryByRole('link', { name: 'Ricorrenti' })).toBeNull();
+    expect(menu.getByRole('combobox', { name: 'Lingua' }).value).toBe('it');
+    expect(menu.getByRole('button', { name: 'Esci' })).toBeTruthy();
   });
 
-  it('opens and closes a focusable mobile drawer', async () => {
+  it.each(['Apri menu', 'Altro', 'Apri menu account'])('returns keyboard focus to %s on Escape', async triggerName => {
     renderApp();
-    expect(screen.queryByLabelText('Menu principale')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Apri menu' }));
-    expect(screen.getByRole('dialog', { name: 'Menu principale' })).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chiudi menu' })));
+    await screen.findByText('Dashboard content');
+    const trigger = screen.getByRole('button', { name: triggerName });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const menu = openPanel(triggerName);
+    const close = menu.getByRole('button', { name: 'Chiudi menu' });
+    await waitFor(() => expect(document.activeElement).toBe(close));
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    const last = document.activeElement;
+    expect(last).not.toBe(close);
+    expect(screen.getByRole('dialog').contains(last)).toBe(true);
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi menu' }));
-    await waitFor(() => expect(screen.queryByLabelText('Menu principale')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('keeps the active page, draft, focus and session when the full or compact theme controls change', async () => {
+    localStorage.setItem(STUDIO_THEME_STORAGE_KEY, 'dark');
+    renderApp();
+    const input = await screen.findByLabelText('Page draft');
+    const currentToken = localStorage.getItem('flussio_token');
+    const profileCalls = api.getCurrentCapabilities.mock.calls.length;
+    const brandingCalls = api.getBranding.mock.calls.length;
+    const themeGroup = within(screen.getByRole('group', { name: 'Tema' }));
+    const theme = () => document.documentElement.getAttribute('data-studio-theme');
+    expect(theme()).toBe('dark');
+    expect(themeGroup.getByRole('button', { name: 'Scuro' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(input, { target: { value: 'Draft before changing appearance' } });
+    const light = themeGroup.getByRole('button', { name: 'Chiaro' });
+    light.focus();
+    fireEvent.click(light);
+    expect(document.activeElement).toBe(light);
+    expect(theme()).toBe('light');
+    expect(localStorage.getItem(STUDIO_THEME_STORAGE_KEY)).toBe('light');
+    const compact = screen.getByRole('button', { name: 'Passa al tema scuro' });
+    compact.focus();
+    fireEvent.click(compact);
+    expect(theme()).toBe('dark');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Passa al tema chiaro' }));
+    expect(localStorage.getItem(STUDIO_THEME_STORAGE_KEY)).toBe('dark');
+    expect(light.getAttribute('aria-pressed')).toBe('false');
+    input.focus();
+    localStorage.setItem(STUDIO_THEME_STORAGE_KEY, 'light');
+    fireEvent(window, new StorageEvent('storage', { key: STUDIO_THEME_STORAGE_KEY, newValue: 'light' }));
+    expect(theme()).toBe('light');
+    expect(light.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByLabelText('Page draft')).toBe(input);
+    expect(input.value).toBe('Draft before changing appearance');
+    expect(screen.getByRole('main', { name: 'Dashboard' })).toBeTruthy();
+    expect(localStorage.getItem('flussio_token')).toBe(currentToken);
+    expect(localStorage.getItem('flussio_company_id')).toBe('1');
+    expect(localStorage.getItem('flussio_role')).toBe('admin');
+    expect(api.getCurrentCapabilities).toHaveBeenCalledTimes(profileCalls);
+    expect(api.getBranding).toHaveBeenCalledTimes(brandingCalls);
+    expect(api.logout).not.toHaveBeenCalled();
+  });
+
+  it('syncs the account theme with the header and restores it on the next visit', async () => {
+    const view = renderApp();
+    await screen.findByText('Dashboard content');
+    const menu = openPanel('Apri menu account');
+    const dark = menu.getByRole('button', { name: 'Scuro' });
+    fireEvent.click(dark);
+    expect(dark.getAttribute('aria-pressed')).toBe('true');
+    expect(menu.getByRole('button', { name: 'Chiudi menu' })).toBeTruthy();
+    fireEvent.click(menu.getByRole('button', { name: 'Chiudi menu' }));
+    expect(screen.getByRole('button', { name: 'Scuro' }).getAttribute('aria-pressed')).toBe('true');
+    view.unmount();
+    document.documentElement.removeAttribute('data-studio-theme');
+    renderApp();
+    await screen.findByText('Dashboard content');
+    expect(document.documentElement.getAttribute('data-studio-theme')).toBe('dark');
+    expect(screen.getByRole('button', { name: 'Passa al tema chiaro' })).toBeTruthy();
+  });
+
+  it('allows appearance changes before sign-in without requesting authenticated data', () => {
+    localStorage.clear();
+    renderApp('/login');
+    fireEvent.click(screen.getByRole('button', { name: 'Scuro' }));
+    expect(document.documentElement.getAttribute('data-studio-theme')).toBe('dark');
+    expect(localStorage.getItem(STUDIO_THEME_STORAGE_KEY)).toBe('dark');
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(api.getCurrentCapabilities).not.toHaveBeenCalled();
+    expect(api.getBranding).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['disabled', 'disabled', '/registry'],
+    ['read_only', 'disabled', '/registry?tab=jobs'],
+    ['disabled', 'read_only', rentalHome],
+    ['read_only', 'read_only', rentalHome],
+  ])('adapts the viewer menu and mobile shortcuts to jobs %s and real estate %s', async (jobs, realEstate, shortcut) => {
+    localStorage.setItem('flussio_token', jwt({ user_id: 8, email: 'viewer@example.it', is_super_admin: false }));
+    api.getCurrentCapabilities.mockResolvedValue(moduleProfile({ role: 'viewer', jobs, real_estate: realEstate }));
+    renderApp();
+    await screen.findByText('Dashboard content');
+    const desktop = desktopBar();
+    const mobile = mobileBar();
+    expect(Boolean(desktop.queryByRole('link', { name: 'Commesse' }))).toBe(jobs !== 'disabled');
+    expect(Boolean(desktop.queryByRole('link', { name: 'Immobiliare' }))).toBe(realEstate !== 'disabled');
+    expect(mobile.getAllByRole('link').map(a => a.getAttribute('href'))).toEqual([
+      '/dashboard', '/movements', shortcut, '/reports/advanced',
+    ]);
+    const menu = openPanel();
+    expect(Boolean(menu.queryByRole('link', { name: 'Commesse' }))).toBe(jobs !== 'disabled');
+    expect(Boolean(menu.queryByRole('link', { name: 'Locazioni' }))).toBe(realEstate !== 'disabled');
+    expect(menu.queryByRole('heading', { name: 'Amministrazione' })).toBeNull();
+    for (const name of ['Utenti', 'Moduli', 'Impostazioni', 'Ricorrenti']) {
+      expect(menu.queryByRole('link', { name })).toBeNull();
+    }
+    fireEvent.click(menu.getByRole('link', { name: 'Anagrafiche' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText('/registry')).toBeTruthy();
+    expect(desktopBar().getByRole('link', { name: 'Anagrafiche' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('marks deep links and keeps Jobs distinct from the main registry', async () => {
+    renderApp(rentalPaths.receipts + '?page=2#receipt');
+    await screen.findByText(rentalPaths.receipts + '?page=2#receipt');
+    expect(desktopBar().getByRole('link', { name: 'Immobiliare' }).getAttribute('aria-current')).toBe('page');
+    expect(mobileBar().getByRole('link', { name: 'Immobili' }).getAttribute('aria-current')).toBe('page');
+    const menu = openPanel();
+    fireEvent.click(menu.getByRole('link', { name: 'Commesse' }));
+    expect(await screen.findByText('/registry?tab=jobs')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(desktopBar().getByRole('link', { name: 'Commesse' }).getAttribute('aria-current')).toBe('page');
+    expect(desktopBar().getByRole('link', { name: 'Anagrafiche' }).hasAttribute('aria-current')).toBe(false);
+    fireEvent.click(desktopBar().getByRole('link', { name: 'Anagrafiche' }));
+    expect(await screen.findByText('/registry')).toBeTruthy();
+    expect(desktopBar().getByRole('link', { name: 'Commesse' }).hasAttribute('aria-current')).toBe(false);
+    expect(desktopBar().getByRole('link', { name: 'Anagrafiche' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.click(mobileBar().getByRole('link', { name: 'Immobili' }));
+    expect(await screen.findByText(rentalHome)).toBeTruthy();
   });
 
   it('switches company context and role without assigning window.location', async () => {
@@ -320,13 +476,13 @@ it('updates the rentals menu on both transitions and preserves confirmation acro
   render(<MemoryRouter initialEntries={['/modules']}><App /></MemoryRouter>);
   for(const next of ['disabled','enabled']){
     const toggle=await screen.findByRole('switch',{name:'modules.names.real_estate'});
-    expect(Boolean(screen.queryByText('rentals.title'))).toBe(next==='disabled');
+    expect(Boolean(desktopBar().queryByRole('link', { name: 'Immobiliare' }))).toBe(next==='disabled');
     fireEvent.click(toggle);
     const confirm=await screen.findByText('modules.confirm.'+next);
-    expect(Boolean(screen.queryByText('rentals.title'))).toBe(next==='disabled');
+    expect(Boolean(desktopBar().queryByRole('link', { name: 'Immobiliare' }))).toBe(next==='disabled');
     fireEvent.change(screen.getByLabelText('modules.reason'),{target:{value:'Test menu'}});
     fireEvent.click(confirm);
-    await waitFor(()=>expect(Boolean(screen.queryByText('rentals.title'))).toBe(next==='enabled'));
+    await waitFor(()=>expect(Boolean(desktopBar().queryByRole('link', { name: 'Immobiliare' }))).toBe(next==='enabled'));
     expect(await screen.findByText('modules.applied')).toBeTruthy();
     expect((await screen.findByRole('switch')).getAttribute('aria-checked')).toBe(String(next==='enabled'));
   }

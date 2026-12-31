@@ -49,10 +49,10 @@ test('head initializer applies the preference before render and tolerates a thro
   assert.equal(values['data-studio-theme'], 'light');
 });
 
-test('only the isolated dev document opts into the pre-paint theme initializer', async () => {
+test('both entry points apply the saved theme before rendering', async () => {
   const preview = await readFile(new URL('../dev/studio.html', import.meta.url), 'utf8');
   const production = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(preview.includes(studioThemeHeadScript()));
-  assert.equal(production.includes('studioTheme'), false);
-  assert.equal(production.includes('data-studio-theme'), false);
+  assert.ok(production.includes(studioThemeHeadScript()));
+  assert.ok(production.indexOf(studioThemeHeadScript()) < production.indexOf('<body>'));
 });

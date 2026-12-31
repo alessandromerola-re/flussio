@@ -159,8 +159,8 @@
   .rent-sheet tbody button { width: 8.3rem; min-width: 0; padding: .5rem; }
 }
 @media print {
-  body:has(.rent-register) :is(.desktop-sidebar,.mobile-topbar,.mobile-bottom-nav,.rent-tools,.rent-tabs,.rent-head button,.rent-saved,.rent-modal,.modal) { display: none !important; }
-  body:has(.rent-register) :is(.content,.shell,.rent-page,.rent-register,.rent-sheet) { padding: 0; margin: 0; width: 100%; max-height: none; overflow: visible; display: block; box-shadow: none; }
+  body:has(.rent-register) :is(.studio-chrome,.studio-bottom,.rent-tools,.rent-tabs,.rent-head button,.rent-saved,.rent-modal,.modal) { display: none !important; }
+  body:has(.rent-register) :is(.content,.studio-shell,.rent-page,.rent-register,.rent-sheet) { padding: 0; margin: 0; width: 100%; max-height: none; overflow: visible; display: block; box-shadow: none; }
   .rent-sheet table { font-size: 8pt; }
   .rent-sheet :is(th,td) { padding: 3pt; position: static; white-space: normal; }
   .rent-sheet tbody button { width: auto; min-width: 0; max-width: 95pt; font-size: 8pt; padding: 3pt; }

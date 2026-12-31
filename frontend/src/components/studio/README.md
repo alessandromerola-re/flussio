@@ -1,4 +1,4 @@
-# Studio foundations — STU-1
+# Studio components and appearance
 
 These components are opt-in. Import styles/studio-components.css and place migrated UI inside a studio-surface container. Tokens use the studio prefix; light/dark overrides use data-studio-theme. Importing the theme utility or components does not change legacy screens.
 
@@ -14,6 +14,6 @@ Components:
 - StudioMovementAttachments / StudioAttachmentPreview: presentation wrappers around existing request, download and preview components. No new backend, query or authorization behavior.
 - StudioAttachmentList: optional presentational list for future page migration. Callback availability reflects permissions; it never fetches or deletes files and retains existing files on a refresh error.
 
-Theme helpers read/write only flussio_studio_theme_v1 and tolerate blocked or full browser storage. bootstrapStudioTheme is synchronous and takes an explicit target. studioThemeHeadScript supplies the pre-paint head integration for a future migrated document; it is currently included only in the dev gallery, not production.
+Theme helpers read/write only flussio_studio_theme_v1 and tolerate blocked or full browser storage. bootstrapStudioTheme is synchronous and takes an explicit target. The production entry point and the development gallery both apply the same pre-paint script. A test checks them against studioThemeHeadScript. StudioAppearance synchronizes tabs and keeps routes mounted. StudioShell renders navigation using company capabilities. See [STU-2](../../../../docs/studio-shell.md).
 
-Do not replace real page state, API calls, permissions, receipt semantics or upload retry logic with the gallery examples. Page migration and the production theme control belong to later Studio stages.
+Do not replace real page state, API calls, permissions, receipt semantics or upload retry logic with the gallery examples.

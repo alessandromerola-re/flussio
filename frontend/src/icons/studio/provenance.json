@@ -21,6 +21,14 @@
     {
       "name": "map-trifold",
       "sha": "f5e265c5662076ed0013fd0fea71114efcab15eb"
+    },
+    {
+      "name": "sun",
+      "sha": "b56d1104c3384984bb81ba1d149eb480cb994323"
+    },
+    {
+      "name": "moon",
+      "sha": "054a8064b5c16e7b4562a3329befcfc20f61561f"
     }
   ]
 }

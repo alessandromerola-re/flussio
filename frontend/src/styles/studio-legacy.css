@@ -1,0 +1,274 @@
+/* Bridge for the pre-Studio pages. Keep these rules screen-only so paper
+   copies, including the dedicated receipt and settlement layouts, stay light.
+   Remove each group as the corresponding page adopts the Studio primitives. */
+@media screen {
+  .studio-page {
+    color: var(--studio-ink);
+    color-scheme: var(--studio-color-scheme);
+    accent-color: var(--studio-brand);
+  }
+
+  /* Match the old button default so rows, links and switches can override it.
+     The rental stylesheet is lazy-loaded after this file. Qualify its primary
+     action to keep the foreground/background pair together in both themes. */
+  :where(.studio-page) button,
+  .studio-page .property-action, .studio-page button.rent-primary, .studio-page .tabs button.active {
+    background: var(--studio-brand);
+    color: var(--studio-on-brand);
+  }
+  .studio-page button.rent-primary:hover { background: var(--studio-brand-strong); }
+  .studio-page .linklike, .studio-page .link-button, .studio-page .attachment-file-button .app-icon,
+  .studio-page .dashboard-kpi-link {
+    color: var(--studio-brand);
+  }
+  .studio-page .attachment-indicator, .studio-page .dashboard-tab.active {
+    color: var(--studio-brand-strong);
+    background: var(--studio-brand-soft);
+    border-color: var(--studio-brand);
+  }
+  .studio-page .attachment-indicator:hover, .studio-page .dashboard-tab.active:hover {
+    background: var(--studio-brand);
+    color: var(--studio-on-brand);
+  }
+  .studio-page :focus-visible,
+  .studio-page .rent-page :is(button,input,select,summary,a):focus-visible {
+    outline-color: var(--studio-focus);
+  }
+  .studio-page .rent-page, .studio-page .directory-general { --rent-blue: var(--studio-brand); }
+  .studio-page .rent-tabs button[aria-pressed=true] { border-color: var(--studio-brand); }
+
+  [data-studio-theme="dark"] .studio-page {
+    --report-missing: var(--studio-warning-soft);
+    --registry-preview: var(--studio-surface-soft);
+    --border: var(--studio-line);
+
+    /* Common form fields, dialogs and feedback */
+    & .card, & .modal-content, & .modal-actions, & .dropdown, & .movement-mobile-card,
+    & .movements-import-tools[open] .row-actions, & .movement-title-badge, & .dashboard-tab {
+      background: var(--studio-surface);
+      border-color: var(--studio-line);
+    }
+    & .card, & .movement-mobile-card { box-shadow: var(--studio-shadow); }
+    & .modal { background: var(--studio-overlay); }
+    & .modal-content { box-shadow: var(--studio-shadow-dialog); }
+    & input, & select, & textarea {
+      color: var(--studio-ink);
+      background-color: var(--studio-surface-soft);
+      border-color: var(--studio-line-strong);
+    }
+    & input::placeholder, & textarea::placeholder { color: var(--studio-muted); opacity: 1; }
+    & input[aria-invalid=true], & select[aria-invalid=true], & textarea[aria-invalid=true] { border-color: var(--studio-danger); }
+    & fieldset, & hr, & .preview-modal-content img, & .attachment-preview-frame, & .movements-import-tools summary,
+    & .registry-category-content:not([data-depth="0"])::before {
+      border-color: var(--studio-line);
+    }
+    & button.ghost, & .tabs button, & .icon-button {
+      color: var(--studio-ink);
+      background: transparent;
+      border-color: var(--studio-line-strong);
+    }
+    & .tabs button.active {
+      color: var(--studio-on-brand);
+      background: var(--studio-brand);
+      border-color: var(--studio-brand);
+    }
+    & button.ghost:enabled:hover, & .tabs button:not(.active):enabled:hover, & .icon-button:enabled:hover {
+      background: var(--studio-hover);
+      border-color: var(--studio-brand);
+    }
+    & button.danger { background: var(--studio-danger-soft); color: var(--studio-danger); }
+    & .modal-close, & .movement-title-badge, & .movement-mobile-card, & .registry-result-count strong,
+    & .dropdown button { color: var(--studio-ink); }
+    & .dropdown button[aria-selected=true], & .dropdown button:hover {
+      color: var(--studio-brand);
+      background: var(--studio-brand-soft);
+    }
+    & .muted, & .neutral, & .link-button.subtle, & .page-loader, & .kpi > span, & .movements-table th,
+    & .registry-toolbar label > span, & .registry-mobile-selector > span, & .registry-result-count,
+    & .users-table-head, & .module-state, & .property-info dt, & .job-comparison dt, & .job-progress dt,
+    & .report-result-card dt, & .report-result-card summary span { color: var(--studio-muted); }
+    & .error, & .negative { color: var(--studio-danger); }
+    & .success, & .positive, & .module-state.enabled { color: var(--studio-success); }
+    & .warning, & .module-state.read_only { color: var(--studio-warning); }
+    & .kpi-delta-badge.positive, & .badge-positive, & .status-badge.active, & .users-status-pill.active,
+    & .modules-success {
+      color: var(--studio-success);
+      background: var(--studio-success-soft);
+      border-color: var(--studio-success-soft);
+    }
+    & .kpi-delta-badge.negative, & .users-status-pill.inactive {
+      color: var(--studio-danger);
+      background: var(--studio-danger-soft);
+      border-color: var(--studio-danger-soft);
+    }
+    & .kpi-delta-badge.neutral, & .badge-neutral, & .status-badge.inactive, & .movement-mobile-meta > span {
+      color: var(--studio-muted);
+      background: var(--studio-surface-raised);
+      border-color: var(--studio-line);
+    }
+    & .modules-notice { background: var(--studio-info-soft); border-color: var(--studio-line); }
+    & .module-switch[aria-checked=true] span { background: var(--studio-brand); }
+    & .module-switch[aria-checked=true] span::before { background: var(--studio-on-brand); }
+    & .page-loader-spinner { border-color: var(--studio-line); border-top-color: var(--studio-brand); }
+
+    /* Tables, dashboard, reports and movement lists */
+    & .list-item, & .filter-chip, & .registry-loading, & .registry-error-state, & .movements-loading,
+    & .empty-state, & .module-preview dl {
+      background: var(--studio-surface-soft);
+      color: var(--studio-ink);
+      border-color: var(--studio-line);
+    }
+    & .list-item:hover, & .filter-chip:hover, & .movement-mobile-open:hover, & .movements-table tbody tr:hover { background: var(--studio-hover); }
+    & .users-table-head, & .users-row, & .movements-table :is(th,td), & .table-scroll :is(th,td),
+    & .property-movements li, & .module-history li, & .report-result-card, & .report-result-card dl > div,
+    & .report-chart-group, & .dashboard-pie-fallback-list .list-item-row { border-color: var(--studio-line); }
+    & .dashboard-tab { color: var(--studio-muted); border-color: var(--studio-line-strong); }
+    & .dashboard-tab.active { color: var(--studio-brand); background: var(--studio-brand-soft); border-color: var(--studio-brand); }
+    & .dashboard-skeleton-card span, & .dashboard-skeleton-card strong, & .dashboard-skeleton-chart,
+    & .report-chart-track { background: var(--studio-line); }
+    & .dashboard-skeleton-card::after, & .dashboard-skeleton-chart::after {
+      background: linear-gradient(90deg, transparent, rgb(255 255 255 / 8%), transparent);
+    }
+    & .report-chart-fill { background: var(--studio-brand); }
+
+    /* Real estate and the shared directory */
+    & .rent-page, & .directory-general { --rent-line: var(--studio-line); color: var(--studio-ink); }
+    & .rent-modal, & .rent-fields label, & .rent-denominations, & .opening-sheet label { color: var(--studio-ink); }
+    & .rent-panel, & .directory-general, & .directory-scope a, & .rent-row, & .directory-record div.rent-row:hover,
+    & .rent-match, & .payment-option, & .receipt-row, & .rent-page .receipt-latest,
+    & .rent-page .rent-total-receipt {
+      color: var(--studio-ink);
+      background: var(--studio-surface);
+      border-color: var(--studio-line);
+    }
+    & .rent-page input, & .rent-page select, & .rent-page input[type="search"],
+    & .rent-denominations fieldset input {
+      color: var(--studio-ink);
+      background: var(--studio-surface-soft);
+      border-color: var(--studio-line-strong);
+    }
+    & .rent-page input[type="search"]::placeholder { color: var(--studio-muted); }
+    & .rent-page input[type="search"]:focus { background: var(--studio-surface); border-color: var(--studio-brand); }
+    & .rent-page input[aria-invalid=true], & .rent-denominations fieldset input[aria-invalid=true] { border-color: var(--studio-danger); }
+    & .rent-page input[type="checkbox"] { accent-color: var(--studio-brand); }
+    & .directory-scope, & .directory-panel small, & .rent-row small, & .rent-row .app-icon, & .rent-company,
+    & .rent-tabs button, & .rent-tabs button:disabled, & .rent-sections small, & .rent-choice small,
+    & .rent-shared span, & .rent-register-note span, & .rent-match small, & .rent-match-amount,
+    & .payment-option small, & .receipt-row small, & .payment-total small, & .cash-cards small,
+    & .custody-lines small, & .receipt-scope > small, & .receipt-latest small, & .rent-till-title,
+    & .rent-till small, & .rent-till dt, & .rent-denominations small, & .rent-share-lines small,
+    & .opening-edit small, & .opening-log p, & .opening-summary p, & .lease-title span, & .lease-history small,
+    & .lease-figures small, & .lease-summary dt, & .rent-linked, & .rent-empty, & .rent-note,
+    & .rent-pay-summary dt, & .rent-open-list small, & .rent-op-slip button small,
+    & .rent-report .rent-tools label, & .rent-report-metrics dt, & .rent-report small, & .rent-report-source th,
+    & .ledger-context, & .ledger-caption, & .ledger-detail dt, & .ledger-previous, & .rd-board h2 small,
+    & .rd-empty, & .rd-action small, & .rd-help { color: var(--studio-muted); }
+    & .rent-tabs button[aria-pressed=true], & .rent-empty svg, & .lease-figures dd, & .payment-total strong,
+    & .rent-match-amount strong, & .rent-pay-summary summary, & .rent-report-metrics div:last-child dd,
+    & .rent-report summary > b, & .carry-summary > strong, & .carry-report > h3 { color: var(--studio-brand); }
+    & .rent-row:hover, & .rent-row:focus-visible, & .rent-match:is(:hover,[aria-expanded=true]),
+    & .payment-option:hover, & .receipt-row:hover, & .rent-page .rent-total-receipt:hover,
+    & .rent-report summary:hover, & .rd-group[open] > summary, & .rd-group > summary:hover,
+    & .rd-board button.rd-action:hover { background: var(--studio-hover); }
+    & .rent-columns, & .rent-columns:hover, & .rent-register-note, & .rent-instalments > *, & .rent-till dl div,
+    & .directory-panel, & .lease-title, & .opening-edit, & .rent-denominations fieldset label, & .rd-list,
+    & .rd-results, & .rent-mode, & .receipt-period, & .carry-summary, & .ledger-legend {
+      background: var(--studio-surface-raised);
+      color: var(--studio-ink);
+      border-color: var(--studio-line);
+    }
+    & .rent-tabs button span, & .rent-lease-status, & .rd-empty .rd-count {
+      background: var(--studio-line); color: var(--studio-muted);
+    }
+    & .rent-tools .rent-filter-toggle[aria-expanded=true], & .rent-filters .rent-filter-chip,
+    & .directory-scope a[aria-current], & .rent-mode button[aria-pressed=true],
+    & .receipt-period button[aria-pressed=true], & .payment-total, & .rent-report-metrics,
+    & .rent-till dl div:first-child, & .rd-count {
+      background: var(--studio-brand-soft); color: var(--studio-brand); border-color: var(--studio-brand);
+    }
+    & .rent-mode button[aria-pressed=false], & .receipt-period button[aria-pressed=false] { color: var(--studio-muted); }
+    & .rent-saved, & .rent-ok, & .rent-page .rent-panel small.rent-free, & .rent-count-result .balanced b,
+    & .rd-value:last-child { color: var(--studio-success); }
+    & .rent-warning, & .rent-check, & .rent-register-note .rent-check, & .rent-op-actions .rent-danger,
+    & .rent-page .receipt-reversed strong, & .rent-page .receipt-summary .receipt-void,
+    & .rent-count-result .surplus b, & .rent-count-result .shortage b, & .rent-pay-summary .has-debt dd,
+    & .rd-results .rd-warn { color: var(--studio-danger); }
+    & .rent-gap .rent-use-oldest, & .rent-metrics > *, & .rent-quick-options button, & .payment-months button,
+    & .cash-cards button, & .opening-grid .opening-cell {
+      color: var(--studio-ink); background: var(--studio-surface-soft); border-color: var(--studio-line-strong);
+    }
+    & .rent-quick-options .rent-manual, & .rent-gap .rent-use-oldest, & .ledger-picker button.ghost {
+      color: var(--studio-brand);
+    }
+    & .rent-tools .rent-vacancy, & .rent-lease-status.activeLease,
+    & .opening-grid :is(.openingPaid,.openingAdvance,.openingReceipt) {
+      color: var(--studio-success); background: var(--studio-success-soft); border-color: var(--studio-success);
+    }
+    & .rent-tools .rent-vacancy[aria-pressed=true] { color: var(--studio-on-brand); background: var(--studio-success); }
+    & .rent-badge, & .rent-gap, & .rent-arrears .rent-metrics button:nth-child(5), & .rd-priorities .rd-count,
+    & .opening-grid .toCheck {
+      color: var(--studio-warning); background: var(--studio-warning-soft); border-color: var(--studio-warning);
+    }
+    & .lease-conflict, & .rent-lease-status.ended, & .rent-page .receipt-reversed, & .opening-grid .openingDue {
+      color: var(--studio-danger); background: var(--studio-danger-soft); border-color: var(--studio-danger);
+    }
+    & .rent-quick-options button:enabled:hover, & .payment-months button:enabled:hover,
+    & .cash-cards button:enabled:hover { border-color: var(--studio-brand); }
+    & .rent-metrics button:hover, & .rent-metrics button[aria-expanded=true],
+    & .opening-grid .opening-cell[aria-pressed=true],
+    & .rent-quick-options button:is([aria-pressed=true],[aria-expanded=true]),
+    & .payment-months button[aria-pressed=true], & .cash-cards button[aria-pressed=true] {
+      color: var(--studio-brand); background: var(--studio-brand-soft); border-color: var(--studio-brand);
+      box-shadow: inset 0 0 0 1px var(--studio-brand);
+    }
+    & .rent-quick-options button:disabled, & .payment-months button:disabled, & .opening-grid .outside,
+    & .rent-quick .rent-text:disabled {
+      color: var(--studio-muted); background: var(--studio-page); border-color: var(--studio-line);
+    }
+    & .lease-figures, & .lease-history li, & .lease-prices > div, & .directory-actions, & .opening-summary details,
+    & .opening-log, & .rent-count-result, & .rent-op-slip, & .rent-report-source, & .rent-report-source :is(th,td),
+    & .rd-group, & .rd-empty, & .rd-links .rd-action, & .rd-list .rd-action, & .rd-value:last-child { border-color: var(--studio-line); }
+    & .rd-board .rd-action { color: var(--studio-ink); }
+    & .rd-summary { background: var(--studio-surface-raised); }
+    & .rd-summary button:hover { background: var(--studio-hover); }
+    & .rd-summary button[aria-pressed=true] { background: var(--studio-brand-soft); border-color: var(--studio-brand); }
+
+    /* Ledger: opaque sticky cells and separate overdue, current, opening and paid states. */
+    & .rent-register {
+      --ledger-red: var(--studio-danger);
+      --ledger-amber: var(--studio-warning);
+      --ledger-green: var(--studio-success);
+      --ledger-purple: #d3bdff;
+      --ledger-soft: var(--studio-brand-soft);
+    }
+    & .rent-sheet :is(td,th) { color: var(--studio-ink); background: var(--studio-surface); border-color: var(--studio-line); }
+    & .rent-sheet thead th { background: var(--studio-surface-raised); }
+    & .rent-sheet tbody tr:hover :is(th,td) { background: var(--studio-hover); }
+    & .rent-sheet tbody button { color: var(--studio-ink); }
+    & .rent-sheet button small { color: var(--studio-muted); }
+    & .rent-sheet :is(td.rent-planned, td strong, .lease-person, .lease-link) { color: var(--studio-brand); }
+    & .rent-sheet tfoot :is(td,th) { color: var(--studio-brand); background: var(--studio-brand-soft); }
+    & .ledger-sheet .annual-rents :is(tr.ledger-active :is(th,td), td.ledger-current) { background: var(--ledger-soft); }
+    & .ledger-sheet .annual-rents tr.ledger-active th { box-shadow: inset 4px 0 var(--studio-brand); }
+    & .ledger-sheet .annual-rents thead th[aria-current] { background: var(--studio-brand); color: var(--studio-on-brand); }
+    & .ledger-sheet .annual-rents tbody td.ledger-current { border-inline-color: var(--studio-brand); }
+    & .ledger-sheet .annual-rents tbody .ledger-month { color: var(--studio-ink); }
+    & .ledger-tiles .ledger-month { color: var(--studio-ink); background: var(--studio-surface-raised); }
+    & .ledger-tiles .ledger-month.is-current { border-color: var(--studio-brand); }
+    & .ledger-tiles .ledger-month.outside, & .ledger-sheet .annual-rents tbody .ledger-month.outside { color: var(--studio-muted); }
+    & .ledger-month.pastDue .ledger-figure, & .ledger-tiles .ledger-month.pastDue {
+      background: var(--studio-danger-soft); color: var(--ledger-red);
+    }
+    & .ledger-month:is(.currentOpen,.toCheck,.openingDraft) .ledger-figure,
+    & .ledger-tiles .ledger-month:is(.currentOpen,.toCheck,.openingDraft) {
+      background: var(--studio-warning-soft); color: var(--ledger-amber);
+    }
+    & .ledger-sheet .annual-rents tbody th button.ledger-debt, & .ledger-previous .ledger-debt {
+      color: var(--studio-warning); background: var(--studio-warning-soft); border-color: var(--studio-warning);
+    }
+    & .ledger-sheet .annual-rents tbody th button.ledger-debt.ended, & .ledger-previous .ledger-debt.ended {
+      color: var(--studio-danger); background: var(--studio-danger-soft); border-color: var(--studio-danger);
+    }
+    & .ledger-sheet .ledger-debt small { color: inherit; }
+  }
+}

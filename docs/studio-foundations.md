@@ -2,7 +2,9 @@
 
 Stato del 31 dicembre 2026: fondazioni implementate sul riferimento funzionale di [STU-0](studio-functional-inventory.md). La [checklist](studio-migration-checklist.md) separa il lavoro concluso dalle successive migrazioni e dal collaudo NAS.
 
-## Cosa cambia ora
+Per la successiva integrazione nell’applicazione e i due nuovi simboli del tema vedere [navigazione e tema STU-2](studio-shell.md).
+
+## Cosa cambia in STU-1
 
 - `AppIcon` usa 70 SVG ufficiali Phosphor Duotone locali; gli alias esistenti, `size`, `className` e il fallback rimangono compatibili. Le pagine che già usano il componente ricevono le nuove icone.
 - Il default browser/app diventa il monogramma a tre tratti bianchi su petrolio `#087B77`, ricostruito dal riferimento allegato. Favicon SVG/ICO, PNG 16/32, Apple Touch 180 e manifest 192/512 derivano da un solo SVG.
