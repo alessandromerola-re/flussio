@@ -17,10 +17,10 @@ export function attachmentIconName(file) {
 
 // Ready for a page migration: leave its existing request/race handling,
 // single-file shortcut, download and preview logic in the established control.
-export function StudioMovementAttachments({ movement, emptyLabel = 'Nessun allegato' }) {
+export function StudioMovementAttachments({ movement, dialogHost, emptyLabel = 'Nessun allegato' }) {
   const count = Number(movement.attachment_count || movement.attachments_count || 0);
   return <span className="studio-attachments">
-    {count > 0 ? <MovementAttachmentsButton movement={movement} /> : <span className="studio-attachments__empty" aria-label={emptyLabel}>—</span>}
+    {count > 0 ? <MovementAttachmentsButton movement={movement} dialogHost={dialogHost} /> : <span className="studio-attachments__empty" aria-label={emptyLabel}>—</span>}
   </span>;
 }
 

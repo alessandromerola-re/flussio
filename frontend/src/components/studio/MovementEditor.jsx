@@ -36,7 +36,7 @@ function FileChoice({ file, setFile, maxMb, disabled, retry }) {
 }
 
 export default function MovementEditor({
-  movementModalOpen, closeMovementModal, handleSubmit, submitLoading, createdMovementId,
+  movementModalOpen, closeMovementModal, returnFocusRef, handleSubmit, submitLoading, createdMovementId,
   editingMovementId, preserveAllocations, editingAllocations, form, handleChange, handleTypeChange,
   accounts, contactSearch, handleContactSearch, setShowContactResults, handleAutocompleteKeyDown,
   contactResults, contactActiveIndex, setContactActiveIndex, handleSelectContact, showContactResults,
@@ -101,7 +101,7 @@ export default function MovementEditor({
     </StudioButton>}
   </>;
 
-  return <StudioModal isOpen onClose={closeMovementModal} dismissible={!locked}
+  return <StudioModal isOpen returnFocusRef={returnFocusRef} onClose={closeMovementModal} dismissible={!locked}
     title={editingMovementId ? `${t('buttons.edit')} #${editingMovementId}` : t('pages.movements.new')}
     closeLabel={i18n ? t('pages.movements.closeDialog') : undefined}
     className="movement-editor" actions={actions}>

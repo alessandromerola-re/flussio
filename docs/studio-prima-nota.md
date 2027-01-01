@@ -27,4 +27,13 @@ Il cambio tema conserva lo stato dei filtri e della compilazione. Le etichette s
 4. Provare zero, uno e più allegati, anteprima immagine/PDF, formato da scaricare, errore di rete, chiusura prima della risposta, inserimento e rimozione. In caso di caricamento fallito dopo il salvataggio, riprovare con lo stesso identificativo oppure concludere senza allegato.
 5. Con file di prova verificare anche importazione parziale e righe rifiutate. I test automatici simulano le chiamate. Il collaudo su 9809 con dati di prova, tastiera virtuale, Safari e file reali rimane distinto.
 
+## STU-7.1 · Rotazione e ritorno del focus
+
+Su 9809 usare TEST COLLAUDO e lasciare la generazione dei Ricorrenti disattivata. Verificare entrambi i versi tra 390 × 844 e 844 × 390, poi tra PC e mobile. Provare anche lo zoom attraversando la soglia CSS di 767 px.
+
+1. Filtrare la Prima nota e aprire la graffetta di un movimento con più file. Ruotare con la lista aperta e poi con una foto in anteprima. La finestra deve restare visibile con lo stesso file, senza ripetere la richiesta. Tab e Maiusc+Tab restano nella finestra attiva.
+2. Premere Esc per tornare alla foto nell’elenco e di nuovo Esc per chiudere. Verificare lo scorrimento della pagina, i filtri e il focus sulla graffetta visibile dello stesso movimento. Con un solo PDF basta una chiusura. Riprovare anche durante il caricamento e sul messaggio di errore.
+3. Aprire Nuovo movimento con Invio, compilare la descrizione e cambiare formato. Controllare la bozza, poi uscire senza salvare. Il focus deve tornare al comando Nuovo visibile. Ripetere dal dettaglio e dalla modifica della seconda riga. A formato invariato verificare il ritorno al pulsante esatto di apertura.
+4. Controllare anche Gestione utenti, sia con Esc sia con Chiudi. I test DOM simulano la visibilità delle due viste. La rotazione fisica e lo zoom del browser richiedono un collaudo separato.
+
 Test mirati in `frontend/test-dom/MovementsPage.test.jsx` e `frontend/test-dom/MovementEditor.test.jsx`. Da `frontend` eseguire `npm test` e `npm run build` per la verifica completa.

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import AppIcon from './AppIcon.jsx';
 import Modal from './Modal.jsx';
 import AttachmentPreviewModal from './AttachmentPreviewModal.jsx';
 
-export default function MovementAttachmentsButton({ movement }) {
+export default function MovementAttachmentsButton({ movement, dialogHost }) {
   const { t } = useTranslation();
   const count = Number(movement.attachment_count || movement.attachments_count || 0);
   const [open, setOpen] = useState(false);
@@ -22,7 +23,6 @@ export default function MovementAttachmentsButton({ movement }) {
     requestId.current += 1;
     setOpen(false);
     setPreview(null);
-    requestAnimationFrame(() => trigger.current?.focus());
   };
 
   const load = async () => {
@@ -69,13 +69,8 @@ export default function MovementAttachmentsButton({ movement }) {
 
   if (count <= 0) return null;
   const label = t('pages.movements.openAttachments', { count });
-  return <>
-    <button ref={trigger} type="button" className="attachment-indicator" title={label}
-      aria-label={`${label}: ${movement.description || t(`pages.movements.${movement.type}`)}`}
-      onClick={event => { event.stopPropagation(); load(); }}>
-      <AppIcon name="attachment" size={18} /><span>{count}</span>
-    </button>
-    <Modal isOpen={open} onClose={close} title={t('pages.movements.attachments')} className="movement-attachments-modal">
+  const dialogs = open && <>
+    <Modal isOpen returnFocusRef={trigger} onClose={close} title={t('pages.movements.attachments')} className="movement-attachments-modal">
       <h2>{t('pages.movements.attachments')}</h2>
       <p className="muted">{movement.description || t(`pages.movements.${movement.type}`)}</p>
       {loading && <p role="status">{t('common.loading')}</p>}
@@ -93,5 +88,15 @@ export default function MovementAttachmentsButton({ movement }) {
     <AttachmentPreviewModal isOpen={Boolean(preview)} attachment={preview}
       fetchPreviewBlob={attachment => api.downloadAttachment(attachment.id)} onDownload={download} downloadError={downloadError}
       onClose={() => { if (files.length === 1) close(); else setPreview(null); }} />
+  </>;
+
+  return <>
+    <button ref={trigger} type="button" className="attachment-indicator" title={label}
+      data-focus-peer={'attachments-' + movement.id}
+      aria-label={`${label}: ${movement.description || t(`pages.movements.${movement.type}`)}`}
+      onClick={event => { event.stopPropagation(); load(); }}>
+      <AppIcon name="attachment" size={18} /><span>{count}</span>
+    </button>
+    {open && dialogHost?.current ? createPortal(dialogs, dialogHost.current) : dialogs}
   </>;
 }
