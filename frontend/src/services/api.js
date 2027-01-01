@@ -254,7 +254,7 @@ export const api = {
   updateContact: (id, payload) => request(`/contacts/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteContact: (id) => request(`/contacts/${id}`, { method: 'DELETE' }),
   rentalPermissions: () => request('/rentals/permissions', {cache:'no-store'}),
-  getRentals: () => request('/rentals', { cache: 'no-store' }),
+  getRentals: signal => request('/rentals', { cache: 'no-store', signal }),
   getRentalDirectory: () => request('/rentals/directory', { cache: 'no-store' }),
   saveHandover: (id,payload) => request('/rentals/handovers'+(id ? '/'+id : ''), {
     method:id ? 'PUT' : 'POST',body:JSON.stringify(payload),

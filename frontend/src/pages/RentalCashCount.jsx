@@ -1,12 +1,11 @@
 import AppIcon from '../components/AppIcon.jsx';
-import { useState } from 'react';
 import { balance, euro } from '../utils/rentalReceipts.js';
 import { cashTotals } from '../utils/rentalReview.js';
 import { notes, coins, countCash } from '../utils/rentalCashCount.js';
 
 export function Denominations({label,expected,quantities,change,disabled=false}) {
   const {invalid,total}=countCash(quantities);
-  const difference=total===null ? null : total-expected;
+  const difference=total===null || expected===null ? null : total-expected;
   const kind=difference===null ? '' : difference===0 ? 'balanced' : difference<0 ? 'shortage' : 'surplus';
   return <div className="rent-denominations">
     {[[notes,'banknotes'],[coins,'coins']].map(([values,name])=>
@@ -34,8 +33,16 @@ export function Denominations({label,expected,quantities,change,disabled=false})
   </div>;
 }
 
-export default function RentalCashCount({label,name,entries,compact=false}) {
-  const [quantities,change]=useState({});
+export default function RentalCashCount({label,name,entries,compact=false,draft,setDraft}) {
+  // A reservation does not move cash. Keep the physical count, but never
+  // certify it against different contents of the till without a fresh count.
+  const contents=entries.map(r=>r.id+':'+balance(r)).sort().join('/');
+  const changed=draft && draft.contents!==contents;
+  const quantities=draft?.quantities || {};
+  function change(values) {
+    setDraft(Object.values(values).some(value=>value!=='')
+      ? {contents:draft?.contents ?? contents, quantities:values} : null);
+  }
   const {total,reserved,available}=cashTotals(entries);
   const deposits=entries.filter(r=>!r.pending && r.kind==='deposit').reduce((n,r)=>n+balance(r),0);
   return <section className={compact?'rent-till rent-till-compact':'rent-panel rent-till'} aria-label={label('tillCheck')+' · '+name}>
@@ -51,7 +58,8 @@ export default function RentalCashCount({label,name,entries,compact=false}) {
     <details>
       <summary>{label('countByValue')}</summary>
       <p className="rent-note">{compact && <b>{label('expectedCash')} · {euro(total)}. </b>}{label('countHint')}</p>
-      <Denominations {...{label,quantities,change}} expected={total}/>
+      {changed && <p className="rent-warning" role="status">{label('cashCountChanged')}</p>}
+      <Denominations {...{label,quantities,change}} expected={changed ? null : total}/>
     </details>
   </section>;
 }

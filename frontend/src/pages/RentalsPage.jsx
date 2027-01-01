@@ -23,6 +23,7 @@ import RentalRegister from './RentalRegister.jsx';
 import RentalContractEditor from './RentalContractEditor.jsx';
 import RentalPayment from './RentalPayment.jsx';
 import RentalReceipts, { ReceiptDialog } from './RentalReceipts.jsx';
+import useCashRefresh from './useCashRefresh.js';
 import '../styles/rentals.css';
 import { ArrearsReport, PeriodicReports } from './RentalReports.jsx';
 import RentalSettlements from './RentalSettlements.jsx';
@@ -139,6 +140,8 @@ export default function RentalsPage({brandLogoUrl}) {
     setOperation(cashHistory([entry],state===registry ? state.receipts : [...state.receipts,...(state.opening_funds || [])],state.operators)[0] || entry);
   }
   const financial = tab === 'receipts' || tab === 'cash';
+  const cashPaused = Boolean(payment || receipt || outflow || operation || editor || contractEditor || person);
+  const cashSync = useCashRefresh(tab === 'cash', cashPaused, raw, setRegistry);
   const showSettlements = tab==='statements' && registry?.can_adjust_month && registry?.owner_due;
   const collectible = positions.filter(p=>!p.review).map(p=>p.contract);
   const directoryAdmin = writable && registry?.directory_admin;
@@ -192,7 +195,9 @@ export default function RentalsPage({brandLogoUrl}) {
   }, [attempt]);
 
   useEffect(()=>{
-    if (!raw || raw.manage_cash || !raw.operator_id) return;
+    // The full cash read also includes current permissions. Keep checking
+    // permissions independently while an editor suspends that read.
+    if (!raw || raw.manage_cash || !raw.operator_id || (tab==='cash' && !cashPaused)) return;
     let stopped=false, checking=false;
     async function check() {
       if (checking || document.hidden) return;
@@ -222,7 +227,7 @@ export default function RentalsPage({brandLogoUrl}) {
       window.removeEventListener('focus',check);
       document.removeEventListener('visibilitychange',check);
     };
-  },[raw]);
+  },[raw,tab,cashPaused]);
 
   function switchTab(next, target='') {
     setShortcut(target);
@@ -322,7 +327,7 @@ export default function RentalsPage({brandLogoUrl}) {
         showSettlements && report==='periodicReport' ? <PeriodicReports {...{registry,label,owner,setOwner,inspect}} open={setReceipt}/> :
         showSettlements && report==='ownerPayouts' ? <RentalSettlements {...{registry,label,inspect,owner,setOwner,refreshConflict}} writable={canPost} editUnit={show}
           shortcut={shortcut} open={setReceipt} saved={recorded}/> :
-        financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut,collect }} writable={canPost} open={setReceipt}
+        financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut,collect,cashSync }} writable={canPost} open={setReceipt}
           spend={()=>setOutflow({kind:'expense'})}
           saved={(data,msg='operatorSaved')=>{setRegistry(data);setMessage(msg);}} /> : showList ? <div className="rent-panel">
           {can('finance') && <DirectoryScope {...{ isUnits, label }} rentals />}

@@ -51,7 +51,12 @@
 .rent-page .receipt-reversed strong, .rent-page .receipt-summary .receipt-void { color: var(--studio-danger); }
 .receipt-reversed strong small { text-decoration: line-through; }
 
-.rent-till-title { padding: 0 1rem .5rem; color: var(--studio-muted); font-weight: 650; }
+.rent-till-title {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  padding: 0 1rem .5rem; color: var(--studio-muted); font-weight: 650;
+}
+.rent-till-title > span { min-width: 0; overflow-wrap: anywhere; }
+.rent-till-title > button { min-height: 44px; margin-inline-start: auto; }
 .rent-cash-actions { margin-block: 1rem; }
 .rent-till { padding: 1rem; }
 .rent-till-compact { padding-block: 0 .4rem; }

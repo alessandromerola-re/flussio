@@ -2091,7 +2091,9 @@ it('reloads custody after a competing refund, discards the stale dialog and neve
   const fund={...slip,id:34,code:'SI-34',carry:true,kind:'deposit',cents:10000,balance_cents:10000,
     holder_id:5,movement_id:null,snapshot:{...slip.snapshot,source:'Blocco 12',lines:[]}};
   const state=openingState(null,{},{opening_funds:[fund],receipts:[],outflows:[],carryovers:[]});
-  api.getRentals.mockResolvedValueOnce(state).mockResolvedValueOnce({...state,opening_funds:[{...fund,balance_cents:0}]});
+  // Initial register, cash entry and finally the reload after the conflict.
+  api.getRentals.mockResolvedValueOnce(state).mockResolvedValueOnce(state)
+    .mockResolvedValueOnce({...state,opening_funds:[{...fund,balance_cents:0}]});
   api.rentalOutflow.mockRejectedValueOnce({code:'RENTAL_COMMITTED'});
   setup();
   fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
@@ -2103,7 +2105,7 @@ it('reloads custody after a competing refund, discards the stale dialog and neve
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(button(/Contanti in custodia.*0,00/).textContent).not.toContain('100,00');
   expect(api.rentalOutflow).toHaveBeenCalledTimes(1);
-  expect(api.getRentals).toHaveBeenCalledTimes(2);
+  expect(api.getRentals).toHaveBeenCalledTimes(3);
 });
 
 it('shows gross, cost, prior payment and net separately in the payout and printed copy',async()=>{
