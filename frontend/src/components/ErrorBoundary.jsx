@@ -1,44 +1,34 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
+import AppIcon from './AppIcon.jsx';
+import StudioButton from './studio/StudioButton.jsx';
+import StudioCard from './studio/StudioCard.jsx';
 
-class ErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false, message: '' };
-  }
+const assetLoadFailure = /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|loading (?:css )?chunk \S+ failed|chunkloaderror|unable to preload css/i;
 
-  static getDerivedStateFromError(error) {
-    return {
-      hasError: true,
-      message: error?.message || 'Unexpected application error',
-    };
-  }
-
-  componentDidCatch(error, info) {
-    console.error('Unhandled UI error:', error, info);
-  }
-
-  handleReload = () => {
-    window.location.reload();
-  };
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <main className="auth-container">
-          <section className="card" role="alert" aria-live="assertive">
-            <h1>Errore applicazione</h1>
-            <p className="muted">Si è verificato un errore inatteso nel frontend.</p>
-            <p className="error">{this.state.message}</p>
-            <button type="button" onClick={this.handleReload}>
-              Ricarica pagina
-            </button>
-          </section>
-        </main>
-      );
-    }
-
-    return this.props.children;
-  }
+function RecoveryPage({ assetError }) {
+  const { t } = useTranslation();
+  return <main className="studio-surface studio-recovery">
+    <StudioCard role="alert">
+      <AppIcon name={assetError ? 'arrows-clockwise' : 'warning'} size={36} />
+      <h1>{t(assetError ? 'errors.chunkTitle' : 'errors.uiTitle')}</h1>
+      <p>{t(assetError ? 'errors.chunkBody' : 'errors.uiBody')}</p>
+      <StudioButton variant="primary" icon="arrow-counter-clockwise" onClick={() => window.location.reload()}>
+        {t('buttons.reloadPage')}
+      </StudioButton>
+    </StudioCard>
+  </main>;
 }
 
-export default ErrorBoundary;
+export default class ErrorBoundary extends React.Component {
+  state = { hasError: false, assetError: false };
+
+  static getDerivedStateFromError(error) {
+    // Keep exception text and asset URLs out of the recovery screen.
+    return { hasError: true, assetError: assetLoadFailure.test(error?.name) || assetLoadFailure.test(error?.message) };
+  }
+
+  render() {
+    return this.state.hasError ? <RecoveryPage assetError={this.state.assetError} /> : this.props.children;
+  }
+}

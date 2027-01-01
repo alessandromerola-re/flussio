@@ -1,4 +1,4 @@
-/* Shared frame for the Studio financial pages. Leave rental and admin forms alone. */
+/* Shared layout for Studio financial and administration pages. */
 :is(html, body, #root):has(.studio-core) { min-width: 0; }
 .studio-core.studio-surface {
   --core-pad: clamp(14px, 1.55vw, 24px);

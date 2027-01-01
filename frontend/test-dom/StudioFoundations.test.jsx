@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { createInstance } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
+import enLabels from '../src/i18n/en.json';
 import AppIcon, { appIconAliases } from '../src/components/AppIcon.jsx';
 import {
   StudioButton, StudioField, StudioBadge, StudioCard, StudioModal,
@@ -105,6 +108,53 @@ describe('Studio wrappers reuse modal and attachment behaviour', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('localises the icon button and skips hidden, disabled and untabbable controls in both directions', async () => {
+    const i18n = createInstance();
+    await i18n.init({ lng: 'en', resources: { en: { translation: enLabels } }, keySeparator: false });
+    render(<I18nextProvider i18n={i18n}><StudioModal isOpen title="Details" onClose={vi.fn()}>
+      <button>Save</button>
+      <button tabIndex={-1}>Skip</button>
+      <div hidden><button>Hidden</button></div>
+      <fieldset disabled><input /></fieldset>
+      <input type="hidden" />
+    </StudioModal></I18nextProvider>);
+    const close = screen.getByRole('button', { name: 'Close dialog' });
+    expect(close.querySelector('svg[data-icon="x"][aria-hidden="true"]')).not.toBeNull();
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+  });
+
+  it('preserves child focus and the original opener when the parent closes first', () => {
+    function Dialogs({ parent = false, child = false }) {
+      return <>
+        <button>Apri</button>
+        <StudioModal isOpen={parent} title="Genitore" onClose={vi.fn()}><button>Dettaglio</button></StudioModal>
+        <StudioModal isOpen={child} title="Figlio" onClose={vi.fn()} closeLabel="Chiudi dettaglio">
+          <input aria-label="Nota" />
+        </StudioModal>
+      </>;
+    }
+    const overflow = document.body.style.overflow;
+    const { rerender } = render(<Dialogs />);
+    const opener = screen.getByRole('button', { name: 'Apri' });
+    opener.focus();
+    rerender(<Dialogs parent />);
+    screen.getByRole('button', { name: 'Dettaglio' }).focus();
+    rerender(<Dialogs parent child />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chiudi dettaglio' }));
+    const note = screen.getByLabelText('Nota');
+    note.focus();
+    rerender(<Dialogs child />);
+    expect(document.activeElement).toBe(note);
+    expect(document.body.style.overflow).toBe('hidden');
+    rerender(<Dialogs />);
+    expect(document.activeElement).toBe(opener);
+    expect(document.body.style.overflow).toBe(overflow);
   });
 
   it('disables the existing close button while a modal is non-dismissible', () => {

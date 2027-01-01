@@ -61,9 +61,14 @@ Per il confronto fra dispositivi e le prove a due operatori vedere [Immobiliare 
 - [ ] Morosità, rendiconti, quote storiche, liquidazioni, lordo/costi/versato/netto, aperture e riporti senza doppia entrata.
 - [ ] Revoca deleghe durante l'uso, profili operatore/amministratore/sola lettura e prova tra due persone.
 
-## STU-6/7 — completamento e rilascio
+## STU-6 — Amministrazione e rifiniture
 
-- [ ] Utenti, accessi aziendali, moduli/preview/versioni/storico e impostazioni completamente migrati.
+- [x] Adattate le aree Utenti, Moduli e Impostazioni ai componenti Studio e ai due temi.
+- [x] Aggiunti test DOM su filtri, accessi, storico, anteprime, finestre e recupero dopo errori di caricamento.
+- [ ] Eseguire le [prove di accettazione AD01–AD03](studio-amministrazione.md) su 9809.
+
+## STU-7 — collaudo e rilascio
+
 - [ ] IT/EN, zoom, tastiera, focus, touch, stati vuoti/errore, testi lunghi e stampa verificati.
 - [ ] Collaudo fisico Safari iPhone/iPad e browser supportati; cache favicon e aggiunta/aggiornamento Home verificati senza promettere sostituzione automatica universale.
 - [ ] Ambiente 9809 con dati di prova, confronto con release di riferimento e risultati documentati.

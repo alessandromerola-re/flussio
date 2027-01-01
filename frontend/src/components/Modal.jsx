@@ -1,13 +1,23 @@
 import { useEffect, useId, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import AppIcon from './AppIcon.jsx';
 
 const modalStack = [];
 let savedBodyOverflow = '';
 
-const focusableElements = (root) => [...(root?.querySelectorAll(
-  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-) || [])].filter((element) => !element.closest('[aria-hidden="true"]'));
+const focusableElements = (root) => [...root.querySelectorAll(
+  'button, input, select, textarea, a[href], summary, [tabindex]'
+)].filter((element) => element.tabIndex >= 0
+  && !element.matches(':disabled, input[type="hidden"]')
+  && !element.closest('[hidden], [inert], [aria-hidden="true"]')
+  && element.checkVisibility?.({ visibilityProperty: true }) !== false);
 
-const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di dialogo', closeOnOverlay = true, dismissible = true, closeLabel = 'Chiudi finestra', overlayClassName = '' }) => {
+function focusDialog(dialog) {
+  if (!dialog.contains(document.activeElement)) (focusableElements(dialog)[0] || dialog).focus();
+}
+
+const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di dialogo', closeOnOverlay = true, dismissible = true, closeLabel, overlayClassName = '' }) => {
+  const { t, i18n } = useTranslation();
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
   const dismissibleRef = useRef(dismissible);
@@ -17,14 +27,18 @@ const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    const entry = { dialog: dialogRef, previousFocus: document.activeElement };
+    const dialog = dialogRef.current;
+    const entry = { dialog, previousFocus: document.activeElement };
     modalStack.push(entry);
     if (modalStack.length === 1) {
       savedBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
     }
-    modalStack.slice(0, -1).forEach((item) => item.dialog.current?.setAttribute('aria-hidden', 'true'));
-    requestAnimationFrame(() => (focusableElements(dialogRef.current)[0] || dialogRef.current)?.focus());
+    // Move focus before hiding its old container, without leaving a pending frame.
+    focusDialog(dialog);
+    modalStack.slice(0, -1).forEach((item) => {
+      if (!item.dialog.contains(dialog)) item.dialog.setAttribute('aria-hidden', 'true');
+    });
 
     const onKeyDown = (event) => {
       if (modalStack.at(-1) !== entry) return;
@@ -34,36 +48,47 @@ const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di
         return;
       }
       if (event.key !== 'Tab') return;
-      const items = focusableElements(dialogRef.current);
-      if (!items.length) { event.preventDefault(); dialogRef.current?.focus(); return; }
-      const first = items[0];
-      const last = items.at(-1);
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
-        event.preventDefault(); last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault(); first.focus();
+      const items = focusableElements(dialog);
+      const edge = event.shiftKey ? items[0] : items.at(-1);
+      if (!items.includes(document.activeElement) || document.activeElement === edge) {
+        event.preventDefault();
+        const target = event.shiftKey ? items.at(-1) : items[0];
+        (target || dialog).focus();
       }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       const index = modalStack.indexOf(entry);
-      if (index >= 0) modalStack.splice(index, 1);
-      const top = modalStack.at(-1);
-      top?.dialog.current?.removeAttribute('aria-hidden');
-      if (!modalStack.length) document.body.style.overflow = savedBodyOverflow;
-      entry.previousFocus?.focus?.();
+      if (index < 0) return;
+      const above = modalStack[index + 1];
+      modalStack.splice(index, 1);
+      if (above) {
+        // A parent closed first. Keep focus in its child and pass on the opener.
+        above.previousFocus = entry.previousFocus;
+        return;
+      }
+      const top = modalStack.at(-1)?.dialog;
+      top?.removeAttribute('aria-hidden');
+      if (!top) document.body.style.overflow = savedBodyOverflow;
+      if (entry.previousFocus?.isConnected && (!top || top.contains(entry.previousFocus))) {
+        entry.previousFocus.focus?.();
+      }
+      if (top?.isConnected) focusDialog(top);
     };
   }, [isOpen]);
 
   if (!isOpen) return null;
+  const dismissLabel = closeLabel || (i18n?.isInitialized ? t('pages.movements.closeDialog') : 'Chiudi finestra');
   return (
     <div className={('modal ' + overlayClassName).trim()} onMouseDown={(event) => {
-      if (event.target === event.currentTarget && closeOnOverlay && dismissible && modalStack.at(-1)?.dialog === dialogRef) onClose?.();
+      if (event.target === event.currentTarget && closeOnOverlay && dismissible && modalStack.at(-1)?.dialog === dialogRef.current) onClose?.();
     }}>
       <div ref={dialogRef} tabIndex={-1} className={`modal-content ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <span id={titleId} className="sr-only">{title}</span>
-        <button type="button" className="modal-close" aria-label={closeLabel} onClick={onClose} disabled={!dismissible}>×</button>
+        <button type="button" className="modal-close" aria-label={dismissLabel} onClick={onClose} disabled={!dismissible}>
+          <AppIcon name="close" />
+        </button>
         {children}
       </div>
     </div>

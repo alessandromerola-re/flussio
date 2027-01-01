@@ -1,0 +1,137 @@
+.studio-users .access-directory > .studio-card__body { padding: 0; }
+.access-directory {
+  container: directory / inline-size;
+  --access-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .94fr) 265px;
+}
+.access-tools, .access-options, .access-toggle, .access-identity, .access-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.access-tools {
+  padding: var(--core-pad) var(--core-pad) 0;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.access-search { flex: 1 1 240px; position: relative; min-width: 0; }
+.access-search > .app-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--studio-muted);
+}
+.studio-users .access-search input[type="search"] { padding-left: 43px; min-height: 46px; margin: 0; }
+.access-tools .studio-field { flex: 0 1 252px; }
+.access-count { color: var(--studio-muted); font-weight: 600; font-size: 14px; }
+.access-hint {
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px var(--core-pad) var(--core-pad);
+  color: var(--studio-muted);
+  font-size: 14px;
+}
+.access-hint .app-icon { color: var(--studio-brand-strong); }
+.access-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 36px var(--core-pad);
+  border-top: 1px solid var(--studio-line);
+  text-align: center;
+}
+.access-empty .app-icon { color: var(--studio-brand); }
+.access-columns, .access-entry {
+  display: grid;
+  grid-template-columns: var(--access-columns);
+  gap: 18px;
+  align-items: center;
+  border-top: 1px solid var(--studio-line);
+  padding: 16px var(--core-pad);
+}
+.access-columns {
+  padding-block: 12px;
+  background: var(--studio-surface-soft);
+  color: var(--studio-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.access-columns :last-child { text-align: center; }
+.access-list { margin: 0; padding: 0; list-style: none; }
+.access-entry { font-size: 15px; }
+.access-entry > *, .access-identity strong { min-width: 0; }
+.access-identity .app-icon { color: var(--studio-brand); }
+.access-identity strong { overflow-wrap: anywhere; }
+.access-entry:focus-within { background: var(--studio-hover); }
+.access-role, .access-status { display: grid; justify-items: start; gap: 6px; }
+.access-role small { color: var(--studio-muted); font-size: 14px; line-height: 1.45; }
+.access-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.studio-users .access-actions .studio-button { padding-inline: 8px; gap: 6px; }
+.access-actions > :nth-child(3) { grid-column: 1 / -1; }
+.access-form { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.access-form > * { min-width: 0; }
+.access-form > p { margin: 0; }
+.access-credentials {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+}
+.access-toggle { min-height: 44px; cursor: pointer; }
+.access-global {
+  background: var(--studio-brand-soft);
+  border-radius: var(--studio-radius-control);
+  padding: 10px 12px;
+}
+.access-membership {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--studio-line);
+  border-radius: var(--studio-radius);
+  padding: 16px;
+}
+.access-options {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--studio-line);
+  padding-top: 10px;
+}
+@container directory (max-width: 990px) {
+  .access-columns { display: none; }
+  .access-entry {
+    grid-template-columns: minmax(0, 1fr) minmax(215px, .7fr);
+    grid-template-areas: "email status" "role controls";
+    gap: 10px 20px;
+  }
+  .access-identity { grid-area: email; }
+  .access-role { grid-area: role; align-self: start; padding-left: 40px; }
+  .access-status { grid-area: status; }
+  .access-actions { grid-area: controls; }
+}
+@container directory (max-width: 660px) {
+  .access-tools .studio-field, .access-search { flex-basis: 100%; }
+  .access-entry {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "email" "role" "status" "controls";
+    gap: 12px;
+  }
+  .access-role { padding-left: 0; }
+  .access-status { display: flex; flex-wrap: wrap; }
+  .access-tools { justify-content: space-between; gap: 9px; }
+}
+@container directory (max-width: 305px) {
+  .access-actions { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .studio-users .access-directory { container-type: normal; }
+  .studio-users :is(.access-actions, .access-tools, .access-columns, .access-hint, .access-reset) { display: none; }
+  .studio-users .access-entry {
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    grid-template-areas: none;
+    padding: 8pt;
+    font-size: 10pt;
+  }
+}
