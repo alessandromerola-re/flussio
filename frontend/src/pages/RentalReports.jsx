@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { partyName, unitLocation } from './RentalForms.jsx';
@@ -77,6 +78,7 @@ export function ArrearsReport({registry,positions,label,owner,setOwner,openContr
         </span>
         <span>{label('sinceMonth')} {monthLabel(lines[0].month)}<small>{lines.length} {label('periods')}</small></span>
         <b>{euro(cents)}</b>
+        <AppIcon name="chevron" size={18} />
       </summary>
       <div className="rent-instalments">{lines.map(line=><span key={line.month}>
         {monthLabel(line.month)} · {euro(line.cents)}
@@ -145,11 +147,12 @@ export function PeriodicReports({registry,label,owner,setOwner,open,inspect}) {
         <summary>
           <span><strong>{name(group)}</strong><AccountTotals {...{group,label}}/></span>
           <b>{label('toPay')} {euro(group.cents)}</b>
+          <AppIcon name="chevron" size={18} />
         </summary>
-        <button type="button" className="ghost" onClick={()=>print(group)}>{label('printStatement')}</button>
+        <button type="button" className="ghost" onClick={()=>print(group)}><AppIcon name="printer" size={18} /> {label('printStatement')}</button>
         <StatementLines {...{group,label,open,inspect}}/>
       </details>)}
-    {printing && createPortal(<div className="rent-print-sheet" aria-hidden="true">
+    {printing && createPortal(<div className="rent-print-sheet studio-surface" aria-hidden="true">
       <article className="rent-report-paper">
         <small>{registry.company_name} · {asOf}</small>
         <h2>{label('periodicReport')} · {name(printing)}</h2>

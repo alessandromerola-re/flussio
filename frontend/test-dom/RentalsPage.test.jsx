@@ -420,6 +420,44 @@ const slip = {id:9,code:'2026-ABCD23FGH7',issued_on:'2026-12-19',internal_number
   snapshot:{company:'Locazioni test',unit:'Box 12',tenant:'Prova SRL',account:'Cassa principale',
     lines:[{month:'2024-06',cents:6000},{month:'2024-07',cents:6000}]}};
 
+it('opens a twelve-month card on phones and keeps the selected view when the viewport changes', async () => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query === '(max-width: 700px)' }));
+  try {
+    api.getRentals.mockResolvedValueOnce(finance);
+    setup();
+    const card = await screen.findByRole('button', { name: 'Scheda box' });
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelectorAll('.ledger-tiles .ledger-month')).toHaveLength(12);
+    const totals = button('Totali del registro');
+    expect(totals.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(totals);
+    expect(totals.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(totals.getAttribute('aria-controls')).querySelectorAll('button')).toHaveLength(4);
+    expect(button('Registra incasso').querySelector('[data-icon="hand-coins"]')).toBeTruthy();
+    fireEvent.click(button('Griglia annuale'));
+    fireEvent(window, new Event('resize'));
+    expect(card.getAttribute('aria-pressed')).toBe('false');
+    expect(document.querySelectorAll('.annual-rents thead th')).toHaveLength(14);
+    fireEvent.click(card);
+    expect(document.querySelectorAll('.ledger-tiles .ledger-month')).toHaveLength(12);
+    expect(api.collectRent).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps section labels accessible and hides manager and collection actions in the read-only register', async () => {
+  api.getRentals.mockResolvedValueOnce(finance);
+  setup({ role: 'viewer' });
+  const sections = within(await screen.findByRole('group', { name: 'Locazioni' }));
+  const items = sections.getAllByRole('button');
+  expect(items).toHaveLength(8);
+  expect(items.every(item => item.querySelector('svg[aria-hidden="true"]'))).toBe(true);
+  expect(sections.queryByRole('button', { name: 'Cruscotto' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Registra incasso' })).toBeNull();
+  expect(button('Griglia annuale').getAttribute('aria-pressed')).toBe('true');
+});
+
 it('collects older months once after review and hides the private counter on the client copy',async()=>{
   api.getRentals.mockResolvedValueOnce(finance);
   api.collectRent.mockResolvedValueOnce({...finance,receipt_id:9,receipts:[slip]});
@@ -431,7 +469,10 @@ it('collects older months once after review and hides the private counter on the
   fireEvent.click(modal.getByRole('button',{name:'Selezione manuale'}));
   expect(modal.getByRole('button',{name:/^06\/2024/}).getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(modal.getByRole('button',{name:/^07\/2024/}));
+  const steps = document.querySelectorAll('.rent-pay-steps li');
+  expect(steps[0].getAttribute('aria-current')).toBe('step');
   fireEvent.click(button(/Riepilogo · 120/));
+  expect(steps[1].getAttribute('aria-current')).toBe('step');
   expect(api.collectRent).not.toHaveBeenCalled();
   fireEvent.click(button(/Conferma incasso · 120/));
   await screen.findByText(/Ricevuta · 2026-ABCD/, { selector:'.rent-modal h2' });
@@ -1355,7 +1396,9 @@ it('keeps the filtered lease, annual forecast and live balance when switching la
   fireEvent.click(button('Scheda box'));
   expect(document.querySelectorAll('.ledger-tiles .ledger-month')).toHaveLength(12);
   expect(button(/^Rossi Ada · 12\/2026/).textContent).toMatch(/dicembre.*70,00.*Mese corrente/i);
-  expect(button(/^Rossi Ada · 11\/2026/).textContent).toContain('! Scaduto');
+  const overdue = button(/^Rossi Ada · 11\/2026.*Scaduto/);
+  expect(overdue.querySelector('.ledger-state').textContent.trim()).toBe('Scaduto');
+  expect(overdue.querySelector('.ledger-state svg[data-icon="warning"][aria-hidden="true"]')).toBeTruthy();
   expect(figures()).toEqual(['70,00','770,00','70,00','910,00']);
   fireEvent.click(button(/Incassa sul contratto.*Rossi Ada/));
   const payment=within(screen.getByRole('dialog'));

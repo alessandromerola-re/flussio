@@ -48,7 +48,7 @@ function QuickMonths({open,arrears,chosen,choose,manual,toggleManual,label}) {
     return <button type="button" className={secondary ? 'rent-text' : undefined} aria-pressed={active}
       disabled={lines.length>maxMonths || sum>maxCents} onClick={()=>choose(lines)}>
       <span>{label(key)}</span>{' '}
-      <strong>{active && <span aria-hidden="true">✓ </span>}{euro(sum)}</strong>
+      <strong>{active && <AppIcon name="check-circle" size={17} />}{euro(sum)}</strong>
     </button>;
   }
   const overLimit = open.length>maxMonths || totalCents(open)>maxCents;
@@ -168,7 +168,15 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
 
   return <Modal isOpen title={label('collect')} className="rent-modal rent-pay" onClose={close}
     dismissible={!busy} closeOnOverlay={false}>
-    <h2>{label(confirm ? 'reviewPayment' : 'collect')}</h2>
+    <h2><AppIcon name="hand-coins" size={24} /> {label(confirm ? 'reviewPayment' : 'collect')}</h2>
+    <ol className="rent-pay-steps" aria-label={label('collect')}>
+      <li aria-current={!confirm ? 'step' : undefined}>
+        <span>{confirm ? <AppIcon name="check" size={16} /> : 1}</span> {label('paymentSelection')}
+      </li>
+      <li aria-current={confirm ? 'step' : undefined}>
+        <span>2</span> {label('paymentReview')}
+      </li>
+    </ol>
     <div className="rent-pay-content" key={confirm ? 'review' : 'selection'}>
       <div className="lease-title rent-pay-identity">
         <LeaseStatus contract={contract} today={today} label={label}/>
@@ -216,7 +224,7 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
               {yearOptions(contract,year,index).map((line,i)=><button type="button" key={line.month}
                 aria-pressed={selected(line)} disabled={!line.available} onClick={()=>toggle(line)}
                 aria-label={monthLabel(line.month)+' · '+(line.mark ? label(line.mark) : line.paid ? label('paid') : line.cents==null?'—':euro(line.cents))}>
-                <span>{monthName.format(new Date(year,i,1))} {selected(line) && '✓'}</span>
+                <span>{monthName.format(new Date(year,i,1))} {selected(line) && <AppIcon name="check-circle" size={16} />}</span>
                 <strong>{line.mark ? label(line.mark) : line.paid ? label('paid') : line.cents==null ? '—' : euro(line.cents)}</strong>
               </button>)}
             </div>
@@ -236,6 +244,7 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
         <p>{label('collectedOn')} {dayLabel(today)} · {label('method_'+account.type)} · {account.name}</p>
         {deposit ? <p>{label('depositSeparate')}</p> : <div className="payment-lines">{chosen.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>}
         {!deposit && gaps.length>0 && <div role="alert" className="rent-gap">
+          <AppIcon name="warning" size={20} />
           {prior.length>0 && <strong>{label('olderWarning')}</strong>}
           <p><b>{label('stillOpen')}</b></p>
           <p>{gaps.length===1 ? describe(gaps[0]) : periods(gaps)}</p>
@@ -247,7 +256,7 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
               setKeepGaps(false);
             }}>{gaps.length===1 ? label('addMonth')+' '+describe(gaps[0]) : label('fillGaps')}</button>}
             <button className="rent-text" aria-pressed={keepGaps} disabled={busy || !!error} onClick={()=>setKeepGaps(true)}>
-              {keepGaps ? '✓ ' : ''}{label('keepSelection')}
+              {keepGaps && <AppIcon name="check-circle" size={18} />} {label('keepSelection')}
             </button>
           </div>
         </div>}
@@ -265,6 +274,7 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
         {label(confirm && !error ? 'backPayment' : 'cancel')}</button>
       <button key={String(confirm)} type="button" className="rent-primary" onClick={submit}
         disabled={busy || !account || invalid || (confirm && !deposit && gaps.length>0 && !keepGaps) || (!!error && error!=='verifyReceipt')}>
+        <AppIcon name={confirm ? 'check-circle' : 'arrow-right'} size={19} />
         {label(confirm ? 'confirmPayment' : 'continuePayment')} · {euro(cents)}
       </button>
     </div>
@@ -287,7 +297,7 @@ export default function RentalPayment({ registry, positions, initial, label, clo
   // Never fall back to a partial match if an exact unit has no eligible lease.
   const results = filtered.filter(p=>!p.review);
   return <Modal isOpen title={label('collect')} className="rent-modal" onClose={close}>
-    <h2>{label('collect')}</h2>
+    <h2><AppIcon name="hand-coins" size={24} /> {label('collect')}</h2>
     {!!scope.length && <div className="rent-line">
       <span className="rent-note">{label('registerFilters')} · {scope.join(' · ')}</span>
       <button className="rent-text" type="button" onClick={()=>setFilters({search})}>{label('clearRegisterFilters')}</button>

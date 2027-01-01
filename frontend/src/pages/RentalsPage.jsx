@@ -9,6 +9,8 @@ import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import AppIcon from '../components/AppIcon.jsx';
 import { PartyEditor, UnitEditor } from './RentalForms.jsx';
 import { useLocation, useNavigate } from 'react-router-dom';
+import StudioButton from '../components/studio/StudioButton.jsx';
+import RentalSections from './RentalSections.jsx';
 import { rentalPaths, rentalSection } from '../utils/rentalPaths.js';
 import { balances } from '../utils/rentalBalances.js';
 import { cashHistory } from '../utils/rentalReview.js';
@@ -31,8 +33,7 @@ import '../styles/rentalSettlements.css';
 import '../styles/rentalOverview.css';
 import '../styles/rentalLedger.css';
 import '../styles/rentalDashboard.css';
-
-const sections = Object.keys(rentalPaths);
+import '../styles/studio-rentals.css';
 
 function RentalList({ registry, isUnits, search, filter, open, label, vacancy, other, setOther }) {
   const { parties, units } = registry;
@@ -87,7 +88,8 @@ export default function RentalsPage({brandLogoUrl}) {
   const [park,setPark] = useState('');
   const [building,setBuilding] = useState('');
   const [semester,setSemester] = useState('');
-  const [byUnit,setByUnit] = useState(false);
+  // Pick a starting view once. Resizing must not reset a user's choice or filters.
+  const [byUnit,setByUnit] = useState(() => Boolean(window.matchMedia?.('(max-width: 700px)')?.matches));
   const [selectedRow,setSelectedRow] = useState('');
   const [balanceFilter,setBalanceFilter] = useState('');
   const [search, setQuery] = useState('');
@@ -150,7 +152,7 @@ export default function RentalsPage({brandLogoUrl}) {
     active: onlyFree && (tab === 'register' || tab === 'units'),
     reset: () => setOnlyFree(false),
     toggle: registry?.today && <button type="button" className="rent-vacancy" aria-pressed={onlyFree}
-      onClick={()=>{setOther(false); setOnlyFree(value=>!value);}}>{label('onlyFree')} ({monthLabel(registry.today)})</button>,
+      onClick={()=>{setOther(false); setOnlyFree(value=>!value);}}><AppIcon name="door-open" size={18} /> {label('onlyFree')} ({monthLabel(registry.today)})</button>,
     badge: unit => onlyFree && free.has(unit.property_id) && <small className="rent-free">
       {label('freeMonth')} {monthLabel(registry.today)}
       {free.get(unit.property_id) && ' / '+label('leasedFrom')+' '+monthLabel(free.get(unit.property_id))}
@@ -272,51 +274,45 @@ export default function RentalsPage({brandLogoUrl}) {
   }
   const Editor = isUnits && !person ? UnitEditor : PartyEditor;
   const collect = canCollect ? setPayment : null;
-  return <div className={'rent-page'+(wide?' rent-wide-register':'')}>
+  return <div className={'studio-surface studio-rentals rent-page'+(wide?' rent-wide-register':'')}>
     <header className="rent-head">
       <div>
-        <div className="rent-eyebrow">{label('realEstate')}
+        <div className="rent-eyebrow"><AppIcon name="rentals" size={18} /> {label('realEstate')}
           {registry?.company_name && <span className="rent-company"> · {registry.company_name}</span>}
         </div>
         <div className="rent-line">
           <h1>{label('title')}</h1>
           <button type="button" className="ghost rent-menu-toggle" aria-expanded={!wide} onClick={()=>setWide(!wide)}>
-            {label(wide?'showMenu':'hideMenu')}
+            <AppIcon name="menu" size={18} /> {label(wide?'showMenu':'hideMenu')}
           </button>
         </div>
       </div>
       {registry && manageContracts && tab === 'contracts' && (registry.units.some(u => u.is_active !== false) ?
-        <button className="rent-primary" type="button" onClick={() => openContract({})}>
-          <span aria-hidden="true">＋</span> {label('newContract')}
-        </button> :
-        directoryAdmin && <button className="rent-primary" type="button" onClick={() => show({})}>{label('newUnit')}</button>)}
+        <StudioButton variant="primary" icon="plus" onClick={() => openContract({})}>{label('newContract')}</StudioButton> :
+        directoryAdmin && <StudioButton variant="primary" icon="plus" onClick={() => show({})}>{label('newUnit')}</StudioButton>)}
       {canCollect && (tab==='register' || tab==='receipts') &&
-        <button type="button" className="rent-primary" onClick={()=>setPayment(tab==='register'
-          ? {year, filters:{search,park,building,owner,other,balanceFilter,free:onlyFree ? free : null}} : {})}>{label('collect')}</button>}
-      {registry && (directoryAdmin || (tab==='parties' && manageContracts)) && (showList || (tab === 'register' && !canCollect)) && <button className="rent-primary" type="button" onClick={() => show({})}>
-        <span aria-hidden="true">＋</span> {label(isUnits ? 'newUnit' : 'newParty')}
-      </button>}
+        <StudioButton variant="primary" icon="hand-coins" onClick={()=>setPayment(tab==='register'
+          ? {year, filters:{search,park,building,owner,other,balanceFilter,free:onlyFree ? free : null}} : {})}>{label('collect')}</StudioButton>}
+      {registry && (directoryAdmin || (tab==='parties' && manageContracts)) && (showList || (tab === 'register' && !canCollect)) && <StudioButton variant="primary" icon="plus" onClick={() => show({})}>
+        {label(isUnits ? 'newUnit' : 'newParty')}
+      </StudioButton>}
     </header>
-    {loadError ? <div role="alert">{label('loadError')} <button type="button" onClick={() => setAttempt(n => n + 1)}>{label('retry')}</button></div>
+    {loadError ? <div className="rent-warning" role="alert"><AppIcon name="warning" size={18} /> {label('loadError')} <button type="button" onClick={() => setAttempt(n => n + 1)}>{label('retry')}</button></div>
       : !registry ? <p role="status">{label('loading')}</p> : <>
-        <div className="rent-tabs rent-sections" role="group" aria-label={label('title')}>
-          {sections.filter(key=>key!=='overview' || manager).map(key => <button key={key} type="button" aria-pressed={tab === key}
-            onClick={() => switchTab(key)}>
-            {label(key)}
-            {['units','parties'].includes(key) && <span>{registry[key].length}</span>}
-          </button>)}
-        </div>
-        {!writable && <p className="rent-note">{label('readOnly')}</p>}
+        <RentalSections {...{tab, manager, registry, label, switchTab}} />
+        {!writable && <p className="rent-note rent-readonly"><AppIcon name="lock-key" size={18} /> {label('readOnly')}</p>}
         {message && (message.startsWith('paymentConflict')
           ? <p role="alert" className="rent-warning">{label(message)} {label('paymentRefreshed')}</p>
           : message.startsWith('RENTAL_')
           ? <p role="alert" className="rent-warning">{label(message)} {label('outRefreshed')}</p>
-          : <p role="status" className="rent-saved">{label(message)}</p>)}
+          : <p role="status" className="rent-saved"><AppIcon name="check-circle" size={18} /> {label(message)}</p>)}
         {tab==='register' && manager &&
           <ManagerOverview {...{registry,label}} navigate={switchTab}/>}
         {showSettlements && <div className="rent-tabs rent-payment-kind">
           {['forecast','ownerPayouts','arrearsReport','periodicReport'].map(key =>
-            <button type="button" key={key} aria-pressed={report===key} onClick={()=>setReport(key)}>{label(key)}</button>)}
+            <button type="button" key={key} aria-pressed={report===key} onClick={()=>setReport(key)}>
+              <AppIcon name={{forecast:'chart-line-up', ownerPayouts:'hand-coins', arrearsReport:'warning', periodicReport:'reports'}[key]} size={18} />
+              {label(key)}</button>)}
         </div>}
         {tab==='overview' && manager ? <RentalDashboard {...{registry,positions,label,openContract,inspect}}
           navigate={switchTab} openUnit={show} openReceipt={setReceipt}

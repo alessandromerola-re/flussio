@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
@@ -190,7 +191,7 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
               {tenants.map(p => <option key={p.id} value={p.id}>{partyName(p)} · {p.tax_id || p.vat_number || '#' + p.id}</option>)}
             </select>
           </label>
-          <button type="button" className="rent-text" onClick={() => setAdding(true)}>＋ {label('newTenant')}</button>
+          <button type="button" className="rent-text" onClick={() => setAdding(true)}><AppIcon name="plus" size={18} /> {label('newTenant')}</button>
         </div>
         {field('start_date', { ...dateProps, required:true, min:'1900-01-01' })}
         {endField}

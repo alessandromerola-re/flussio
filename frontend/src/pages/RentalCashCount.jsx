@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { balance, euro } from '../utils/rentalReceipts.js';
 import { cashTotals } from '../utils/rentalReview.js';
@@ -39,7 +40,7 @@ export default function RentalCashCount({label,name,entries,compact=false}) {
   const deposits=entries.filter(r=>!r.pending && r.kind==='deposit').reduce((n,r)=>n+balance(r),0);
   return <section className={compact?'rent-till rent-till-compact':'rent-panel rent-till'} aria-label={label('tillCheck')+' · '+name}>
     <div className="rent-line">
-      {!compact && <h3>{label('tillCheck')} · {name}</h3>}
+      {!compact && <h3><AppIcon name="cash-register" size={20} /> {label('tillCheck')} · {name}</h3>}
       {deposits>0 && <small>{label('protectedDeposits')} · {euro(deposits)}</small>}
     </div>
     {!compact && <dl>

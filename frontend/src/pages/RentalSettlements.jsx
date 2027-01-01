@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { Operations, ShareLines, useOutflow } from './RentalOutflows.jsx';
 import { partyName } from './RentalForms.jsx';
@@ -16,7 +17,7 @@ function Payout({group,registry,label,open,close,saved,writable,refreshConflict}
   const post = () => submit({kind:'payout',owner_id:group.owner_id,cents,reason:note,
     selections:rows.map(({receipt_id,lines})=>({receipt_id,lines}))});
   return <Modal isOpen title={label('payoutTitle')} className="rent-modal" onClose={close} dismissible={!busy} closeOnOverlay={false}>
-    <h2>{label('payoutTitle')}</h2>
+    <h2><AppIcon name="hand-coins" size={24} /> {label('payoutTitle')}</h2>
     <div className="lease-title">
       <strong>{group.owner}</strong>
       <span>{group.account} · {label('remaining')} {euro(totalCents(group.rows))}</span>
@@ -45,7 +46,7 @@ function Payout({group,registry,label,open,close,saved,writable,refreshConflict}
       <button className="ghost" disabled={busy} onClick={review && !error ? ()=>setReview(false) : close}>
         {label(review && !error?'backPayment':'close')}</button>
       {writable && <button key={String(review)} className="rent-primary" disabled={busy || !cents || !!error || rows.length>500 || cents>999999999999}
-        onClick={review ? post : ()=>setReview(true)}>{label(review?'confirm_payout':'continuePayment')} · {euro(cents)}</button>}
+        onClick={review ? post : ()=>setReview(true)}><AppIcon name={review ? 'check-circle' : 'arrow-right'} size={18} /> {label(review?'confirm_payout':'continuePayment')} · {euro(cents)}</button>}
     </div>
   </Modal>;
 }
@@ -118,7 +119,7 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
       {!groups.size && <div className="rent-empty">{label('noPayouts')}</div>}
       {[...groups.values()].map(g=><button type="button" key={g.key} className="payment-option"
         onClick={()=>setSelected(g)}>
-        <strong>{g.owner} · {euro(totalCents(g.rows))} ›</strong>
+        <strong>{g.owner} · {euro(totalCents(g.rows))} <AppIcon name="caret-right" size={16} /></strong>
         <small>{g.account} · {g.rows.length} {label(cashCountLabel(g.rows.length,g.rows.some(r=>receipts.get(r.receipt_id)?.carry)))}</small>
       </button>)}
     </div>

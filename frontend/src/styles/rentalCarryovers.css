@@ -5,9 +5,9 @@
 .carry-panel .rent-tools > button { min-height: 44px; }
 .carry-panel .opening-row small { overflow-wrap: anywhere; }
 .carry-summary, .carry-report { overflow-wrap: anywhere; padding: 1rem; }
-.carry-summary { background: #f5f8fc; border: 1px solid #dce5f2; border-radius: .75rem; margin-bottom: 1rem; }
+.carry-summary { background: var(--studio-surface-soft); border: 1px solid var(--studio-line); border-radius: .75rem; margin-bottom: 1rem; }
 .carry-summary p, .carry-report p { margin: .4rem 0; line-height: 1.4; }
-.carry-summary > strong, .carry-report > h3 { color: #183c7a; }
+.carry-summary > strong, .carry-report > h3 { color: var(--studio-brand-strong); }
 .carry-report h3 { margin: 1rem 0 .4rem; }
 .opening-controls > label { margin: .65rem 0; }
 .opening-sheet .modal-actions { flex-wrap: wrap; }

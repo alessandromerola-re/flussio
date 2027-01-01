@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../services/api.js';
@@ -144,7 +145,7 @@ function Editor({row,registry,positions,label,canPost,close,saved,openReceipt}) 
   const editing=stage==='edit';
   return <Modal isOpen title={label('carryTitle')} className="rent-modal opening-sheet" onClose={close}
     dismissible={!busy} closeOnOverlay={false}>
-    <h2>{label(row?'carryTitle':'carryNew')}</h2>
+    <h2><AppIcon name="stack" size={24} /> {label(row?'carryTitle':'carryNew')}</h2>
     {editing ? <fieldset className="opening-controls" disabled={busy}>
       <label>{label('carryContract')}
         <select disabled={!!row} value={id} onChange={e=>{setId(Number(e.target.value));set(fields());setError('');}}>
@@ -221,7 +222,7 @@ function Editor({row,registry,positions,label,canPost,close,saved,openReceipt}) 
     {error && <p role="alert" className="rent-warning">{label(error)}</p>}
     <div className="modal-actions">
       <button className="ghost" disabled={busy} onClick={close}>{label('close')}</button>
-      {editing ? <button className="rent-primary" disabled={busy || invalid} onClick={()=>submit('draft')}>{label('openingSave')}</button>
+      {editing ? <button className="rent-primary" disabled={busy || invalid} onClick={()=>submit('draft')}><AppIcon name="floppy-disk" size={18} /> {label('openingSave')}</button>
         : stage==='view' ? <>
           {manager && row.status!=='cancelled' && <button className="rent-text" onClick={()=>setStage('cancel')}>{label('carryCancel')}</button>}
           {row.status==='draft' && (manager || (canPost && registry.can_collect && registry.operator_id===row.actor_id)) &&
@@ -287,12 +288,12 @@ export default function RentalCarryovers({positions,registry,label,canPost,setRe
       {registry.can_adjust_month && <button className="ghost" onClick={()=>setReport(!report)}>
         {label(report?'close':'carryReport')}</button>}
       {canPost && (registry.can_collect || registry.can_adjust_month) &&
-        <button className="rent-primary" onClick={()=>{setReport(false);setDialog({key:'new'});}}>＋ {label('carryNew')}</button>}
+        <button className="rent-primary" onClick={()=>{setReport(false);setDialog({key:'new'});}}><AppIcon name="plus" size={18} /> {label('carryNew')}</button>}
     </div>
     {report && <>
       <button className="ghost" onClick={()=>window.print()}>{label('print')}</button>
       <Reconciliation rows={all} {...{registry,label}}/>
-      {createPortal(<div className="rent-print-sheet" aria-hidden="true"><Reconciliation rows={all} {...{registry,label}}/></div>,document.body)}
+      {createPortal(<div className="rent-print-sheet studio-surface" aria-hidden="true"><Reconciliation rows={all} {...{registry,label}}/></div>,document.body)}
     </>}
     {!report && !visible.length && <p className="rent-empty">{label('carryEmpty')}</p>}
     {!report && visible.map(r=><button type="button" className="rent-row opening-row" key={r.id}
@@ -300,7 +301,7 @@ export default function RentalCarryovers({positions,registry,label,canPost,setRe
       <span><strong>{r.snapshot.tenant}</strong><small>{r.snapshot.unit} · {periodName(r.period,label)}</small></span>
       <span>{r.operator_name || '—'}<small>SI-{r.id} · {r.details.source || '—'}</small></span>
       <span><strong>{euro(r.cents)}</strong><small>{label(statusKey[r.status])}
-        {r.status==='draft' && !!r.snapshot.problems.length && ' · '+label('toCheck')}</small></span><b>›</b>
+        {r.status==='draft' && !!r.snapshot.problems.length && ' · '+label('toCheck')}</small></span><AppIcon name="caret-right" size={17} />
     </button>)}
     {dialog && <Editor key={dialog.key+'-'+dialog.row?.version} row={dialog.row} {...{positions,registry,label,canPost,saved}}
       close={()=>setDialog(null)} openReceipt={r=>{setDialog(null);openReceipt(r);}}/>}

@@ -15,13 +15,13 @@ const yearNow = () => new Date().getFullYear();
 function YearPicker({ year, update, label }) {
   return <div className="rent-year">
     <button className="ghost" type="button" disabled={year <= 1900} aria-label={label('prevYear')}
-      onClick={() => update(year - 1)}>‹</button>
+      onClick={() => update(year - 1)}><AppIcon name="arrow-left" size={18} /></button>
     <select aria-label={label('year')} value={year} onChange={e => update(Number(e.target.value))}>
       {Array.from({ length: Math.max(year + 2, yearNow() + 5) - 1899 }, (_, i) => 1900 + i)
         .map(y => <option key={y}>{y}</option>)}
     </select>
     <button className="ghost" type="button" disabled={year >= 9997} aria-label={label('nextYear')}
-      onClick={() => update(year + 1)}>›</button>
+      onClick={() => update(year + 1)}><AppIcon name="arrow-right" size={18} /></button>
   </div>;
 }
 
@@ -70,9 +70,13 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
     options:['unitsArrears','unitsCurrent','unitsReview'].map(k=>[k,label(k)])});
   const active = criteria.filter(c=>c.value);
   const expanded = !register || filtersOpen;
-  const searchBox = <input type="search" aria-label={label('search')} title={label('searchRegister')}
-    placeholder={label(register ? 'searchRegisterShort' : 'searchRegister')} value={search} onChange={e=>setSearch(e.target.value)} />;
-  const print = <button className="ghost" type="button" onClick={() => window.print()}>{label('print')}</button>;
+  const searchBox = <div className="rent-search-box">
+    <AppIcon name="magnifying-glass" size={20} />
+    <input type="search" aria-label={label('search')} title={label('searchRegister')}
+    placeholder={label(register ? 'searchRegisterShort' : 'searchRegister')} value={search} onChange={e=>setSearch(e.target.value)} />
+  </div>;
+  const print = <button className="ghost rent-print" type="button" aria-label={label('print')} title={label('print')}
+    onClick={() => window.print()}><AppIcon name="printer" size={18} /> <span>{label('print')}</span></button>;
   return <div className="rent-panel rent-register">
     <div className="rent-tools">
       {tab==='contracts' && <select aria-label={label('contractScope')} value={scope} onChange={e=>{setOther(false); setScope(e.target.value);}}>
@@ -82,8 +86,8 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
       </select>}
       {!crossYear && <YearPicker {...{ year, label }} update={setYear} />}
       {register && <div className="rent-mode" role="group" aria-label={label('registerMode')}>
-        <button type="button" aria-pressed={!byUnit} onClick={()=>setByUnit(false)}>{label('annualGrid')}</button>
-        <button type="button" aria-pressed={byUnit} onClick={()=>setByUnit(true)}>{label(card)}</button>
+        <button type="button" aria-pressed={!byUnit} onClick={()=>setByUnit(false)}><AppIcon name="calendar" size={18} /> {label('annualGrid')}</button>
+        <button type="button" aria-pressed={byUnit} onClick={()=>setByUnit(true)}><AppIcon name="stack" size={18} /> {label(card)}</button>
       </div>}
       {register && !byUnit && <select aria-label={label('gridView')} value={semester} onChange={e=>setSemester(e.target.value)}>
         <option value="">{label('annual')}</option>
@@ -98,7 +102,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
         {vacancy.toggle}
         <button type="button" className="ghost rent-filter-toggle" aria-expanded={filtersOpen}
           aria-controls={filtersId} onClick={()=>setFiltersOpen(value=>!value)}>
-          {label('filters')}{active.length ? ' ('+active.length+')' : ''}<AppIcon name="chevron" size={18}/>
+          <AppIcon name="funnel" size={18} /> {label('filters')}{active.length ? ' ('+active.length+')' : ''}<AppIcon name="chevron" size={18}/>
         </button>
         {print}
       </div> : <>{searchBox}{print}</>}
@@ -124,7 +128,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
     <MatchGroups groups={groups} label={label} onChange={setOther}/>
     {register && registry.today && positions.length>0 && (groups
       ? <ContractMatches key={search} positions={filtered} today={registry.today} {...{year,collect,profile,label,openContract}}/>
-      : <Arrears positions={filtered} today={registry.today} {...{year,collect,profile,label,openContract}}/>)}
+      : <Arrears compact={byUnit} positions={filtered} today={registry.today} {...{year,collect,profile,label,openContract}}/>)}
     <div className="rent-register-note">
       <strong>{label(tab)} · {crossYear ? label(scope==='all'?'allYears':'endedDue') : year}
         {register && !byUnit && semester && ' · '+label(semester==='first'?'firstHalf':'secondHalf')}</strong>
@@ -138,7 +142,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
       {oldest && <div>
         {label('overdueMonths')} · {arrears.length}{' '}
         <button type="button" className="rent-text" onClick={()=>setYear(Number(oldest.slice(0,4)))}>
-          {label('goToYear')} {oldest.slice(0,4)} ›
+          {label('goToYear')} {oldest.slice(0,4)} <AppIcon name="caret-right" size={18} />
         </button>
       </div>}
     </div> : !rows.length ? <div className="rent-empty" role="status">{label(vacancy.active || search || park || building || owner || balanceFilter || crossYear ? 'noResults' :

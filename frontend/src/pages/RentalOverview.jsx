@@ -1,5 +1,6 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { groupBalances } from '../utils/rentalBalances.js';
 import { receiptTotals } from '../utils/rentalReview.js';
@@ -18,7 +19,9 @@ function Instalments({ lines, contract, collect, label }) {
   </div>;
 }
 
-export function Arrears({ positions, year, today, collect, label, openContract, profile }) {
+export function Arrears({ positions, year, today, collect, label, openContract, profile, compact }) {
+  const metricsId = useId();
+  const [expanded, setExpanded] = useState(false);
   const [detail, setDetail] = useState('');
   const current = today.slice(0,7);
   const review = positions.filter(p=>p.review);
@@ -36,8 +39,15 @@ export function Arrears({ positions, year, today, collect, label, openContract, 
     byYear.set(y,(byYear.get(y) || 0)+line.cents);
   }
   function toggle(key) { setDetail(prev=>prev===key ? '' : key); }
+  // Keep amounts requiring review and any open drill-down visible on rotation.
+  const collapsible = compact && !review.length && !detail;
   return <section className="rent-arrears">
-    <div className="rent-metrics">
+    {collapsible && <button type="button" className="ghost rent-register-totals" aria-controls={metricsId}
+      aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      <AppIcon name="reports" size={18} /> {label('registerTotals')}
+      <AppIcon name={expanded ? 'caret-up' : 'caret-down'} size={18} />
+    </button>}
+    <div className="rent-metrics" id={metricsId}>
       {groups.map(([id,rows])=><button key={id} type="button" aria-expanded={detail===id} onClick={()=>toggle(id)}>
         <span>{title(id)}</span><strong>{euro(totalCents(rows.flatMap(r=>r.lines)))}</strong>
       </button>)}
@@ -81,7 +91,7 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
   const owned = registry.units.filter(u=>u.shares.some(s=>s.party_id===person.id));
   const contact = [person.tax_id,person.vat_number,person.delivery_address,person.phone,person.email].filter(Boolean);
   return <Modal isOpen title={label('party')} className="rent-modal" onClose={close}>
-    <h2>{partyName(person)}</h2>
+    <h2><AppIcon name="user-circle" size={24} /> {partyName(person)}</h2>
     <div className="lease-title">
       <b>{label(person.role)} · {label(person.kind)}</b>
       {contact.map((v,i)=><span key={i}>{v}</span>)}

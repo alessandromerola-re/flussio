@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
@@ -34,7 +35,7 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
     }
   }
   return <Modal isOpen title={title} className="rent-modal" onClose={close} dismissible={!busy} closeOnOverlay={false}>
-    <h2>{title}</h2>
+    <h2><AppIcon name="handshake" size={24} /> {title}</h2>
     {!batch && <div className="rent-line"><span>{label(items.some(r=>r.carry)?'carryPick':'chooseReceipts')}</span>
       <button className="rent-text" onClick={()=>setIds(ids.length===items.length ? [] : items.map(r=>r.id))}>
         {label(ids.length===items.length?'clearMonths':'allReceipts')}</button></div>}
@@ -68,7 +69,7 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
     {error && <p role="alert" className="rent-warning">{label(error)}</p>}
     <div className="modal-actions">
       <button className="ghost" onClick={close} disabled={busy}>{label('close')}</button>
-      {!batch && <button className="rent-primary" onClick={()=>submit('prepare')} disabled={busy || !total || total>999999999999}>{label('prepare')}</button>}
+      {!batch && <button className="rent-primary" onClick={()=>submit('prepare')} disabled={busy || !total || total>999999999999}><AppIcon name="handshake" size={18} /> {label('prepare')}</button>}
       {pending && canCancel && <button className="ghost" onClick={()=>submit('cancelled')} disabled={busy}>{label('cancelBatch')}</button>}
       {pending && canReceive && <button className="rent-primary" disabled={busy || counted!==total}
         onClick={()=>submit('received')}>{label('receivedCash')}</button>}
@@ -96,9 +97,9 @@ export default function RentalHandovers({ registry, writable, label, open, saved
   });
   return <>
     {(prepare || collect || spend) && <div className="rent-cash-actions" role="group" aria-label={label('cashActions')}>
-      {collect && <button type="button" className="rent-primary" onClick={()=>collect({})}>{label('collect')}</button>}
-      {spend && <button type="button" className="ghost" onClick={spend}>{label('do_expense')}</button>}
-      {prepare && <button type="button" className="ghost" onClick={()=>setDialog({})}>{label('prepare')}</button>}
+      {collect && <button type="button" className="rent-primary" onClick={()=>collect({})}><AppIcon name="hand-coins" size={18} /> {label('collect')}</button>}
+      {spend && <button type="button" className="ghost" onClick={spend}><AppIcon name="wallet" size={18} /> {label('do_expense')}</button>}
+      {prepare && <button type="button" className="ghost" onClick={()=>setDialog({})}><AppIcon name="handshake" size={18} /> {label('prepare')}</button>}
     </div>}
     {handovers.length>0 && <section className="rent-panel cash-settings">
       <div className="rent-line"><b>{label('handovers')}</b></div>
