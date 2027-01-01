@@ -1,5 +1,5 @@
 import React from 'react';
-import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 import ModulesPage from '../src/pages/ModulesPage.jsx';
 import {api,getIsSuperAdmin,getRole} from '../src/services/api.js';
@@ -84,7 +84,7 @@ const prepare = async () => {
 const reason = text => fireEvent.change(screen.getByLabelText('modules.reason'),{target:{value:text}});
 
 it('requires a fresh preview and a nonblank bounded reason before applying',async()=>{
- operational();await prepare();const button=screen.getByText('modules.confirm.read_only');expect(button.disabled).toBe(true);
+ operational();await prepare();const button=screen.getByRole('button',{name:'modules.confirm.read_only'});expect(button.disabled).toBe(true);
  reason('   ');expect(button.disabled).toBe(true);reason('x'.repeat(1001));expect(button.disabled).toBe(true);
  reason('Collaudo dei moduli');expect(button.disabled).toBe(false);expect(api.applyCompanyModules).not.toHaveBeenCalled();
 });
@@ -107,9 +107,9 @@ it('keeps a foreign target separate from the active company capabilities',async(
 });
 it('locks duplicate clicks and target edits during application',async()=>{
  operational();let resolve;api.applyCompanyModules.mockReturnValue(new Promise(done=>{resolve=done;}));
- await prepare();reason('Reviewed plan');const button=screen.getByText('modules.confirm.read_only');fireEvent.click(button);fireEvent.click(button);
+ await prepare();reason('Reviewed plan');const button=screen.getByRole('button',{name:'modules.confirm.read_only'});fireEvent.click(button);fireEvent.click(button);
  expect(api.applyCompanyModules).toHaveBeenCalledTimes(1);expect(screen.getByLabelText('common.company').disabled).toBe(true);
- expect(screen.getByRole('switch').disabled).toBe(true);expect(screen.getByText('buttons.cancel').disabled).toBe(true);expect(screen.getByLabelText('modules.reason').disabled).toBe(true);
+ expect(screen.getByRole('switch').disabled).toBe(true);expect(screen.getByRole('button',{name:'buttons.cancel'}).disabled).toBe(true);expect(screen.getByLabelText('modules.reason').disabled).toBe(true);
  await act(async()=>resolve({...live(1),version:'4',operation_id:'done',modules:[{...live(1).modules[1],state:'read_only'}]}));await screen.findByText('modules.applied');
 });
 it('discards the reason and the plan on cancel and toggles only the requested module',async()=>{
@@ -119,7 +119,7 @@ it('discards the reason and the plan on cancel and toggles only the requested mo
  expect(screen.getAllByRole('switch')).toHaveLength(1);
  const toggle=screen.getByRole('switch',{name:'modules.names.jobs'});
  fireEvent.click(toggle);
- const confirm=await screen.findByText('modules.confirm.disabled');
+ const confirm=await screen.findByRole('button',{name:'modules.confirm.disabled'});
  expect(confirm.disabled).toBe(true);
  expect(screen.getByLabelText('modules.reason').value).toBe('');
  expect(screen.getByText('modules.disabledImpact')).toBeTruthy();
@@ -199,10 +199,52 @@ it('requires a new confirmation to restore write access from read-only mode',asy
  api.previewCompanyModules.mockResolvedValueOnce({company_id:1,version:'3',can_apply:true,impact:[{module:'jobs',from:'read_only',to:'enabled'}]});
  render(<ModulesPage/>);
  fireEvent.click(await screen.findByText('modules.allowChanges'));
- const confirm=await screen.findByText('modules.confirm.enabled');
+ const confirm=await screen.findByRole('button',{name:'modules.confirm.enabled'});
  expect(confirm.disabled).toBe(true);
  reason('Ripristino scrittura');fireEvent.click(confirm);
  await screen.findByText('modules.applied');
  expect(api.applyCompanyModules.mock.calls[0][1].changes).toEqual([{module:'jobs',state:'enabled'}]);
  expect(screen.getByText('modules.setReadOnly')).toBeTruthy();
+});
+
+it('associates the live read-only badge with the switch and both available actions', async () => {
+  const data = live(1);
+  data.modules[1].state = 'read_only';
+  api.getCompanyModules.mockResolvedValueOnce(data);
+  render(<ModulesPage />);
+  const jobs = within(await screen.findByRole('region', { name: 'modules.names.jobs' }));
+  const toggle = jobs.getByRole('switch', { name: 'modules.names.jobs' });
+  const badge = jobs.getByText('modules.states.read_only');
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  for (const action of [toggle, jobs.getByRole('button', { name: 'modules.allowChanges' })]) {
+    expect(action.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(document.getElementById(action.getAttribute('aria-describedby')).contains(badge)).toBe(true);
+  }
+  expect(api.previewCompanyModules).not.toHaveBeenCalled();
+});
+
+it('shows a clear empty module list and a separate empty audit history', async () => {
+  api.getCompanyModules.mockResolvedValueOnce({ ...live(1), modules: [] });
+  render(<ModulesPage />);
+  expect(await screen.findByText('modules.empty')).toBeTruthy();
+  const history = screen.getByRole('region', { name: 'modules.history' });
+  expect(within(history).getByText('modules.emptyHistory')).toBeTruthy();
+  expect(screen.queryByRole('switch')).toBeNull();
+  expect(screen.queryByText('modules.startBatch')).toBeNull();
+});
+
+it('shows previous and new modes with the reason and timestamp of an initial system event', async () => {
+  api.getCompanyModuleEvents.mockResolvedValueOnce({
+    company_id: 1, next_cursor: null, events: [{
+      id: 'init', module_code: 'jobs', previous_state: null, new_state: 'enabled',
+      created_at: '2026-09-29T10:00:00Z', actor_user_id: null, reason: 'legacy_compatibility',
+    }],
+  });
+  render(<ModulesPage />);
+  const history = within(await screen.findByRole('region', { name: 'modules.history' }));
+  expect(history.getByText('modules.notConfigured')).toBeTruthy();
+  expect(history.getByText('modules.states.enabled')).toBeTruthy();
+  expect(history.getByText('modules.systemActor')).toBeTruthy();
+  expect(history.getByText('modules.legacyReason')).toBeTruthy();
+  expect(history.getByRole('listitem').querySelector('time').dateTime).toBe('2026-09-29T10:00:00Z');
 });

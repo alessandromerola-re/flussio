@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import SettingsAdminPage from '../src/pages/SettingsAdminPage.jsx';
 import { api, getIsSuperAdmin, getRole } from '../src/services/api.js';
+import { DEFAULT_BRANDING } from '../src/utils/defaultBranding.js';
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }));
 vi.mock('../src/services/api.js', () => ({ getIsSuperAdmin: vi.fn(() => true), getRole: vi.fn(() => 'super_admin'), getActiveCompanyId: vi.fn(() => '1'), setActiveCompanyId: vi.fn(), setRole: vi.fn(), api: Object.fromEntries(['getBranding', 'getCompanies', 'createCompany', 'deleteCompany', 'downloadBrandLogo', 'downloadBrandIcon', 'uploadBrandLogo', 'deleteBrandLogo', 'uploadBrandIcons', 'deleteBrandIcons', 'importMovementsCsv'].map((key) => [key, vi.fn()])) }));
 const setup = () => render(<MemoryRouter><SettingsAdminPage /></MemoryRouter>);
@@ -13,6 +14,51 @@ beforeEach(() => {
   api.getBranding.mockResolvedValue({ has_logo: false }); api.getCompanies.mockResolvedValue([{ id: 1, name: 'One' }]);
   api.createCompany.mockResolvedValue({ id: 2 }); api.deleteCompany.mockResolvedValue({});
   vi.spyOn(window, 'confirm').mockReturnValue(false);
+});
+
+it('shows both Studio icon sizes and identifies the active company', async () => {
+  api.getCompanies.mockResolvedValueOnce([{ id: 2, name: 'Two' }, { id: 1, name: 'One' }]);
+  setup();
+  await screen.findByText('adminUx.advanced');
+  const preview = screen.getByRole('region', { name: 'pages.settings.faviconSectionTitle' });
+  expect(Array.from(preview.querySelectorAll('img'), img => img.getAttribute('src'))).toEqual([
+    DEFAULT_BRANDING.variants.favicon.url, DEFAULT_BRANDING.variants.apple_touch_icon.url,
+  ]);
+  expect(within(preview).getByRole('button', { name: 'pages.settings.restoreDefaultIcons' }).disabled).toBe(true);
+  const current = await screen.findByText('modules.currentCompany');
+  expect(within(current.closest('li')).getByText('One')).toBeTruthy();
+});
+
+it('keeps a selected icon available after uploading the company logo', async () => {
+  setup();
+  await screen.findByText('adminUx.advanced');
+  await screen.findByText('One');
+  const logo = new File(['logo'], 'company.png', { type: 'image/png' });
+  const icon = new File(['icon'], 'app.png', { type: 'image/png' });
+  fireEvent.change(screen.getByLabelText('Logo'), { target: { files: [logo] } });
+  fireEvent.change(screen.getByLabelText('pages.settings.iconFile'), { target: { files: [icon] } });
+  fireEvent.click(screen.getByRole('button', { name: 'pages.settings.uploadLogo' }));
+  await screen.findByText('pages.settings.saved');
+  expect(api.uploadBrandLogo).toHaveBeenCalledWith(logo);
+  expect(api.uploadBrandIcons).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'pages.settings.uploadLogo' }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'pages.settings.uploadIcons' }));
+  await screen.findByText('pages.settings.iconSaved');
+  expect(api.uploadBrandIcons).toHaveBeenCalledWith(icon);
+  expect(api.uploadBrandLogo).toHaveBeenCalledTimes(1);
+});
+
+it('supports creating the first company without seeding defaults', async () => {
+  api.getCompanies.mockResolvedValueOnce([]);
+  setup();
+  await screen.findByText('pages.settings.noCompanies');
+  expect(screen.queryByRole('button', { name: 'buttons.delete' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('pages.settings.companyName'), { target: { value: ' One ' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'pages.settings.seedDefaults' }));
+  fireEvent.click(screen.getByRole('button', { name: 'pages.settings.createCompany' }));
+  await screen.findByText('One');
+  expect(api.createCompany).toHaveBeenCalledWith({ name: 'One', seed_defaults: false });
+  expect(screen.queryByText('pages.settings.noCompanies')).toBeNull();
 });
 
 it('does not replace the cached company list when creation fails', async () => {

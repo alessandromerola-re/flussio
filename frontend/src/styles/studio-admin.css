@@ -1,0 +1,48 @@
+/* Layout shared by users, company modules and settings. */
+.studio-admin .studio-card { min-width: 0; }
+.studio-admin .studio-card__actions { min-width: 0; max-width: 100%; }
+.studio-admin :is(.studio-badge, .studio-button, .studio-field, .studio-card, .studio-notice) {
+  overflow-wrap: anywhere;
+}
+.studio-admin :is(.studio-badge, .studio-button) > span { min-width: 0; }
+.studio-admin .studio-admin-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.studio-admin-title > .app-icon { color: var(--studio-brand-strong); }
+.studio-admin .studio-admin-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+.studio-admin :is(input[type="checkbox"], input[type="radio"]) {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--studio-brand);
+}
+.studio-admin .studio-modal__body { min-width: 0; }
+.studio-admin .studio-modal__actions { align-items: center; }
+.studio-admin .studio-modal__actions > * { min-width: 0; max-width: 100%; }
+.studio-admin :is(button, input, select, textarea, a, summary):focus-visible {
+  outline: 3px solid var(--studio-focus);
+  outline-offset: 2px;
+}
+.studio-admin .studio-field__control:disabled { color: var(--studio-muted); opacity: 1; }
+.studio-admin summary { min-height: 44px; padding-block: 10px; }
+@media (max-width: 560px) {
+  .studio-admin .studio-modal__actions > .studio-button { flex: 1 1 auto; }
+  .studio-admin .studio-card__title { font-size: 18px; }
+}
+@media (max-height: 480px) {
+  /* Long translated titles and actions must not squeeze the form out of view. */
+  .studio-admin .modal-content.studio-modal { display: block; overflow-y: auto; }
+  .studio-admin .studio-modal__body { overflow: visible; }
+}
+@media print {
+  .studio-admin.studio-surface { display: block; }
+  .studio-admin .studio-card { margin-bottom: 12pt; }
+  .studio-admin .studio-card__body { padding: 10pt; }
+  .studio-admin :is(.studio-core-header, h2, h3) { break-after: avoid; }
+  .studio-admin li { break-inside: avoid; }
+  .studio-admin :is(.studio-theme-toggle, .studio-notice__action) { display: none; }
+}

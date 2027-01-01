@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, getActiveCompanyId, getIsSuperAdmin } from '../services/api.js';
 import { canPermission } from '../utils/permissions.js';
 import { getErrorMessage } from '../utils/errorMessages.js';
-import Modal from '../components/Modal.jsx';
-import FloatingAddButton from '../components/FloatingAddButton.jsx';
+import AppIcon from '../components/AppIcon.jsx';
+import { AdminHeader, AdminNotice } from '../components/studio/StudioAdmin.jsx';
+import { ThemeSwitch } from '../components/studio/StudioAppearance.jsx';
+import StudioButton from '../components/studio/StudioButton.jsx';
+import StudioField from '../components/studio/StudioField.jsx';
+import StudioModal from '../components/studio/StudioModal.jsx';
+import StudioBadge from '../components/studio/StudioBadge.jsx';
+import StudioCard from '../components/studio/StudioCard.jsx';
+import PageLoader from '../components/PageLoader.jsx';
+import '../styles/studio-users.css';
 
 const emptyMembership = { company_id: '', role: 'viewer', is_active: true };
 const initialForm = { id: null, email: '', password: '', is_active: true, memberships: [emptyMembership] };
@@ -25,7 +33,9 @@ const UsersAdminPage = () => {
   const originalAccess = useRef([]);
   const [resetResult, setResetResult] = useState(null);
   const [showToken, setShowToken] = useState(false);
-
+  const [query, setQuery] = useState('');
+  const [access, setAccess] = useState('');
+  const formId = useId();
 
   const isSuperAdmin = getIsSuperAdmin();
   const activeCompanyId = Number(getActiveCompanyId());
@@ -75,10 +85,14 @@ const UsersAdminPage = () => {
   const unusedCompanies = availableCompanies.filter((company) => !form.memberships.some((membership) => Number(membership.company_id) === Number(company.id)));
 
   if (!canPermission('users_manage')) {
-    return <div className="page"><div className="error">{t('errors.FORBIDDEN')}</div></div>;
+    return <div className="studio-core studio-surface studio-admin studio-users">
+      <AdminHeader icon="users" title={t('pages.users.title')} />
+      <AdminNotice tone="danger" icon="lock-key">{t('errors.FORBIDDEN')}</AdminNotice>
+    </div>;
   }
 
   const closeModal = () => {
+    setError('');
     setForm(initialForm);
     setModalOpen(false);
   };
@@ -126,8 +140,7 @@ const UsersAdminPage = () => {
     }
   };
 
-  const submit = async (event) => {
-    event.preventDefault();
+  const submit = async () => {
     setMessage('');
 
     const memberships = toPayloadMemberships();
@@ -197,199 +210,196 @@ const UsersAdminPage = () => {
     }));
   };
 
-  return (
-    <div className="page users-page">
-      <div className="page-header users-page-header">
-        <h1>{t('pages.users.title')}</h1>
-        <button type="button" className="primary users-new-desktop" onClick={openCreate} disabled={busy || loading || Boolean(error)}>
-          {t('buttons.new')}
-        </button>
-      </div>
+  // Match the role as it is displayed. The account and company switches remain independent.
+  const needle = query.trim().toLocaleLowerCase();
+  const visibleUsers = users.filter(user => {
+    if (access === 'enabled' && !user.membership_active) return false;
+    if (access === 'disabled' && user.membership_active) return false;
+    if (access === 'global' && user.is_active !== false) return false;
+    return !needle || [user.email, t('adminUx.roles.' + user.role)].some(value =>
+      value?.toLocaleLowerCase().includes(needle));
+  });
+  const clearFilters = () => { setQuery(''); setAccess(''); };
+  const dismissReset = () => { setResetResult(null); setShowToken(false); };
+  const resetPassword = async user => {
+    if (!window.confirm(t('adminUx.resetConfirm', { email: user.email }))) return;
+    const out = await api.createResetToken(user.id);
+    if (!mounted.current) return;
+    setShowToken(false);
+    setResetResult({ ...out, email: user.email });
+  };
 
-      <p className="muted">{t('adminUx.membershipHint')}</p>
-      {message && <div className="success users-feedback" role="status">{message}</div>}
-      {error && !modalOpen && <div className="error" role="alert">{error} <button type="button" onClick={loadUsers} disabled={busy || loading}>{t('buttons.retry')}</button></div>}
-      {loading && <p role="status">{t('common.loading')}</p>}
+  return <div className="studio-core studio-surface studio-admin studio-users">
+    <AdminHeader icon="users" title={t('pages.users.title')}>
+      <StudioButton variant="primary" icon="plus" aria-haspopup="dialog" onClick={openCreate}
+        disabled={busy || loading || Boolean(error)}>{t('buttons.new')}</StudioButton>
+    </AdminHeader>
+    {message && <AdminNotice tone="success">{message}</AdminNotice>}
+    {error && !modalOpen && <AdminNotice tone="danger" action={
+      <StudioButton icon="arrows-clockwise" disabled={busy || loading} onClick={loadUsers}>
+        {t('buttons.retry')}
+      </StudioButton>
+    }>{error}</AdminNotice>}
+    {loading && <PageLoader label={t('common.loading')} />}
 
-      <fieldset className="admin-fieldset" disabled={busy || loading}>
-      <div className="card users-card">
-        {!loading && !error && users.length === 0 && <p>{t('adminUx.noUsers')}</p>}
-        <div className="users-table-head">
-          <span>{t('forms.email')}</span>
-          <span>{t('forms.role')}</span>
-          <span>{t('pages.users.status')}</span>
-          <span>{t('pages.users.actions')}</span>
+    {!loading && (!error || users.length > 0) && <StudioCard className="access-directory" as="div">
+      <fieldset className="studio-admin-fields" disabled={busy} aria-label={t('pages.users.title')}>
+        <div className="access-tools">
+          <div className="access-search">
+            <AppIcon name="magnifying-glass" size={21} />
+            <input type="search" aria-label={t('pages.users.search')} placeholder={t('pages.users.search')}
+              value={query} onChange={event => setQuery(event.target.value)} />
+          </div>
+          <StudioField as="select" aria-label={t('pages.users.filterStatus')} value={access}
+            onChange={event => setAccess(event.target.value)}>
+            <option value="">{t('pages.users.allStatuses')}</option>
+            <option value="enabled">{t('pages.users.companyOn')}</option>
+            <option value="disabled">{t('pages.users.companyOff')}</option>
+            <option value="global">{t('pages.users.accountOff')}</option>
+          </StudioField>
+          <span className="access-count" role="status">
+            {t('pages.users.resultCount', { shown: visibleUsers.length, total: users.length })}
+          </span>
+          {(query || access) && <StudioButton icon="arrow-counter-clockwise" variant="quiet" onClick={clearFilters}>
+            {t('pages.users.clearFilters')}
+          </StudioButton>}
         </div>
-
-        <ul className="users-list">
-          {users.map((user) => (
-            <li key={user.id} className="users-row">
-              <div className="users-cell users-email">
-                <strong>{user.email}</strong>
+        <p className="access-hint"><AppIcon name="info" size={19} />{t('adminUx.membershipHint')}</p>
+        {visibleUsers.length === 0 ? <div className="access-empty">
+          <AppIcon name={users.length ? 'magnifying-glass' : 'users'} size={34} />
+          <strong>{t(users.length ? 'pages.users.noMatches' : 'adminUx.noUsers')}</strong>
+        </div> : <>
+          <div className="access-columns" aria-hidden="true">
+            <span>{t('forms.email')}</span>
+            <span>{t('forms.role')}</span>
+            <span>{t('pages.users.status')}</span>
+            <span>{t('pages.users.actions')}</span>
+          </div>
+          <ul className="access-list">
+            {visibleUsers.map(user => <li key={user.id} className="access-entry">
+              <div className="access-identity"><AppIcon name="user-circle" size={30} /><strong>{user.email}</strong></div>
+              <div className="access-role">
+                <strong>{t('adminUx.roles.' + user.role)}</strong>
+                <small>{t('adminUx.roleHints.' + user.role)}</small>
               </div>
-
-              <div className="users-cell">
-                <span>{t(`adminUx.roles.${user.role}`)}</span>
-                <small className="muted">{t(`adminUx.roleHints.${user.role}`)}</small>
-              </div>
-
-              <div className="users-cell">
-                <span className={`users-status-pill ${user.membership_active ? 'active' : 'inactive'}`}>
+              <div className="access-status">
+                <StudioBadge icon={user.membership_active ? 'check-circle' : 'x-circle'}
+                  tone={user.membership_active ? 'success' : 'neutral'}>
                   {t(user.membership_active ? 'adminUx.accessActive' : 'adminUx.accessInactive')}
-                </span>
-                {user.is_active === false && <small className="error">{t('adminUx.globalInactive')}</small>}
+                </StudioBadge>
+                {user.is_active === false && <StudioBadge tone="danger" icon="lock-key">
+                  {t('adminUx.globalInactive')}
+                </StudioBadge>}
               </div>
-
-              <div className="users-cell users-actions">
-                <button
-                  type="button"
-                  className="ghost users-action-btn"
-                  onClick={() => runAction(() => openEdit(user.id))}
-                >
+              <div className="access-actions" role="group" aria-label={user.email}>
+                <StudioButton icon="pencil-simple" aria-haspopup="dialog" onClick={() => runAction(() => openEdit(user.id))}>
                   {t('buttons.edit')}
-                </button>
-
-                <button
-                  type="button"
-                  className="ghost users-action-btn"
-                  onClick={() => runAction(() => handleToggleMembership(user))}
-                >
-                  {user.membership_active ? t('buttons.deactivate') : t('buttons.activate')}
-                </button>
-
-                {isSuperAdmin && <button
-                  type="button"
-                  className="ghost users-action-btn"
-                  onClick={() => runAction(async () => {
-                    if (!window.confirm(t('adminUx.resetConfirm', { email: user.email }))) return;
-                    const out = await api.createResetToken(user.id);
-                    if (!mounted.current) return;
-                    setShowToken(false);
-                    setResetResult({ ...out, email: user.email });
-                  })}
-                >
-                  {t('pages.users.generateReset')}
-                </button>}
+                </StudioButton>
+                <StudioButton icon={user.membership_active ? 'x-circle' : 'check-circle'}
+                  onClick={() => runAction(() => handleToggleMembership(user))}>
+                  {t(user.membership_active ? 'buttons.deactivate' : 'buttons.activate')}
+                </StudioButton>
+                {isSuperAdmin && <StudioButton variant="quiet" icon="lock-key" aria-haspopup="dialog"
+                  onClick={() => runAction(() => resetPassword(user))}>{t('pages.users.generateReset')}</StudioButton>}
               </div>
-            </li>
-          ))}
-        </ul>
-      </div>
+            </li>)}
+          </ul>
+        </>}
       </fieldset>
+    </StudioCard>}
 
-      <Modal isOpen={modalOpen} dismissible={!busy} onClose={closeModal}>
-        <div>
-          <form onSubmit={(event) => { event.preventDefault(); runAction(() => submit(event)); }} className="users-create-form">
-            <fieldset className="admin-fieldset" disabled={busy}>
-            <h2>{form.id ? t('pages.users.editUser') : t('pages.users.addUser')}</h2>
-            {error && <div className="error" role="alert">{error}</div>}
-            <label>
-              {t('forms.email')}
-              <input
-                type="email"
-                value={form.email}
-                onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
-                disabled={Boolean(form.id) && !isSuperAdmin}
-                required
-              />
-            </label>
-
-            {!form.id && (
-              <label>
-                {t('forms.password')}
-                <input
-                  type="password"
-                  value={form.password}
-                  onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
-                  required
-                />
-              </label>
-            )}
-
-            {form.id && isSuperAdmin && (
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={form.is_active}
-                  onChange={(event) => setForm((prev) => ({ ...prev, is_active: event.target.checked }))}
-                />
-                {t('adminUx.globalActive')}
-              </label>
-            )}
-
-            <h3>{t('pages.users.companyAccess')}</h3>
-            {form.memberships.map((membership, index) => (
-              <div key={index} className="admin-membership">
-                <select
-                  aria-label={`${t('pages.users.selectCompany')} ${index + 1}`}
-                  value={membership.company_id}
-                  onChange={(event) => setMembershipAt(index, 'company_id', event.target.value)}
-                  disabled={!isSuperAdmin}
-                  required
-                >
+    <StudioModal isOpen={modalOpen} title={t(form.id ? 'pages.users.editUser' : 'pages.users.addUser')}
+      dismissible={!busy} onClose={closeModal} className="access-dialog"
+      actions={<>
+        <StudioButton onClick={closeModal} disabled={busy}>{t('buttons.close')}</StudioButton>
+        <StudioButton variant="primary" icon="floppy-disk" type="submit" form={formId} loading={busy}>
+          {t('buttons.save')}
+        </StudioButton>
+      </>}>
+      <ThemeSwitch compact />
+      <form id={formId} onSubmit={event => { event.preventDefault(); runAction(submit); }}>
+        <fieldset className="studio-admin-fields access-form" disabled={busy}>
+          {error && <AdminNotice tone="danger">{error}</AdminNotice>}
+          <div className="access-credentials">
+            <StudioField type="email" autoComplete="off" label={t('forms.email')} value={form.email}
+              onChange={event => setForm(prev => ({ ...prev, email: event.target.value }))}
+              disabled={Boolean(form.id) && !isSuperAdmin} required />
+            {!form.id && <StudioField type="password" autoComplete="new-password" label={t('forms.password')}
+              value={form.password} required
+              onChange={event => setForm(prev => ({ ...prev, password: event.target.value }))} />}
+          </div>
+          {form.id && isSuperAdmin && <label className="access-toggle access-global">
+            <input type="checkbox" checked={form.is_active}
+              onChange={event => setForm(prev => ({ ...prev, is_active: event.target.checked }))} />
+            {t('adminUx.globalActive')}
+          </label>}
+          <h3 className="studio-admin-title"><AppIcon name="buildings" />{t('pages.users.companyAccess')}</h3>
+          {form.memberships.map((membership, index) => (
+            <section key={index} className="access-membership"
+              aria-label={t('pages.users.companyAccess') + ' ' + (index + 1)}>
+              <div className="access-credentials">
+                <StudioField as="select" label={t('common.company')}
+                  aria-label={t('pages.users.selectCompany') + ' ' + (index + 1)}
+                  value={membership.company_id} disabled={!isSuperAdmin} required
+                  onChange={event => setMembershipAt(index, 'company_id', event.target.value)}>
                   <option value="">{t('pages.users.selectCompany')}</option>
-                  {availableCompanies.map((company) => (
-                    <option key={company.id} value={company.id} disabled={form.memberships.some((other, otherIndex) => otherIndex !== index && Number(other.company_id) === Number(company.id))}>{company.name}</option>
+                  {availableCompanies.map(company => (
+                    <option key={company.id} value={company.id}
+                      disabled={form.memberships.some((other, otherIndex) =>
+                        otherIndex !== index && Number(other.company_id) === Number(company.id))}>
+                      {company.name}
+                    </option>
                   ))}
-                </select>
-
-                <select
-                  aria-label={`${t('forms.role')} ${index + 1}`}
-                  value={membership.role}
-                  onChange={(event) => setMembershipAt(index, 'role', event.target.value)}
-                >
-                  {['admin', 'editor', 'operatore', 'viewer'].map((role) => <option key={role} value={role}>{t(`adminUx.roles.${role}`)}</option>)}
-                </select>
-                <small className="muted">{t(`adminUx.roleHints.${membership.role}`)}</small>
-
-                <label className="checkbox-row" style={{ margin: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={membership.is_active}
-                    onChange={(event) => setMembershipAt(index, 'is_active', event.target.checked)}
-                  />
+                </StudioField>
+                <StudioField as="select" label={t('forms.role')} aria-label={t('forms.role') + ' ' + (index + 1)}
+                  value={membership.role} hint={t('adminUx.roleHints.' + membership.role)}
+                  onChange={event => setMembershipAt(index, 'role', event.target.value)}>
+                  {['admin', 'editor', 'operatore', 'viewer'].map(role =>
+                    <option key={role} value={role}>{t('adminUx.roles.' + role)}</option>)}
+                </StudioField>
+              </div>
+              <div className="access-options">
+                <label className="access-toggle">
+                  <input type="checkbox" checked={membership.is_active}
+                    onChange={event => setMembershipAt(index, 'is_active', event.target.checked)} />
                   {t('adminUx.accessActive')}
                 </label>
-
-                {isSuperAdmin && form.memberships.length > 1 && (
-                  <button type="button" className="ghost" onClick={() => removeMembership(index)}>
+                {isSuperAdmin && form.memberships.length > 1 &&
+                  <StudioButton variant="danger" icon="trash" onClick={() => removeMembership(index)}>
                     {t('buttons.remove')}
-                  </button>
-                )}
+                  </StudioButton>}
               </div>
-            ))}
+            </section>
+          ))}
+          {isSuperAdmin && unusedCompanies.length > 0 &&
+            <StudioButton icon="plus" onClick={addMembership}>{t('pages.users.addCompanyAccess')}</StudioButton>}
+        </fieldset>
+      </form>
+    </StudioModal>
 
-            <div className="modal-actions" style={{ justifyContent: 'space-between' }}>
-              {isSuperAdmin && unusedCompanies.length > 0
-                ? <button type="button" className="ghost" onClick={addMembership}>{t('pages.users.addCompanyAccess')}</button>
-                : <span />}
-              <div>
-                <button type="submit">{t('buttons.save')}</button>
-                <button type="button" className="ghost" onClick={closeModal}>{t('buttons.close')}</button>
-              </div>
-            </div>
-            </fieldset>
-          </form>
-        </div>
-      </Modal>
-
-      <Modal isOpen={Boolean(resetResult)} onClose={() => { setResetResult(null); setShowToken(false); }}>
-        {resetResult && <div className="admin-reset">
-          <h2>{t('pages.users.generateReset')}</h2>
-          <p>{resetResult.email}</p>
-          <p className="warning">{t(resetResult.token ? 'adminUx.resetPrivate' : 'adminUx.resetDeliveryUnconfirmed')}</p>
-          {resetResult.token && <label>{t('pages.users.resetToken')}
-            <input type={showToken ? 'text' : 'password'} value={resetResult.token} readOnly autoComplete="off" />
-          </label>}
-          {resetResult.expires_at && <p>{t('adminUx.expiresAt')}: {new Date(resetResult.expires_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome' })}</p>}
-          {resetResult.token && <button type="button" onClick={() => setShowToken(!showToken)}>{t(showToken ? 'adminUx.hideToken' : 'adminUx.showToken')}</button>}
-          <button type="button" className="ghost" onClick={() => { setResetResult(null); setShowToken(false); }}>{t('buttons.close')}</button>
-        </div>}
-      </Modal>
-
-      {!busy && !loading && !error && <FloatingAddButton onClick={openCreate} ariaLabel={t('buttons.new')} />}
-    </div>
-  );
+    <StudioModal isOpen={Boolean(resetResult)} title={t('pages.users.generateReset')} onClose={dismissReset}
+      className="access-reset" actions={<StudioButton onClick={dismissReset}>{t('buttons.close')}</StudioButton>}>
+      <ThemeSwitch compact />
+      {resetResult && <div className="access-form">
+        <strong>{resetResult.email}</strong>
+        <AdminNotice tone="warning" icon="lock-key">
+          {t(resetResult.token ? 'adminUx.resetPrivate' : 'adminUx.resetDeliveryUnconfirmed')}
+        </AdminNotice>
+        {resetResult.token && <>
+          <StudioField type={showToken ? 'text' : 'password'} value={resetResult.token}
+            label={t('pages.users.resetToken')} readOnly autoComplete="off" />
+          <StudioButton icon={showToken ? 'lock-key' : 'eye'} onClick={() => setShowToken(!showToken)}>
+            {t(showToken ? 'adminUx.hideToken' : 'adminUx.showToken')}
+          </StudioButton>
+        </>}
+        {resetResult.expires_at && <p className="muted">{t('adminUx.expiresAt')}{' '}
+          <time dateTime={resetResult.expires_at}>
+            {new Date(resetResult.expires_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome' })}
+          </time>
+        </p>}
+      </div>}
+    </StudioModal>
+  </div>;
 };
 
 export default UsersAdminPage;

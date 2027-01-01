@@ -1,15 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { api, getIsSuperAdmin, getRole, getActiveCompanyId, setActiveCompanyId, setRole } from '../services/api.js';
 import { writeCompanies } from '../utils/companyStorage.js';
 import { getErrorMessage } from '../utils/errorMessages.js';
-import Modal from '../components/Modal.jsx';
+import { DEFAULT_BRANDING } from '../utils/defaultBranding.js';
+import AppIcon from '../components/AppIcon.jsx';
+import { StudioBadge, StudioButton, StudioCard, StudioField, StudioModal } from '../components/studio/index.js';
+import { AdminHeader, AdminNotice } from '../components/studio/StudioAdmin.jsx';
+import { ThemeSwitch } from '../components/studio/StudioAppearance.jsx';
+import '../styles/studio-settings.css';
 
 const maxMb = 20;
+const iconVariants = [
+  ['favicon', 'favicon', 'pages.settings.variantDefaultFallback'],
+  ['apple_touch_icon', 'apple-touch-icon', 'pages.settings.variantDefaultFallback'],
+  ['icon_192', '192 × 192', 'pages.settings.variantLogicalFallback'],
+  ['icon_512', '512 × 512', 'pages.settings.variantLogicalFallback'],
+];
+
+function IconSample({ name, url, fallback, size }) {
+  const { t } = useTranslation();
+  return <figure>
+    <img alt="" src={url || fallback} width={size} height={size} />
+    <figcaption>{name}{!url && <small>{t('pages.settings.defaultActive')}</small>}</figcaption>
+  </figure>;
+}
 
 const SettingsAdminPage = ({ onBrandingChanged }) => {
   const { t } = useTranslation();
+  const companyIdPrefix = useId();
+  const deleteFormId = useId();
+  const [brandingReady, setBrandingReady] = useState(false);
   const [hasLogo, setHasLogo] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
   const previewUrlRef = useRef('');
@@ -61,6 +83,7 @@ const SettingsAdminPage = ({ onBrandingChanged }) => {
       ref.current = blob ? URL.createObjectURL(blob) : '';
       setter(ref.current);
     }
+    setBrandingReady(true);
   };
 
   const loadAll = async () => {
@@ -94,8 +117,7 @@ const SettingsAdminPage = ({ onBrandingChanged }) => {
     };
   }, []);
 
-  const handleUpload = async (event) => {
-    event.preventDefault();
+  const handleUpload = async () => {
     setError('');
     setMessage('');
 
@@ -142,8 +164,7 @@ const SettingsAdminPage = ({ onBrandingChanged }) => {
     }
   };
 
-  const handleCreateCompany = async (event) => {
-    event.preventDefault();
+  const handleCreateCompany = async () => {
     setCompanyError('');
     setCompanyMessage('');
     if (!companyName.trim()) {
@@ -155,7 +176,7 @@ const SettingsAdminPage = ({ onBrandingChanged }) => {
       await api.createCompany({ name: companyName.trim(), seed_defaults: companySeedDefaults });
       setCompanyName('');
       await loadCompanies();
-      setCompanyMessage(t('pages.settings.companyCreated')); 
+      setCompanyMessage(t('pages.settings.companyCreated'));
     } catch (createError) {
       setCompanyError(getErrorMessage(t, createError));
     }
@@ -199,8 +220,7 @@ const SettingsAdminPage = ({ onBrandingChanged }) => {
     }
   };
 
-  const handleIconUpload = async (event) => {
-    event.preventDefault();
+  const handleIconUpload = async () => {
     setIconError('');
     setIconMessage('');
     if (!selectedIconFile) {
@@ -246,167 +266,156 @@ const SettingsAdminPage = ({ onBrandingChanged }) => {
     }
   };
 
+  const closeDelete = () => { setDeletingCompany(null); setDeleteName(''); };
+  const submit = handler => event => {
+    event.preventDefault();
+    runAction(handler);
+  };
+  const retry = <StudioButton icon="arrows-clockwise" onClick={loadAll} disabled={busy || loading}>
+    {t('buttons.retry')}
+  </StudioButton>;
+  const activeCompanyId = getActiveCompanyId();
+
   return (
-    <div className="page settings-page">
-      <div className="page-header"><h1>{t('pages.settings.title')}</h1></div>
-      {loading && <p role="status">{t('common.loading')}</p>}
-      {(error || companyError) && <button type="button" onClick={loadAll} disabled={busy || loading}>{t('buttons.retry')}</button>}
-      <fieldset className="admin-fieldset" disabled={busy || loading}>
-      <div className="card" style={{ maxWidth: 680 }}>
-        <h2>{t('pages.settings.branding')}</h2>
-        <p className="muted">{t('pages.settings.logoHint')}</p>
+    <div className="studio-core studio-surface studio-admin studio-settings">
+      <AdminHeader icon="settings" title={t('pages.settings.title')} />
+      {loading && <div className="studio-status" role="status">
+        <AppIcon name="spinner-gap" className="studio-spinner" />{t('common.loading')}
+      </div>}
+      <fieldset className="studio-admin-fields settings-layout" disabled={busy || loading}
+        aria-label={t('pages.settings.title')}>
+        <div className="settings-branding">
+          <StudioCard title={<span className="studio-admin-title">
+            <AppIcon name="image" />{t('pages.settings.branding')}
+          </span>}>
+            {brandingReady && <div className="settings-preview settings-logo">
+              {previewUrl ? <img src={previewUrl} alt={t('nav.companyLogo')} /> :
+                <div className="settings-wordmark">
+                  <img src={DEFAULT_BRANDING.variants.favicon.url} width="36" height="36" alt="" />
+                  <span>Flussio<b>.</b></span>
+                </div>}
+            </div>}
+            <form onSubmit={submit(handleUpload)}>
+              <StudioField label="Logo" ref={logoInputRef} type="file" hint={t('pages.settings.logoHint')}
+                accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                onChange={event => setSelectedFile(event.target.files?.[0] || null)} />
+              <div className="settings-actions">
+                <StudioButton type="submit" variant="primary" icon="upload-simple"
+                  disabled={!selectedFile} loading={brandingLoading}>
+                  {brandingLoading ? t('common.loading') : t('pages.settings.uploadLogo')}
+                </StudioButton>
+                {hasLogo && <StudioButton variant="danger" icon="trash" onClick={() => runAction(handleDelete)}
+                  disabled={brandingLoading}>{t('pages.settings.removeLogo')}</StudioButton>}
+              </div>
+            </form>
+            {message && <AdminNotice tone="success">{message}</AdminNotice>}
+            {error && <AdminNotice tone="danger" action={retry}>{error}</AdminNotice>}
+          </StudioCard>
 
-        {previewUrl ? (
-          <img src={previewUrl} alt="Logo" className="brand-logo-preview" />
-        ) : (
-          <div className="muted">{t('common.none')}</div>
-        )}
-
-        <form onSubmit={(event) => { event.preventDefault(); runAction(() => handleUpload(event)); }}>
-          <label>
-            Logo
-            <input
-              ref={logoInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
-              onChange={(event) => setSelectedFile(event.target.files?.[0] || null)}
-            />
-          </label>
-          <div className="row-actions">
-            <button type="submit" disabled={!selectedFile || brandingLoading}>
-              {brandingLoading ? t('common.loading') : t('pages.settings.uploadLogo')}
-            </button>
-            {hasLogo && (
-              <button type="button" className="danger" onClick={() => runAction(handleDelete)} disabled={brandingLoading}>
-                {t('pages.settings.removeLogo')}
-              </button>
-            )}
-          </div>
-        </form>
-
-        {message && <div className="success" role="status">{message}</div>}
-        {error && <div className="error" role="alert">{error}</div>}
-      </div>
-
-      <div className="card" style={{ maxWidth: 680, marginTop: '1rem' }}>
-        <h2>{t('pages.settings.faviconSectionTitle')}</h2>
-        <p className="muted">{t('pages.settings.faviconHint')}</p>
-        <div className="icon-preview-grid">
-          <div>
-            <div className="muted">{t('pages.settings.browserFavicon')}</div>
-            {faviconPreviewUrl ? <img src={faviconPreviewUrl} alt="Favicon" className="icon-preview icon-preview--small" /> : <div className="muted">{t('pages.settings.defaultActive')}</div>}
-          </div>
-          <div>
-            <div className="muted">{t('pages.settings.appleTouchIcon')}</div>
-            {applePreviewUrl ? <img src={applePreviewUrl} alt="Apple touch icon" className="icon-preview icon-preview--large" /> : <div className="muted">{t('pages.settings.defaultActive')}</div>}
-          </div>
+          <StudioCard title={<span className="studio-admin-title">
+            <AppIcon name="squares-four" />{t('pages.settings.faviconSectionTitle')}
+          </span>} actions={brandingReady && <StudioBadge tone={iconsMeta?.has_custom ? 'brand' : 'neutral'}>
+            {t('pages.settings.iconStatus', { status: t(iconsMeta?.has_custom ? 'pages.settings.custom' : 'pages.settings.defaultLabel') })}
+          </StudioBadge>}>
+            {brandingReady && <div className="settings-preview settings-icons">
+              <IconSample url={faviconPreviewUrl} fallback={DEFAULT_BRANDING.variants.favicon.url}
+                name={t('pages.settings.browserFavicon')} size={32} />
+              <IconSample url={applePreviewUrl} fallback={DEFAULT_BRANDING.variants.apple_touch_icon.url}
+                name={t('pages.settings.appleTouchIcon')} size={54} />
+            </div>}
+            <form onSubmit={submit(handleIconUpload)}>
+              <StudioField label={t('pages.settings.iconFile')} hint={t('pages.settings.faviconHint')}
+                ref={iconInputRef} type="file" accept="image/png,image/x-icon,.png,.ico"
+                onChange={event => setSelectedIconFile(event.target.files?.[0] || null)} />
+              <div className="settings-actions">
+                <StudioButton type="submit" variant="primary" icon="upload-simple" loading={iconsLoading}
+                  disabled={!selectedIconFile}>
+                  {iconsLoading ? t('common.loading') : iconsMeta?.has_custom ? t('pages.settings.replaceIcons') : t('pages.settings.uploadIcons')}
+                </StudioButton>
+                <StudioButton icon="arrow-counter-clockwise" onClick={() => runAction(handleIconReset)}
+                  disabled={iconsLoading || !iconsMeta?.has_custom}>{t('pages.settings.restoreDefaultIcons')}</StudioButton>
+              </div>
+            </form>
+            {iconMessage && <AdminNotice tone="success">{iconMessage}</AdminNotice>}
+            {iconError && <AdminNotice tone="danger">{iconError}</AdminNotice>}
+            {brandingReady && <details className="settings-source">
+              <summary>{t('adminUx.advanced')}</summary>
+              <dl>
+                <div><dt>{t('pages.settings.currentSourceFile')}</dt>
+                  <dd>{iconsMeta?.source_file_name || t('pages.settings.noneSourceFile')}</dd></div>
+                {iconVariants.map(([id, name, fallback]) => <div key={id}>
+                  <dt>{name}</dt>
+                  <dd>{t(iconsMeta?.variants?.[id]?.mode === 'file' ? 'pages.settings.variantRealFile' : fallback)}</dd>
+                </div>)}
+              </dl>
+            </details>}
+          </StudioCard>
         </div>
-        <div className="muted">
-          {t('pages.settings.iconStatus', { status: iconsMeta?.has_custom ? t('pages.settings.custom') : t('pages.settings.defaultLabel') })}
-        </div>
-        <details className="admin-advanced"><summary>{t('adminUx.advanced')}</summary>
-        <div className="muted">
-          {t('pages.settings.currentSourceFile')}: <strong>{iconsMeta?.source_file_name || t('pages.settings.noneSourceFile')}</strong>
-        </div>
-        <ul className="muted">
-          <li>favicon: {iconsMeta?.variants?.favicon?.mode === 'file' ? t('pages.settings.variantRealFile') : t('pages.settings.variantDefaultFallback')}</li>
-          <li>apple-touch-icon: {iconsMeta?.variants?.apple_touch_icon?.mode === 'file' ? t('pages.settings.variantRealFile') : t('pages.settings.variantDefaultFallback')}</li>
-          <li>192x192: {iconsMeta?.variants?.icon_192?.mode === 'file' ? t('pages.settings.variantRealFile') : t('pages.settings.variantLogicalFallback')}</li>
-          <li>512x512: {iconsMeta?.variants?.icon_512?.mode === 'file' ? t('pages.settings.variantRealFile') : t('pages.settings.variantLogicalFallback')}</li>
-        </ul>
-        </details>
-        <form onSubmit={(event) => { event.preventDefault(); runAction(() => handleIconUpload(event)); }}>
-          <label>
-            {t('pages.settings.iconFile')}
-            <input
-              ref={iconInputRef}
-              type="file"
-              accept="image/png,image/x-icon,.png,.ico"
-              onChange={(event) => setSelectedIconFile(event.target.files?.[0] || null)}
-            />
-          </label>
-          <div className="row-actions">
-            <button type="submit" disabled={!selectedIconFile || iconsLoading}>
-              {iconsLoading ? t('common.loading') : iconsMeta?.has_custom ? t('pages.settings.replaceIcons') : t('pages.settings.uploadIcons')}
-            </button>
-            <button type="button" className={iconsMeta?.has_custom ? 'danger' : ''} onClick={() => runAction(handleIconReset)} disabled={iconsLoading || !iconsMeta?.has_custom}>
-              {t('pages.settings.restoreDefaultIcons')}
-            </button>
-          </div>
-        </form>
-        {iconMessage && <div className="success" role="status">{iconMessage}</div>}
-        {iconError && <div className="error" role="alert">{iconError}</div>}
-      </div>
 
-      <div className="card" style={{ maxWidth: 680, marginTop: '1rem' }}>
-        <h2>{t('pages.settings.importMovements')}</h2>
-        <p className="muted">{t('adminUx.importHint')}</p>
-        <Link className="button ghost" to="/movements">{t('nav.movements')}</Link>
-      </div>
+        <StudioCard className="settings-import" title={<span className="studio-admin-title">
+          <AppIcon name="file-xls" />{t('pages.settings.importMovements')}
+        </span>} description={t('adminUx.importHint')} actions={
+          <Link className="button" to="/movements"><span>{t('nav.movements')}</span><AppIcon name="arrow-right" /></Link>
+        } />
 
-
-      {isSuperAdmin && (
-        <div className="card" style={{ maxWidth: 680, marginTop: '1rem' }}>
-          <h2>{t('pages.settings.companiesTitle')}</h2>
-          <p className="muted">{t('adminUx.companiesHint')}</p>
-          <form onSubmit={(event) => { event.preventDefault(); runAction(() => handleCreateCompany(event)); }}>
-            <label>
-              {t('pages.settings.companyName')}
-              <input
-                type="text"
-                value={companyName}
-                onChange={(event) => setCompanyName(event.target.value)}
-                required
-              />
-            </label>
-            <label className="checkbox-row" style={{ marginTop: '0.5rem' }}>
-              <input
-                type="checkbox"
-                checked={companySeedDefaults}
-                onChange={(event) => setCompanySeedDefaults(event.target.checked)}
-              />
-              {t('pages.settings.seedDefaults')}
-            </label>
-            <div className="row-actions">
-              <button type="submit">{t('pages.settings.createCompany')}</button>
+        {isSuperAdmin && <StudioCard className="settings-companies" title={<span className="studio-admin-title">
+          <AppIcon name="buildings" />{t('pages.settings.companiesTitle')}
+        </span>} description={t('adminUx.companiesHint')}>
+          <div className="settings-company-layout">
+            <form onSubmit={submit(handleCreateCompany)}>
+              <StudioField label={t('pages.settings.companyName')} type="text" value={companyName}
+                onChange={event => setCompanyName(event.target.value)} required />
+              <label className="settings-seed">
+                <input type="checkbox" checked={companySeedDefaults}
+                  onChange={event => setCompanySeedDefaults(event.target.checked)} />
+                <span>{t('pages.settings.seedDefaults')}</span>
+              </label>
+              <StudioButton icon="plus" variant="primary" type="submit">{t('pages.settings.createCompany')}</StudioButton>
+            </form>
+            <div className="settings-company-list">
+              {companyMessage && <AdminNotice tone="success">{companyMessage}</AdminNotice>}
+              {companyError && !deletingCompany && <AdminNotice tone="danger" action={retry}>{companyError}</AdminNotice>}
+              {!loading && !companyError && !companies.length &&
+                <AdminNotice tone="info">{t('pages.settings.noCompanies')}</AdminNotice>}
+              {companies.length > 0 && <ul>
+                {companies.map(company => {
+                  const nameId = companyIdPrefix + '-' + company.id;
+                  return <li key={company.id}>
+                    <div className="settings-company-name">
+                      <strong id={nameId}>{company.name}</strong>
+                      <span className="studio-muted">#{company.id}</span>
+                      {String(activeCompanyId) === String(company.id) &&
+                        <StudioBadge tone="brand" icon="check-circle">{t('modules.currentCompany')}</StudioBadge>}
+                    </div>
+                    <StudioButton variant="danger" icon="trash" aria-haspopup="dialog" aria-describedby={nameId}
+                      onClick={() => { setCompanyError(''); setDeletingCompany(company); setDeleteName(''); }}>
+                      {t('buttons.delete')}
+                    </StudioButton>
+                  </li>;
+                })}
+              </ul>}
             </div>
-          </form>
-
-          {companyMessage && <div className="success" role="status">{companyMessage}</div>}
-          {companyError && !deletingCompany && <div className="error" role="alert">{companyError}</div>}
-
-          <ul className="list" style={{ marginTop: '0.75rem' }}>
-            {companies.map((company) => (
-              <li key={company.id} className="list-item-row">
-                <div>
-                  <strong>{company.name}</strong>
-                  <div className="muted">#{company.id}</div>
-                </div>
-                <div className="row-actions">
-                  <button type="button" className="danger" onClick={() => { setCompanyError(''); setDeletingCompany(company); setDeleteName(''); }}>
-                    {t('buttons.delete')}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      </fieldset>
-      <Modal isOpen={Boolean(deletingCompany)} dismissible={!busy} onClose={() => { setDeletingCompany(null); setDeleteName(''); }} title={t('buttons.delete')}>
-        {deletingCompany && <form onSubmit={(event) => { event.preventDefault(); runAction(() => handleDeleteCompany(deletingCompany)); }}>
-          <h2>{t('buttons.delete')}: {deletingCompany.name}</h2>
-          <p className="warning">{t('adminUx.deleteCompanyWarning')}</p>
-          <label>{t('adminUx.typeCompanyName')}
-            <input value={deleteName} onChange={(event) => setDeleteName(event.target.value)} autoComplete="off" disabled={busy} />
-          </label>
-          {companyError && <div className="error" role="alert">{companyError}</div>}
-          <div className="modal-actions">
-            <button type="submit" className="danger" disabled={busy || deleteName !== deletingCompany.name}>{t('buttons.delete')}</button>
-            <button type="button" className="ghost" disabled={busy} onClick={() => { setDeletingCompany(null); setDeleteName(''); }}>{t('buttons.close')}</button>
           </div>
-        </form>}
-      </Modal>
+        </StudioCard>}
+      </fieldset>
+      {isSuperAdmin && deletingCompany && <StudioModal isOpen title={t('buttons.delete')}
+        closeLabel={t('pages.movements.closeDialog')} dismissible={!busy} onClose={closeDelete}
+        actions={<>
+          <StudioButton variant="quiet" disabled={busy} onClick={closeDelete}>{t('buttons.close')}</StudioButton>
+          <StudioButton icon="trash" type="submit" form={deleteFormId} variant="danger" loading={busy}
+            disabled={deleteName !== deletingCompany.name}>{t('buttons.delete')}</StudioButton>
+        </>}>
+        <ThemeSwitch compact />
+        <form id={deleteFormId} onSubmit={submit(() => handleDeleteCompany(deletingCompany))}>
+          <div className="settings-company-name">
+            <strong>{deletingCompany.name}</strong><span className="studio-muted">#{deletingCompany.id}</span>
+          </div>
+          <p className="settings-warning"><AppIcon name="warning" />{t('adminUx.deleteCompanyWarning')}</p>
+          <StudioField label={t('adminUx.typeCompanyName')} value={deleteName}
+            onChange={event => setDeleteName(event.target.value)} autoComplete="off" disabled={busy} />
+          {companyError && <AdminNotice tone="danger">{companyError}</AdminNotice>}
+        </form>
+      </StudioModal>}
     </div>
   );
 };

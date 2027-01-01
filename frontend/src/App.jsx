@@ -15,6 +15,8 @@ import {
   setRole,
 } from './services/api.js';
 import { setLanguage } from './i18n/index.js';
+import StudioButton from './components/studio/StudioButton.jsx';
+import StudioNotice from './components/studio/StudioNotice.jsx';
 import PageLoader from './components/PageLoader.jsx';
 import { applyBrandingIconsToHead } from './utils/brandingIcons.js';
 import { bootstrapPublicBrandingIcons } from './services/publicBranding.js';
@@ -162,7 +164,11 @@ const App = () => {
     navigate('/dashboard');
   };
 
-  const appRoutes = token && !modules.ready ? (modules.error ? <div className="card" role="alert">{t('modules.ui.loadError')} <button type="button" onClick={modules.refresh}>{t('buttons.retry')}</button></div> : <PageLoader />) : (
+  const appRoutes = token && !modules.ready ? (
+    modules.error ? <StudioNotice tone="danger" action={
+      <StudioButton icon="arrow-counter-clockwise" onClick={modules.refresh}>{t('buttons.retry')}</StudioButton>
+    }>{t('modules.ui.loadError')}</StudioNotice> : <PageLoader />
+  ) : (
     <Suspense fallback={<PageLoader />}>
       <Routes key={token ? modules.scope : 'public'}>
         {routes({ setTokenState, token, moduleFeedback, onBrandingChanged: loadBrandingAssets, brandLogoUrl }).map((route) => (

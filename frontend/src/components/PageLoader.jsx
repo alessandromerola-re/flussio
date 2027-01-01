@@ -1,8 +1,10 @@
-const PageLoader = ({ label = 'Caricamento pagina…' }) => (
-  <div className="page-loader" role="status" aria-live="polite">
-    <span className="page-loader-spinner" aria-hidden="true" />
-    <span>{label}</span>
-  </div>
-);
+import { useTranslation } from 'react-i18next';
+import AppIcon from './AppIcon.jsx';
 
-export default PageLoader;
+export default function PageLoader({ label }) {
+  const { t } = useTranslation();
+  return <div className="page-loader" role="status" aria-live="polite">
+    <AppIcon name="spinner-gap" size={24} className="page-loader-spinner" />
+    <span>{label ?? t('common.loading')}</span>
+  </div>;
+}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { StudioAppearance } from '../src/components/studio/StudioAppearance.jsx';
 import UsersAdminPage from '../src/pages/UsersAdminPage.jsx';
 import { api, getIsSuperAdmin } from '../src/services/api.js';
 import { canPermission } from '../src/utils/permissions.js';
@@ -84,4 +85,65 @@ it('keeps company administrators scoped to their company when saving', async () 
   expect(screen.queryByText('pages.users.addCompanyAccess')).toBeNull();
   fireEvent.submit(dialog.querySelector('form'));
   await waitFor(() => expect(api.updateUser).toHaveBeenCalledWith(2, { memberships: [{ company_id: 1, role: 'viewer', is_active: true }] }));
+});
+
+it('combines a local search with independent membership and account filters', async () => {
+  const editor = { id: 3, email: 'another@example.test', role: 'editor', is_active: true, membership_active: false };
+  api.getUsers.mockResolvedValue([user, editor]);
+  render(<UsersAdminPage />);
+  await screen.findByText(user.email);
+  const search = screen.getByRole('searchbox', { name: 'pages.users.search' });
+  const status = screen.getByLabelText('pages.users.filterStatus');
+  fireEvent.change(search, { target: { value: '  EdItOR ' } });
+  expect(screen.queryByText(user.email)).toBeNull();
+  expect(screen.getByText(editor.email)).toBeTruthy();
+  fireEvent.change(status, { target: { value: 'enabled' } });
+  expect(screen.getByText('pages.users.noMatches')).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'USER@' } });
+  expect(screen.getByText(user.email)).toBeTruthy();
+  fireEvent.change(search, { target: { value: '' } });
+  fireEvent.change(status, { target: { value: 'disabled' } });
+  expect(screen.getByText(editor.email)).toBeTruthy();
+  expect(screen.queryByText(user.email)).toBeNull();
+  fireEvent.change(status, { target: { value: 'global' } });
+  expect(screen.getByText(user.email)).toBeTruthy();
+  expect(screen.queryByText(editor.email)).toBeNull();
+  fireEvent.click(screen.getByText('pages.users.clearFilters'));
+  expect(status.value).toBe('');
+  expect(screen.getByText(editor.email)).toBeTruthy();
+  expect(api.getUsers).toHaveBeenCalledTimes(1);
+  expect(api.updateUser).not.toHaveBeenCalled();
+});
+
+it('keeps unsaved user details when switching the theme in the dialog', async () => {
+  render(<StudioAppearance><UsersAdminPage /></StudioAppearance>);
+  await screen.findByText(user.email);
+  fireEvent.click(screen.getByText('buttons.new'));
+  const dialog = within(screen.getByRole('dialog'));
+  const field = dialog.getByLabelText('forms.email');
+  fireEvent.change(field, { target: { value: 'draft@example.test' } });
+  const toggle = dialog.getByRole('button', { name: /nav.use(Dark|Light)/ });
+  const previous = toggle.getAttribute('aria-label');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-label')).not.toBe(previous);
+  expect(dialog.getByLabelText('forms.email').value).toBe('draft@example.test');
+  fireEvent.click(toggle);
+  fireEvent.click(dialog.getByText('buttons.close'));
+  expect(api.createUser).not.toHaveBeenCalled();
+  expect(api.getUsers).toHaveBeenCalledTimes(1);
+});
+
+it('does not save a global deactivation when its confirmation is declined', async () => {
+  api.getUser.mockResolvedValueOnce({ ...user, is_active: true,
+    memberships: [{ company_id: 1, role: 'viewer', is_active: true }] });
+  window.confirm.mockReturnValue(false);
+  render(<UsersAdminPage />);
+  await screen.findByText(user.email);
+  fireEvent.click(screen.getByText('buttons.edit'));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByLabelText('adminUx.globalActive'));
+  fireEvent.submit(dialog.querySelector('form'));
+  expect(window.confirm).toHaveBeenCalledWith('adminUx.globalDisableConfirm');
+  expect(api.updateUser).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBe(dialog);
 });

@@ -1,0 +1,158 @@
+/* Live states stay distinct from the pending choices in the batch editor. */
+.studio-modules .studio-core-actions { align-items: flex-end; }
+.studio-modules .studio-module-company { width: min(100%, 22rem); }
+.studio-module-saved { display: block; }
+.studio-module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--core-gap);
+}
+.studio-modules .studio-module-card { display: flex; flex-direction: column; }
+.studio-modules .studio-module-card .studio-card__header {
+  align-items: center;
+  flex-wrap: nowrap;
+  min-height: calc(44px + var(--core-pad));
+  padding: var(--core-pad) var(--core-pad) 0;
+  gap: 8px;
+}
+.studio-modules .studio-module-card .studio-card__actions { flex-shrink: 0; }
+.studio-modules .studio-module-card .studio-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px var(--core-pad) var(--core-pad);
+}
+.studio-module-card p { margin: 0; font-size: .94rem; }
+.studio-module-card .studio-module-deps { color: var(--studio-muted); font-size: .875rem; }
+.studio-modules .studio-module-card :is(.studio-field, .studio-button) { width: 100%; margin-top: auto; }
+.studio-modules button.studio-module-switch {
+  display: grid;
+  place-items: center;
+  min-block-size: 46px;
+  width: 50px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--studio-radius-control);
+  background: transparent;
+  box-shadow: none;
+}
+.studio-module-switch > span {
+  display: block;
+  width: 48px;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--studio-muted);
+}
+.studio-module-switch > span::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: var(--studio-surface);
+  border-radius: 50%;
+}
+.studio-module-switch[aria-checked="true"] > span { background: var(--studio-brand); }
+.studio-module-switch[aria-checked="true"] > span::before {
+  background: var(--studio-on-brand);
+  transform: translateX(20px);
+}
+.studio-module-switch:enabled:hover > span { box-shadow: 0 0 0 3px var(--studio-brand-soft); }
+.studio-modules .studio-module-batch .studio-card__body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.studio-module-change {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: .94rem;
+  color: var(--studio-muted);
+}
+.studio-module-change > strong { color: var(--studio-ink); }
+.studio-module-change > .app-icon { color: var(--studio-brand-strong); }
+.studio-modules .studio-module-dialog { overflow-wrap: anywhere; }
+.studio-module-target, .studio-module-blocked, .studio-module-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.studio-module-empty { color: var(--studio-muted); }
+.studio-module-target { font-weight: 650; color: var(--studio-brand-strong); margin-bottom: 16px; }
+.studio-module-blocked {
+  padding: 12px;
+  color: var(--studio-info);
+  background: var(--studio-info-soft);
+  border-radius: var(--studio-radius-control);
+}
+.studio-module-impact {
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--studio-line);
+}
+.studio-module-impact h3 { margin-bottom: 6px; }
+.studio-module-impact dl {
+  margin: 12px 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  background: var(--studio-surface-soft);
+  border-radius: var(--studio-radius-control);
+}
+.studio-module-impact dl > div { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+.studio-module-impact dt { color: var(--studio-muted); font-size: .875rem; }
+.studio-module-impact dd { margin: 0; font-weight: 700; font-size: 1.25rem; }
+.studio-module-impact p { margin: 0; font-size: .94rem; }
+
+.studio-module-history ul { margin: 0; padding: 0; list-style: none; }
+.studio-module-history li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 18px;
+  padding-block: 18px;
+  border-top: 1px solid var(--studio-line);
+}
+.studio-module-history li:last-child { padding-bottom: 0; }
+.studio-module-history li > strong { display: flex; align-items: center; gap: 8px; }
+.studio-module-history li > strong .app-icon { color: var(--studio-brand-strong); }
+.studio-module-history li > p { grid-column: span 2; margin: 0; font-size: .94rem; }
+.studio-module-history :is(time, small) { color: var(--studio-muted); font-size: .875rem; text-align: end; }
+.studio-module-history .studio-button { margin-top: 16px; }
+.studio-module-history .studio-notice { margin-bottom: 12px; }
+
+@media (max-width: 860px) {
+  .studio-module-history li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .studio-module-history li > p { grid-column: 1 / -1; }
+  .studio-module-history li > time { grid-row: 1; grid-column: 2; }
+  .studio-module-history .studio-module-change { grid-column: 1 / -1; }
+  .studio-module-history li > small { grid-column: 1 / -1; text-align: start; }
+}
+@media (max-width: 767px) {
+  .studio-modules .studio-core-actions { width: 100%; }
+  .studio-modules .studio-module-company { flex: 1 1 11rem; }
+  .studio-modules .studio-core-actions .studio-button { flex: 1 1 auto; }
+}
+@media (max-width: 560px) {
+  .studio-module-impact dl { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .studio-module-impact dl > div { flex-direction: row; align-items: center; gap: 12px; }
+  .studio-module-impact dd { font-size: 1rem; }
+  .studio-modules :is(.studio-module-batch, .studio-module-history) .studio-button { width: 100%; }
+  .studio-module-history li { display: flex; align-items: flex-start; flex-direction: column; }
+  .studio-module-history li > time { text-align: start; }
+  .studio-modules .studio-module-dialog .studio-modal__actions .studio-button { flex-basis: 100%; }
+}
+@media print {
+  .studio-module-grid { display: block; }
+  .studio-module-card { break-inside: avoid; }
+  .studio-modules :is(.studio-module-batch, .studio-module-switch, .studio-module-card .studio-field) { display: none; }
+}
