@@ -138,15 +138,19 @@ it.each(['Escape', 'Close'])('returns focus to the correct edit button after an 
   api.getUsers.mockResolvedValueOnce([user, second]);
   let resolveDetail;
   api.getUser.mockReturnValueOnce(new Promise(resolve => { resolveDetail = resolve; }));
-  render(<UsersAdminPage />);
+  render(<main tabIndex={-1}><UsersAdminPage /></main>);
   const row = await screen.findByRole('group', { name: second.email });
   const opener = within(row).getByRole('button', { name: 'buttons.edit' });
   opener.focus();
+  expect(document.activeElement).toBe(opener);
   fireEvent.click(within(opener).getByText('buttons.edit'));
   expect(api.getUser).toHaveBeenCalledWith(second.id);
   expect(opener.closest('fieldset').disabled).toBe(true);
-  // jsdom does not always blur descendants of a disabled fieldset like Edge does.
-  opener.blur();
+  // jsdom ignores blur() on a disabled button. Move through the page to
+  // reproduce Edge leaving focus on the body while the request is pending.
+  const page = screen.getByRole('main');
+  page.focus();
+  page.blur();
   expect(document.activeElement).toBe(document.body);
   resolveDetail({ ...second, memberships: [{ company_id: 1, role: 'viewer', is_active: true }] });
   const dialog = await screen.findByRole('dialog');
