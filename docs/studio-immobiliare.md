@@ -24,3 +24,12 @@ Usare un’azienda di prova e dati fittizi. Confrontare i totali iniziali e fina
 Ripetere le operazioni pertinenti con amministratore, operatore e profilo in sola lettura. Revocare una delega durante una sessione di prova e verificare la rilettura dei permessi senza reinvio automatico.
 
 Controllare su carta il registro annuale, i rendiconti e le due copie A4 della ricevuta. La copia cliente deve escludere il progressivo interno e i dati riservati all’operatore. Lasciare aperte le voci della [checklist](studio-migration-checklist.md) fino alle verifiche effettive.
+
+## STU-7.3 · Cassa in due sessioni
+
+Su TEST COLLAUDO usare due utenti distinti e lasciare la Cassa aperta su entrambi. Verificare su PC, tablet e telefono nei due temi.
+
+1. Preparare una consegna parziale come operatore. Il responsabile deve vedere la nuova riserva al ritorno sulla finestra o al controllo successivo, ogni 15 secondi a pagina visibile. Provare anche «Aggiorna» e il rientro dal Registro.
+2. Confermare con il conteggio esatto. Controllare che la custodia passi al responsabile e che il totale resti invariato. Ripetere annullando una seconda consegna mentre il responsabile la sta contando. La finestra conserva i pezzi inseriti e impedisce di confermare la consegna annullata.
+3. Mantenere selezione, ricerca e conteggio durante un aggiornamento. Una semplice riserva non sposta denaro. Se cambiano le somme fisicamente in cassa, verificare l'avviso e ricominciare con «Azzera conteggio».
+4. Interrompere la rete di prova durante una lettura. I valori precedenti devono restare visibili con un avviso. Al ripristino controllare il riallineamento e l'assenza di operazioni duplicate. Le finestre di incasso e spesa sospendono la lettura completa fino alla chiusura.

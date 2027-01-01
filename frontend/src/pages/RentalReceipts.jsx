@@ -73,10 +73,18 @@ export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, w
 }
 
 function Operator({ operator, label, saved }) {
-  const [name,setName] = useState(operator.name);
-  const [contacts,setContacts] = useState(Boolean(operator.edit_contacts));
-  const [contracts,setContracts] = useState(Boolean(operator.manage_contracts));
-  const [enabled,setEnabled] = useState(operator.enabled);
+  // Follow external changes to untouched fields without replacing local edits.
+  const [changes,setChanges] = useState({});
+  const {name,enabled,edit_contacts,manage_contracts} = {...operator,...changes};
+  const contacts = Boolean(edit_contacts);
+  const contracts = Boolean(manage_contracts);
+  function edit(field,value) {
+    setChanges(previous=>{
+      const next = {...previous,[field]:value};
+      if (value===operator[field]) delete next[field];
+      return next;
+    });
+  }
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   async function save(e) {
@@ -84,19 +92,22 @@ function Operator({ operator, label, saved }) {
     if (busy) return;
     setBusy(true);
     setError('');
-    try { saved(await api.saveRentalOperator(operator.id,{name,enabled,manage_contracts:contracts,edit_contacts:contacts})); }
+    try {
+      saved(await api.saveRentalOperator(operator.id,{name,enabled,manage_contracts:contracts,edit_contacts:contacts}));
+      setChanges({});
+    }
     catch { setError(label('saveError')); }
     finally { setBusy(false); }
   }
   return <form className="cash-operator" onSubmit={save}>
     <label>{label('operatorName')} #{operator.id}
-      <input value={name} onChange={e=>setName(e.target.value)} required maxLength={100} /></label>
-    <label><input type="checkbox" checked={enabled} disabled={operator.manager}
-      onChange={e=>setEnabled(e.target.checked)} /> {label('canCollect')}</label>
-    <label><input type="checkbox" checked={contacts} disabled={operator.manager}
-      onChange={e=>setContacts(e.target.checked)} /> {label('editContacts')}</label>
-    <label><input type="checkbox" checked={contracts} disabled={operator.manager}
-      onChange={e=>setContracts(e.target.checked)} /> {label('canManageContracts')}</label>
+      <input value={name} onChange={e=>edit('name',e.target.value)} disabled={busy} required maxLength={100} /></label>
+    <label><input type="checkbox" checked={enabled} disabled={busy || operator.manager}
+      onChange={e=>edit('enabled',e.target.checked)} /> {label('canCollect')}</label>
+    <label><input type="checkbox" checked={contacts} disabled={busy || operator.manager}
+      onChange={e=>edit('edit_contacts',e.target.checked)} /> {label('editContacts')}</label>
+    <label><input type="checkbox" checked={contracts} disabled={busy || operator.manager}
+      onChange={e=>edit('manage_contracts',e.target.checked)} /> {label('canManageContracts')}</label>
     <button className="ghost" disabled={busy || !name.trim() || (operator.name===name &&
       enabled===operator.enabled && contacts===Boolean(operator.edit_contacts) && contracts===Boolean(operator.manage_contracts))}>{label('save')}</button>
     {error && <span role="alert">{error}</span>}
@@ -209,9 +220,10 @@ function ReceiptArchive({registry,history,label,open,inspect,heldOnly,search,set
   </>;
 }
 
-export default function RentalReceipts({ registry, label, tab, open, writable, saved, spend, inspect, heldOnly, shortcut, collect }) {
+export default function RentalReceipts({ registry, label, tab, open, writable, saved, spend, inspect, heldOnly, shortcut, collect, cashSync }) {
   const { operators=[],operator_id,receipts=[],manage_cash } = registry;
   const [preferred,setSelected] = useState(operator_id);
+  const [countDraft,setCountDraft] = useState(null);
   const [search,setSearch] = useState('');
   const movement = /^#?(\d+)$/.exec(search.trim());
   const history=(registry.outflows || []).filter(f=>registry.can_adjust_month || f.actor_id===operator_id);
@@ -232,15 +244,20 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
   const filtered = cash.filter(r=>holder(r)===selected);
   const personal = selected===operator_id;
   const canSpend = writable && personal && registry.can_collect && filtered.some(r=>r.kind!=='deposit' && eligibleCash(r,registry));
-  // Counts belong to a physical till and a particular balance. Never reuse
-  // the typed quantities after a cash movement or a change of custodian.
-  const countKey = [selected,...filtered.map(r=>[r.id,balance(r),!!r.pending].join(':'))].join('/');
-  const count = names.has(selected) && <RentalCashCount key={'count:'+countKey}
+  const count = names.has(selected) && <RentalCashCount key={selected}
+    draft={countDraft?.holder===selected ? countDraft : null}
+    setDraft={draft=>setCountDraft(draft && {...draft,holder:selected})}
     name={names.get(selected)} entries={filtered} label={label} compact={!multiple}/>;
   return <>
     <div className="rent-panel rent-cash-totals">
-      <div className="rent-till-title"><AppIcon name="cash-register" size={20} /> {label(manage_cash?'allTills':'myCash')}
-        {!manage_cash && names.has(operator_id) && ' · '+names.get(operator_id)}</div>
+      <div className="rent-till-title">
+        <span><AppIcon name="cash-register" size={20} /> {label(manage_cash?'allTills':'myCash')}
+          {!manage_cash && names.has(operator_id) && ' · '+names.get(operator_id)}</span>
+        <button type="button" className="rent-text" onClick={cashSync.refresh} disabled={cashSync.loading}>
+          <AppIcon name="recurring" size={16}/> {label('rdRefresh')}
+        </button>
+      </div>
+      {cashSync.failed && <p className="rent-warning" role="status">{label('cashRefreshFailed')}</p>}
       <RentalTotals label={label} initial={shortcut==='pendingCash' ? 'reserved' : shortcut==='cashInCare' ? shortcut : null}
         amounts={{cashInCare:totals.total, reserved:totals.reserved, remaining:totals.available}}>
         {key=>cash.filter(r=>key==='cashInCare' || Boolean(r.pending)===(key==='reserved')).map(r=>
@@ -249,13 +266,13 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
       </RentalTotals>
       {!multiple && count}
     </div>
-    <RentalHandovers {...{registry,label,writable,open}} initial={shortcut?.batchId} saved={data=>saved(data,'batchSaved')}
+    <RentalHandovers {...{registry,label,writable,open}} initial={shortcut?.batchId} refresh={cashSync.refresh} saved={data=>saved(data,'batchSaved')}
       collect={personal && collect} spend={canSpend && spend}/>
     {multiple && <div className="cash-cards">
       {owners.map(([id,name])=>{
         const entries=cash.filter(r=>holder(r)===id);
         const {total}=cashTotals(entries);
-        return <button type="button" key={id} onClick={()=>{setSelected(id);setSearch('');}} aria-pressed={id===selected}>
+        return <button type="button" key={id} onClick={()=>{if (id!==selected) setCountDraft(null);setSelected(id);setSearch('');}} aria-pressed={id===selected}>
           <span>{id===operator_id ? label('myCash')+' · ' : ''}{name}</span>
           <strong>{euro(total)}</strong>
           <small>{label(cashCountLabel(entries.length,entries.some(r=>r.carry)))} · {entries.length}</small>
