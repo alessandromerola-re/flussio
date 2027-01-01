@@ -6,8 +6,8 @@ La navigazione usa le rotte dell’[inventario STU-0](studio-functional-inventor
 
 | Larghezza disponibile | Comandi visibili |
 | --- | --- |
-| Da 1001 px | Testata con azienda, tema e profilo. Barra orizzontale con le sezioni abilitate e «Altro». |
-| Da 768 a 1000 px | Barra compatta. Anagrafiche e Ricorrenti sono raggiungibili da «Altro». |
+| Oltre 1000 px | Testata con azienda, tema e profilo. Barra orizzontale con le sezioni abilitate e «Altro». |
+| Oltre 767 px e fino a 1000 px | Barra compatta. Anagrafiche e Ricorrenti sono raggiungibili da «Altro». |
 | Fino a 767 px | Testata con azienda, sole o luna e profilo. Barra inferiore con Home, Prima nota, Immobili, Report e Altro. Se Immobiliare manca, il terzo posto passa a Commesse e poi ad Anagrafiche. |
 
 - «Altro» apre prima le sezioni. Il profilo apre prima le preferenze, con azienda, tema, lingua e uscita. Il menu condivide gestione del focus, tasto Esc e blocco dello scorrimento con le finestre modali.
@@ -27,5 +27,15 @@ Il selettore è disponibile anche prima dell’accesso. Sole e luna portano a 72
 2. Cambiare tema nella login con email compilata, ricaricare e verificare la preferenza. Ripetere durante una ricerca in Prima nota e su un grafico.
 3. Provare due aziende con abilitazioni diverse. Verificare anche la selezione di una singola azienda, le rotte dirette, il ruolo in sola lettura e la chiusura del menu da tastiera.
 4. Verificare il registro in orizzontale, i dodici mesi e il pulsante «Registra incasso». Alternare «Nascondi menu» e «Mostra menu». Su telefono controllare lo spazio per la barra inferiore e i pulsanti mobili.
+
+### STU-7.2 · Navigazione con zoom
+
+Lo zoom può produrre larghezze frazionarie in pixel CSS. A 767,2 px la barra superiore deve essere già compatta. Fino a 767 px la barra inferiore la sostituisce e il pulsante di aggiunta resta sopra i comandi.
+
+1. Con tutti i moduli visibili e la generazione dei Ricorrenti spenta, aprire Prima nota in Edge. Variare la larghezza e lo zoom intorno a 767 e 1000 px. Provare anche 766, 767,2, 768, 1000,2 e 1001 px.
+2. Controllare che sia visibile una sola barra di navigazione e che «Altro» sia raggiungibile senza scorrere in orizzontale. Provare con e senza una finestra di dialogo aperta.
+3. Dalla barra compatta aprire «Altro» e verificare Anagrafiche e Ricorrenti. Ripetere sulla pagina Ricorrenti e controllare che «Altro» indichi la sezione attiva.
+
+Il test `node --test test/studio-shell.test.js` eseguito da `frontend` controlla le condizioni CSS, i selettori e l'ordine delle regole. La resa a zoom reale richiede la prova in Edge.
 
 Le prove di sviluppo usano il browser a dimensioni simulate e dati dimostrativi. Restano separati il collaudo su 9809, i dispositivi fisici, la tastiera virtuale, Safari e la stampa delle ricevute. Vedere la [checklist](studio-migration-checklist.md).

@@ -37,3 +37,17 @@ Su 9809 usare TEST COLLAUDO e lasciare la generazione dei Ricorrenti disattivata
 4. Controllare anche Gestione utenti, sia con Esc sia con Chiudi. I test DOM simulano la visibilità delle due viste. La rotazione fisica e lo zoom del browser richiedono un collaudo separato.
 
 Test mirati in `frontend/test-dom/MovementsPage.test.jsx` e `frontend/test-dom/MovementEditor.test.jsx`. Da `frontend` eseguire `npm test` e `npm run build` per la verifica completa.
+
+## STU-7.2 · Anteprima PDF
+
+L’elenco e il dettaglio usano la stessa finestra. Dopo il download autorizzato dell’allegato, Flussio carica PDF.js in locale e disegna la pagina richiesta su un canvas. Il lettore, il worker, i font e i decoder vengono serviti dal frontend. La build copia le risorse della versione installata in `dist/pdfjs/<versione>/`. Il documento non viene inviato a servizi esterni.
+
+Una sola pagina è visibile alla volta. Il limite di quattro milioni di pixel contiene il consumo di memoria anche sui dispositivi mobili. Lo zoom ingrandisce la pagina nel riquadro. Per cercare o selezionare il testo, usare le funzioni accessibili del lettore preferito o stampare, scegliere «Scarica» e aprire l’originale. I PDF protetti richiedono un lettore che accetti la password.
+
+### Verifica sul 9809
+
+1. In TEST COLLAUDO aprire la graffetta del movimento 186 del 22/10/2026 e scegliere il PDF tra i due file. Verificare che sia leggibile il contenuto della pagina. Ripetere dal dettaglio in tema scuro. Verificare anche la foto e il ritorno del focus con Esc.
+2. Con un PDF multipagina cambiare pagina, attivare lo zoom al 200% e ruotare tra 390 × 844 e 844 × 390. Ripetere a 768 × 1024, 1024 × 768 e 1366 × 768. Pagina e zoom restano selezionati. Lo scorrimento orizzontale riguarda solo il documento ingrandito.
+3. Provare la chiusura durante il caricamento. In caso di errore o documento protetto devono restare disponibili «Scarica» e «Chiudi». La lettura locale e il disegno hanno ciascuno un limite di 30 secondi.
+
+Il test Node `test/pdf-render.test.js` usa due pagine sintetiche e controlla i pixel disegnati quando il supporto nativo opzionale è disponibile. I test DOM verificano collegamento con Prima nota, pagine, zoom, annullamento, errori e focus. La verifica del documento del NAS resta separata.

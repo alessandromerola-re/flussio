@@ -50,7 +50,7 @@
     }
     & input::placeholder, & textarea::placeholder { color: var(--studio-muted); opacity: 1; }
     & input[aria-invalid=true], & select[aria-invalid=true], & textarea[aria-invalid=true] { border-color: var(--studio-danger); }
-    & fieldset, & hr, & .preview-modal-content img, & .attachment-preview-frame, & .movements-import-tools summary,
+    & fieldset, & hr, & .preview-modal-content img, & .movements-import-tools summary,
     & .registry-category-content:not([data-depth="0"])::before {
       border-color: var(--studio-line);
     }

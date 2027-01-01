@@ -690,13 +690,6 @@ button.danger {
   border-radius: 0.5rem;
 }
 
-.attachment-preview-frame {
-  width: 100%;
-  height: 70vh;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.5rem;
-}
-
 .badge {
   display: inline-flex;
   align-items: center;

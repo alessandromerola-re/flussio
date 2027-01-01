@@ -231,6 +231,41 @@
 }
 .studio-ledger .modal > .movement-attachments-modal { width: 520px; }
 .studio-ledger .modal > .preview-modal-content { width: 920px; }
+.pdf-preview__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.studio-ledger .preview-modal-content .pdf-preview__controls button.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+}
+.pdf-preview__controls [aria-disabled="true"] { opacity: .5; cursor: default; }
+.studio-ledger .preview-modal-content .pdf-preview__controls button[aria-pressed="true"] {
+  color: var(--studio-on-brand);
+  background: var(--studio-brand);
+}
+.pdf-preview__viewport {
+  max-height: 55vh;
+  max-height: clamp(150px, 100dvh - 315px, 60dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--studio-line-strong);
+  border-radius: var(--studio-radius-control);
+  background: white;
+  direction: ltr;
+}
+.pdf-preview__viewport:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: 2px; }
+.pdf-preview__viewport canvas { display: block; width: 100%; height: auto; max-width: none; }
+.pdf-preview__viewport canvas.is-zoomed { width: 200%; }
 .studio-ledger :is(.movement-attachments-modal, .preview-modal-content) h2 {
   margin: 0;
   padding-right: 36px;
