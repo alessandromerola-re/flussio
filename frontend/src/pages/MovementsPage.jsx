@@ -76,6 +76,7 @@ const MovementsPage = () => {
   const [accounts, setAccounts] = useState([]);
   const [accountsUnavailable, setAccountsUnavailable] = useState(false);
   const listRef = useRef(null);
+  const movementTrigger = useRef(null);
   const [categories, setCategories] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [properties, setProperties] = useState([]);
@@ -670,8 +671,15 @@ const MovementsPage = () => {
     }
   };
 
-  const openNewMovementModal = async () => {
+  const openDetail = (row, trigger) => {
+    movementTrigger.current = trigger;
+    setSelected(row);
+  };
+
+  const openNewMovementModal = async (event) => {
+    const trigger = event.currentTarget;
     await loadLookupData();
+    movementTrigger.current = trigger;
     setEditingSource(null);
     setEditingMovementId(null);
     setForm({ ...emptyForm, date: formatDateInTimeZone(new Date()), property_id: modules.can('property_links', 'write') ? filters.property_id : '', job_id: modules.can('job_links', 'write') ? filters.job_id : '' });
@@ -930,7 +938,7 @@ const MovementsPage = () => {
   );
 
   return (
-    <div className="studio-ledger studio-surface">
+    <div className="studio-ledger studio-surface" data-focus-scope="">
       <header className="ledger-heading">
         <div>
           <div className="ledger-kicker"><AppIcon name="movements" size={18} />{t('pages.movements.title')}</div>
@@ -945,7 +953,7 @@ const MovementsPage = () => {
             </StudioButton>}
           {exportButton}
           {canPermission('write') &&
-            <StudioButton className="ledger-create" icon="plus" variant="primary" onClick={openNewMovementModal}>
+            <StudioButton className="ledger-create" data-focus-peer="new-movement" icon="plus" variant="primary" onClick={openNewMovementModal}>
               {t('pages.movements.new')}
             </StudioButton>}
         </div>
@@ -1005,12 +1013,12 @@ const MovementsPage = () => {
                 <StudioButton variant="primary" icon="plus" onClick={openNewMovementModal}>{t('pages.movements.new')}</StudioButton>}
             </div>
           )}
-          <MovementList rows={movements} selectedId={selected?.id} onOpen={setSelected} total={totalCount}
+          <MovementList rows={movements} selectedId={selected?.id} onOpen={openDetail} total={totalCount}
             filters={filters} hasNext={hasNextPage} onPage={onPage} loading={movementsLoading} />
         </>}
       </section>
 
-      <MovementEditor {...{
+      <MovementEditor returnFocusRef={movementTrigger} {...{
         movementModalOpen, closeMovementModal, handleSubmit, submitLoading, createdMovementId,
         editingMovementId, preserveAllocations, editingAllocations, form, handleChange, handleTypeChange,
         accounts, contactSearch, handleContactSearch, setShowContactResults, handleAutocompleteKeyDown,
@@ -1019,7 +1027,7 @@ const MovementsPage = () => {
         setNewAttachmentFile, maxAttachmentMb, error, submitMessage, finishWithoutAttachment,
       }} />
 
-      {selected && <MovementDetail key={selected.id} selected={selected} attachments={attachments}
+      {selected && <MovementDetail key={selected.id} returnFocusRef={movementTrigger} selected={selected} attachments={attachments}
         attachmentsLoading={attachmentsLoading} attachmentsError={attachmentsError} onRetryAttachments={() => loadAttachments(selected.id)}
         attachmentFile={attachmentFile} setAttachmentFile={setAttachmentFile} maxAttachmentMb={maxAttachmentMb}
         uploadError={uploadError} uploadMessage={uploadMessage} uploadLoading={uploadLoading}
@@ -1028,7 +1036,7 @@ const MovementsPage = () => {
         onDownload={handleDownloadAttachment} onUpload={handleUploadAttachment} onDeleteAttachment={handleDeleteAttachment}
         onEdit={handleStartEdit} onDelete={handleDelete} canDeleteMovement={canDeleteMovement} onClose={closeDetail} />}
 
-      {canPermission('write') && <StudioButton className="ledger-fab" variant="primary" icon="plus"
+      {canPermission('write') && <StudioButton className="ledger-fab" data-focus-peer="new-movement" variant="primary" icon="plus"
         onClick={openNewMovementModal} aria-label={t('pages.movements.new')} />}
     </div>
   );

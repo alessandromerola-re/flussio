@@ -115,6 +115,22 @@ beforeEach(() => {
   api.getAttachments.mockResolvedValue([]);
 });
 
+// jsdom does not apply the responsive stylesheet. Reproduce the visibility
+// switch without remounting rows, just as the browser does on rotation.
+function showLayout(mobile) {
+  document.querySelector('.ledger-table').hidden = mobile;
+  document.querySelector('.ledger-cards').hidden = !mobile;
+  document.querySelector('.ledger-create').hidden = mobile;
+  document.querySelector('.ledger-fab').hidden = !mobile;
+}
+
+function twoMovements() {
+  api.getTransactions.mockResolvedValue({
+    data: [movement, { ...movement, id: 20, description: 'Secondo movimento', attachment_count: 2 }],
+    headers: new Headers({ 'X-Has-More': 'false', 'X-Total-Count': '2' }),
+  });
+}
+
 describe('MovementsPage responsive UX', () => {
   it('renders desktop and mobile movement views with result count and property', async () => {
     renderPage();
@@ -124,6 +140,42 @@ describe('MovementsPage responsive UX', () => {
     expect(document.querySelector('.movement-mobile-card')).toBeTruthy();
     expect(screen.getAllByText('Immobile Centro').length).toBeGreaterThanOrEqual(2);
     expect(document.querySelector('button a')).toBeNull();
+  });
+
+  it.each([false, true])('preserves the draft and returns to the visible new button (mobile start: %s)', async mobile => {
+    renderPage();
+    await screen.findByText('1 movimenti');
+    showLayout(mobile);
+    const opener = screen.getByRole('button', { name: 'Nuovo movimento' });
+    opener.focus();
+    await userEvent.keyboard('{Enter}');
+    const form = await screen.findByRole('dialog', { name: 'Nuovo movimento' });
+    const input = within(form).getByLabelText('Descrizione');
+    fireEvent.change(input, { target: { value: 'Bozza da conservare' } });
+    showLayout(!mobile);
+    expect(screen.getByRole('dialog')).toBe(form);
+    expect(within(form).getByLabelText('Descrizione').value).toBe('Bozza da conservare');
+    await userEvent.keyboard('{Escape}');
+    const visible = screen.getByRole('button', { name: 'Nuovo movimento' });
+    expect(visible).not.toBe(opener);
+    expect(document.activeElement).toBe(visible);
+  });
+
+  it.each([false, true])('restores the same row after switching layout in detail or edit (edit: %s)', async edit => {
+    twoMovements();
+    renderPage();
+    await screen.findByText('2 movimenti');
+    showLayout(false);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Apri' })[1]);
+    const detail = await screen.findByRole('dialog');
+    if (edit) {
+      await userEvent.click(within(detail).getByRole('button', { name: 'Modifica' }));
+      await screen.findByRole('dialog', { name: 'Modifica #20' });
+    }
+    showLayout(true);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(document.querySelectorAll('.movement-mobile-open')[1]);
   });
 
   it('opens one complete detail dialog from the mobile card', async () => {
@@ -203,6 +255,87 @@ describe('attachments directly from the movement list', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(button));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:attachment-preview');
+  });
+
+  it.each([false, true])('keeps the same photo and list on rotation (mobile start: %s)', async mobile => {
+    twoMovements();
+    api.getAttachments.mockResolvedValue([pdfAttachment, { id: 102, file_name: 'foto.png', mime_type: 'image/png' }]);
+    const overflow = document.body.style.overflow;
+    renderPage();
+    await screen.findByText('2 movimenti');
+    showLayout(mobile);
+    const shortcut = () => screen.getByRole('button', { name: /Apri allegati.*Secondo movimento/ });
+    const opener = shortcut();
+    await userEvent.click(opener);
+    const list = await screen.findByRole('dialog', { name: 'Allegati' });
+    const file = await within(list).findByRole('button', { name: 'foto.png' });
+    showLayout(!mobile);
+    expect(screen.getByRole('dialog')).toBe(list);
+    showLayout(mobile);
+    await userEvent.click(file);
+    const preview = await screen.findByRole('dialog', { name: 'Anteprima allegato' });
+    const photo = await within(preview).findByAltText('foto.png');
+    showLayout(!mobile);
+    expect(screen.getByRole('dialog')).toBe(preview);
+    expect(within(preview).getByAltText('foto.png')).toBe(photo);
+    expect(preview.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(preview.contains(document.activeElement)).toBe(true);
+    expect(document.body.style.overflow).toBe('hidden');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBe(list);
+    expect(document.activeElement).toBe(file);
+    expect(document.body.style.overflow).toBe('hidden');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe(overflow);
+    expect(shortcut()).not.toBe(opener);
+    expect(document.activeElement).toBe(shortcut());
+    expect(api.getAttachments).toHaveBeenCalledTimes(1);
+    expect(api.getAttachments).toHaveBeenCalledWith(20);
+    expect(api.downloadAttachment).toHaveBeenCalledTimes(1);
+    expect(api.downloadAttachment).toHaveBeenCalledWith(102);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the single PDF accessible when the layout changes during loading', async () => {
+    let finish;
+    api.getAttachments.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    renderPage();
+    await screen.findByText('1 movimenti');
+    showLayout(false);
+    const shortcut = () => screen.getByRole('button', { name: /Apri allegati/ });
+    const opener = shortcut();
+    await userEvent.click(opener);
+    const loading = await screen.findByRole('dialog', { name: 'Allegati' });
+    showLayout(true);
+    expect(screen.getByRole('dialog')).toBe(loading);
+    finish([pdfAttachment]);
+    const preview = await screen.findByRole('dialog', { name: 'Anteprima allegato' });
+    await within(preview).findByTitle('PDF preview');
+    await userEvent.click(within(preview).getByRole('button', { name: 'Chiudi' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).not.toBe('hidden');
+    expect(shortcut()).not.toBe(opener);
+    expect(document.activeElement).toBe(shortcut());
+    expect(api.downloadAttachment).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps retry accessible in the other layout without an automatic second request', async () => {
+    api.getAttachments.mockRejectedValueOnce(new Error('Network')).mockResolvedValueOnce([]);
+    renderPage();
+    await screen.findByText('1 movimenti');
+    showLayout(true);
+    await userEvent.click(screen.getByRole('button', { name: /Apri allegati/ }));
+    const alert = await screen.findByRole('alert');
+    showLayout(false);
+    expect(screen.getByRole('alert')).toBe(alert);
+    expect(api.getAttachments).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(alert).getByRole('button', { name: 'Riprova' }));
+    expect(await screen.findByText('Nessun allegato')).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Apri allegati/ }));
+    expect(api.getAttachments).toHaveBeenCalledTimes(2);
   });
 
   it('lets the user choose among multiple attachments and return to the list', async () => {

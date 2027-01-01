@@ -5,12 +5,32 @@ import AppIcon from './AppIcon.jsx';
 const modalStack = [];
 let savedBodyOverflow = '';
 
+const canReceiveFocus = (element) => !element.matches(':disabled, input[type="hidden"]')
+  && !element.closest('[hidden], [inert], [aria-hidden="true"]')
+  && element.checkVisibility?.({ visibilityProperty: true }) !== false;
+
 const focusableElements = (root) => [...root.querySelectorAll(
   'button, input, select, textarea, a[href], summary, [tabindex]'
-)].filter((element) => element.tabIndex >= 0
-  && !element.matches(':disabled, input[type="hidden"]')
-  && !element.closest('[hidden], [inert], [aria-hidden="true"]')
-  && element.checkVisibility?.({ visibilityProperty: true }) !== false);
+)].filter((element) => element.tabIndex >= 0 && canReceiveFocus(element));
+
+function restoreFocus(previous, top) {
+  if (!previous?.isConnected || (top && !top.contains(previous))) return;
+  const peer = previous.dataset?.focusPeer;
+  if (!peer || canReceiveFocus(previous)) {
+    previous.focus?.();
+    if (!peer || document.activeElement === previous) return;
+  }
+
+  // A responsive layout can hide the opener without unmounting it. Only
+  // controls with an explicit counterpart in the same scope opt in.
+  const scope = previous.closest('[data-focus-scope]');
+  for (const candidate of scope?.querySelectorAll('[data-focus-peer]') ?? []) {
+    if (candidate === previous || candidate.dataset.focusPeer !== peer) continue;
+    if ((top && !top.contains(candidate)) || !canReceiveFocus(candidate)) continue;
+    candidate.focus();
+    if (document.activeElement === candidate) return;
+  }
+}
 
 function focusDialog(dialog) {
   if (!dialog.contains(document.activeElement)) (focusableElements(dialog)[0] || dialog).focus();
@@ -75,9 +95,7 @@ const Modal = ({
       const top = modalStack.at(-1)?.dialog;
       top?.removeAttribute('aria-hidden');
       if (!top) document.body.style.overflow = savedBodyOverflow;
-      if (entry.previousFocus?.isConnected && (!top || top.contains(entry.previousFocus))) {
-        entry.previousFocus.focus?.();
-      }
+      restoreFocus(entry.previousFocus, top);
       if (top?.isConnected) focusDialog(top);
     };
   }, [isOpen, returnFocusRef]);

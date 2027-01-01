@@ -68,7 +68,7 @@ function FilePicker({ file, setFile, onUpload, loading, maxMb }) {
 }
 
 export default function MovementDetail({
-  selected, attachments, attachmentsLoading, attachmentsError, onRetryAttachments,
+  selected, returnFocusRef, attachments, attachmentsLoading, attachmentsError, onRetryAttachments,
   attachmentFile, setAttachmentFile, maxAttachmentMb, uploadLoading, uploadError, uploadMessage,
   previewAttachment, fetchPreviewBlob, onPreview, onClosePreview, onDownload,
   onUpload, onDeleteAttachment, onEdit, onDelete, canDeleteMovement, onClose,
@@ -90,7 +90,7 @@ export default function MovementDetail({
   };
   const errorLabel = t('pages.movements.attachmentDownloadError');
   return <>
-    <Modal isOpen onClose={onClose} className="studio-modal ledger-detail"
+    <Modal isOpen returnFocusRef={returnFocusRef} onClose={onClose} className="studio-modal ledger-detail"
       overlayClassName="ledger-detail-overlay" title={t('pages.movements.details') + ' #' + selected.id}
       closeLabel={t('pages.movements.detailStudio.close')}>
       <header className="ledger-detail__header">

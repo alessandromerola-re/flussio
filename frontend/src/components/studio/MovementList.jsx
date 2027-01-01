@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDateIT } from '../../utils/date.js';
 import { formatCurrency } from '../../utils/currency.js';
@@ -55,9 +56,17 @@ function Description({ row }) {
 export default function MovementList({ rows, selectedId, onOpen, total, filters, hasNext, onPage, loading }) {
   const { t } = useTranslation();
   const { offset, limit } = filters;
-  const attachments = row => <StudioMovementAttachments movement={row} emptyLabel={t('pages.movements.noAttachments')} />;
+  const dialogHost = useRef(null);
+  const attachments = row => <StudioMovementAttachments movement={row} dialogHost={dialogHost}
+    emptyLabel={t('pages.movements.noAttachments')} />;
+  const detailTrigger = row => ({
+    'data-focus-peer': 'detail-' + row.id,
+    onClick: event => onOpen(row, event.currentTarget),
+  });
   return <>
     {rows.length > 0 && <>
+      {/* Neither responsive branch may hide a dialog during rotation. */}
+      <div className="studio-attachments" ref={dialogHost} />
       <table className="movements-table ledger-table">
         <caption className="sr-only">{t('pages.movements.title')}</caption>
         <thead><tr>
@@ -74,7 +83,7 @@ export default function MovementList({ rows, selectedId, onOpen, total, filters,
             <tr key={row.id} className={selectedId === row.id ? 'is-selected' : undefined}>
               <td>{formatDateIT(row.date)}</td>
               <td>
-                <button type="button" className="ledger-open" onClick={() => onOpen(row)}>
+                <button type="button" className="ledger-open" {...detailTrigger(row)}>
                   <Description row={row} />
                 </button>
                 <span className="ledger-tablet-kind"><Kind type={row.type} /></span>
@@ -84,7 +93,7 @@ export default function MovementList({ rows, selectedId, onOpen, total, filters,
               <td className="ledger-figure"><Amount row={row} /></td>
               <td className="ledger-files">{attachments(row)}</td>
               <td><StudioButton variant="quiet" icon="caret-right" aria-label={t('pages.movements.open')}
-                title={t('pages.movements.open')} onClick={() => onOpen(row)} /></td>
+                title={t('pages.movements.open')} {...detailTrigger(row)} /></td>
             </tr>
           ))}
         </tbody>
@@ -92,7 +101,7 @@ export default function MovementList({ rows, selectedId, onOpen, total, filters,
       <div className="ledger-cards">
         {rows.map(row => (
           <article className="movement-mobile-card" key={row.id}>
-            <button type="button" className="movement-mobile-open" onClick={() => onOpen(row)}>
+            <button type="button" className="movement-mobile-open" {...detailTrigger(row)}>
               <span className="ledger-card-meta"><Kind type={row.type} />{formatDateIT(row.date)}</span>
               <Amount row={row} />
               <span className="ledger-card-copy"><Description row={row} /></span>
