@@ -50,6 +50,8 @@ Per le verifiche di parità e le prove su 9809 vedere [Nucleo finanziario Studio
 
 ## STU-5 — Immobiliare
 
+Per il confronto fra dispositivi e le prove a due operatori vedere [Immobiliare Studio](studio-immobiliare.md).
+
 - [ ] Registro annuale/semestrale e per unità, ricerca, targhe, filtri, identità storiche, debiti di contratti terminati e «Solo liberi».
 - [ ] Rubrica, collegamenti espliciti, quote/proprietari, contratti, sovrapposizioni, variazioni/eccezioni, motivo e storico.
 - [ ] Incassi rapidi/manuali, anticipi, conferma mensilità lasciate aperte, canoni/cauzioni, prezzi storici e limiti.

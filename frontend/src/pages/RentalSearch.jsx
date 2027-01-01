@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { dayLabel, euro, totalCents } from '../utils/rentalReceipts.js';
 import { unitLocation } from './RentalForms.jsx';
@@ -44,7 +45,7 @@ export function ContractMatches({ positions, today, label, choose, ...detail }) 
             <span>{label('contractArrears')} <strong>{euro(totalCents(lines.filter(l=>!l.current)))}</strong></span>
             {current && <span>{label('currentOpen')} <strong>{euro(current.cents)}</strong></span>}
           </span>}
-          <span aria-hidden="true">{choose ? '›' : open ? '−' : '+'}</span>
+          <AppIcon name={choose ? 'caret-right' : open ? 'caret-up' : 'caret-down'} size={17} />
         </button>
         {!choose && open && <Arrears positions={[position]} today={today} label={label} {...detail}/>}
       </div>;

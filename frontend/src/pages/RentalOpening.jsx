@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import RentalCarryovers from './RentalCarryovers.jsx';
@@ -19,7 +20,7 @@ export function OpeningSource({source:{contract,month,mark,cents},label,close}) 
   const opening=contract.opening;
   const entry=opening.entries[month];
   return <Modal isOpen title={label(mark)} className="rent-modal" onClose={close}>
-    <h2>{label(mark)}</h2>
+    <h2><AppIcon name="info" size={24} /> {label(mark)}</h2>
     <div className="lease-title">
       <strong>{contract.tenant} · {monthLabel(month)} · {euro(cents)}</strong>
       {mark==='openingDraft' && entry && <span>{label(stateLabels[entry.state])}</span>}
@@ -140,7 +141,7 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
   const needsReason=['correct','cancel'].includes(preview);
   return <Modal isOpen title={label('opening')} className="rent-modal opening-sheet" onClose={close}
     dismissible={!busy} closeOnOverlay={false}>
-    <h2>{label(preview ? 'continuePayment' : 'opening')} · {label(sheetStatus(c))}</h2>
+    <h2><AppIcon name="clock-counter-clockwise" size={24} /> {label(preview ? 'continuePayment' : 'opening')} · {label(sheetStatus(c))}</h2>
     <div className="lease-title">
       <strong>{c.tenant} · {unit.name}</strong>
       <span>{[unitLocation(unit),unit.external_id,dayLabel(c.start_date)+' – '+(c.end_date ? dayLabel(c.end_date) : label('openEnded'))].filter(Boolean).join(' · ')}</span>
@@ -229,7 +230,7 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
         onClick={()=>submit(preview)}>{label(actions[preview])}</button> : <>
         {manager && sheet?.status==='draft' && <button disabled={busy} className="rent-text" onClick={()=>reviewAction('cancel')}>{label('openingCancel')}</button>}
         {editable && !confirmed && <button className="rent-primary" disabled={busy || !!selected.length || !!invalid.length || (!dirty && !stale)}
-          onClick={()=>{reviewAction('draft');submit('draft');}}>{label('openingSave')}</button>}
+          onClick={()=>{reviewAction('draft');submit('draft');}}><AppIcon name="floppy-disk" size={18} /> {label('openingSave')}</button>}
         {manager && !review && active && <button className="rent-primary" disabled={busy || !ready || !!selected.length || (confirmed ? !dirty : dirty || stale)}
           onClick={()=>reviewAction(confirmed?'correct':'confirm')}>{label('openingReview')}</button>}
       </>}
@@ -253,8 +254,8 @@ export default function RentalOpening({canPost,initial,registry,positions,writab
     setMessage(action==='cancel'?'openingCancelled':action==='draft'?'openingSaved':'openingDone');
   }
   const choices=<div className="rent-tabs carry-switch">
-    <button aria-pressed={!carry} onClick={()=>setCarry(false)}>{label('carryBook')}</button>
-    <button aria-pressed={carry} onClick={()=>setCarry(true)}>{label('carryTitle')}</button>
+    <button aria-pressed={!carry} onClick={()=>setCarry(false)}><AppIcon name="notebook" size={18} /> {label('carryBook')}</button>
+    <button aria-pressed={carry} onClick={()=>setCarry(true)}><AppIcon name="stack" size={18} /> {label('carryTitle')}</button>
   </div>;
   if (carry) return <>{choices}<RentalCarryovers key={registry.company_id} initial={initial?.carryId} {...{registry,label,positions,setRegistry,openReceipt,canPost}}/></>;
   return <>{choices}<div className="rent-panel">
@@ -277,7 +278,7 @@ export default function RentalOpening({canPost,initial,registry,positions,writab
       return <button key={c.id} type="button" className="rent-row opening-row" onClick={()=>{setMessage('');setSelected(p);}}>
         <span><strong>{c.tenant}</strong><small>{dayLabel(c.start_date)} – {c.end_date ? dayLabel(c.end_date) : label('openEnded')}</small></span>
         <span>{u.name}<small>{[unitLocation(u),u.external_id,...(c.plates||[])].filter(Boolean).join(' · ')}</small></span>
-        <span>{label(p.review?'toCheck':sheetStatus(c))}</span><b>›</b>
+        <span>{label(p.review?'toCheck':sheetStatus(c))}</span><AppIcon name="caret-right" size={17} />
       </button>;
     })}
     {selected && <Sheet position={selected} {...{registry,label,writable,saved,openReceipt}} close={()=>setSelected(null)}/>}

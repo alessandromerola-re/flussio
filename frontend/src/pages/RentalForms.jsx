@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -50,7 +51,7 @@ export function Editor({ title, writable, close, save, label, children, blocked 
     }
   }
   return <Modal key={String(checking)} isOpen title={checking ? label('contractReview') : title} onClose={close} className="rent-modal" closeOnOverlay={false} dismissible={!busy}>
-    <h2>{checking ? label('contractReview') : title}</h2>
+    <h2><AppIcon name={checking ? 'shield-check' : inspect || !writable ? 'eye' : 'pencil-simple'} size={23} /> {checking ? label('contractReview') : title}</h2>
     <form onSubmit={submit}>
       <fieldset disabled={busy || !writable} className="rent-fields">{checking ? preview : children}</fieldset>
       {error && <p className="rent-warning" role="alert">{label(error)}</p>}
@@ -60,10 +61,10 @@ export function Editor({ title, writable, close, save, label, children, blocked 
           onClick={()=>{setChecking(false); setError('');}}>{label('backPayment')}</button>}
         {writable && !inspect && (checking ?
           <button type="button" className="rent-primary" onClick={submit} disabled={busy || blocked}>
-            {label(busy ? 'saving' : 'confirmLease')}
+            <AppIcon name="check-circle" size={18} /> {label(busy ? 'saving' : 'confirmLease')}
           </button> :
           <button className="rent-primary" type="submit" disabled={busy || blocked}>
-            {label(busy ? 'saving' : preview ? 'continuePayment' : 'save')}
+            <AppIcon name={preview ? 'arrow-right' : 'floppy-disk'} size={18} /> {label(busy ? 'saving' : preview ? 'continuePayment' : 'save')}
           </button>)}
       </div>
     </form>
@@ -191,11 +192,11 @@ function Ownership({ shares, owners, change, addParty, label, writable }) {
           onChange={event => patch(i, 'share', event.target.value)} />
       </label>
       {writable && <button type="button" className="ghost" aria-label={label('remove') + ' ' + (i + 1)}
-        onClick={() => change('shares', shares.filter((_, j) => i !== j))}>×</button>}
+        onClick={() => change('shares', shares.filter((_, j) => i !== j))}><AppIcon name="close" size={18} /></button>}
     </div>)}
     {writable && <div className="rent-line rent-add">
-      {owners.length > shares.length && <button type="button" className="ghost" onClick={add}>＋ {label('addOwner')}</button>}
-      <button type="button" className="rent-text" onClick={addParty}>＋ {label('newOwner')}</button>
+      {owners.length > shares.length && <button type="button" className="ghost" onClick={add}><AppIcon name="plus" size={18} /> {label('addOwner')}</button>}
+      <button type="button" className="rent-text" onClick={addParty}><AppIcon name="plus" size={18} /> {label('newOwner')}</button>
     </div>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../services/api.js';
@@ -51,7 +52,7 @@ export function OutflowForm({registry,kind,initial,label,close,saved,refreshConf
   const cents = kind==='reverse' ? r.cents : centsOf(amount);
   const invalid = !r || !cents || cents>balance(r) || (kind!=='refund' && !reason.trim());
   return <Modal isOpen title={label('do_'+kind)} className="rent-modal" onClose={close} dismissible={!busy} closeOnOverlay={false}>
-    <h2>{label('do_'+kind)}</h2>
+    <h2><AppIcon name="wallet" size={24} /> {label('do_'+kind)}</h2>
     <p className="rent-note">{label(kind+'Hint')}</p>
     {!initial && !review && <label>{label('cashSource')}
       <select value={selected} onChange={e=>setSelected(Number(e.target.value))}>
@@ -85,7 +86,7 @@ export function OutflowForm({registry,kind,initial,label,close,saved,refreshConf
         {label(review && !error?'backPayment':'cancel')}</button>
       <button className="rent-primary" key={String(review)} disabled={busy || invalid || !!error}
         onClick={()=>review ? submit({kind,receipt_id:r.id,cents,reason}) : setReview(true)}>
-        {label(review?'confirm_'+kind:'continuePayment')} · {euro(cents)}
+        <AppIcon name={review ? 'check-circle' : 'arrow-right'} size={18} /> {label(review?'confirm_'+kind:'continuePayment')} · {euro(cents)}
       </button>
     </div>
   </Modal>;
@@ -138,10 +139,10 @@ export function OperationDialog({entry,registry,label,open,close}) {
       <OperationCopy {...{entry,registry,label,open}} />
       <div className="modal-actions">
         <button className="ghost" onClick={close}>{label('close')}</button>
-        <button className="rent-primary" onClick={()=>window.print()}>{label(entry.kind==='payout'?'printStatement':'print')}</button>
+        <button className="rent-primary" onClick={()=>window.print()}><AppIcon name="printer" size={18} /> {label(entry.kind==='payout'?'printStatement':'print')}</button>
       </div>
     </Modal>
-    {createPortal(<div className="rent-print-sheet" aria-hidden="true">
+    {createPortal(<div className="rent-print-sheet studio-surface" aria-hidden="true">
       <OperationCopy {...{entry,registry,label}} />
     </div>,document.body)}
   </>;

@@ -1,0 +1,435 @@
+/* Studio layout for Locazioni. Document copies live outside this screen. */
+@media screen {
+  .studio-rentals.studio-surface {
+    --rent-gap: clamp(12px, 1.15vw, 20px);
+    min-width: 0;
+    background: transparent;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.42;
+    overflow-wrap: anywhere;
+  }
+  .studio-rentals :where(button, select, input, textarea, a, summary) {
+    max-width: 100%;
+    scroll-margin-block: 156px 100px;
+    touch-action: manipulation;
+  }
+  .studio-rentals :where(button, label, .rent-line > *, .rent-head > *, .rent-tools > *, .rent-fields > *) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .studio-rentals :is(button,input,select,summary,a):focus-visible {
+    outline: 3px solid var(--studio-focus);
+    outline-offset: -3px;
+  }
+  .studio-rentals :is(button, input, select, textarea) { border-radius: var(--studio-radius-control); }
+  .studio-rentals button { font-size: .92rem; font-weight: 600; }
+  .studio-rentals button.ghost {
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    border-color: var(--studio-line);
+    box-shadow: none;
+  }
+  .studio-rentals button.ghost:enabled:hover {
+    background: var(--studio-hover);
+    border-color: var(--studio-brand);
+    color: var(--studio-brand-strong);
+  }
+  .studio-rentals .rent-primary { font-weight: 650; }
+  .studio-rentals button.rent-register-totals { display: none; }
+  .studio-rentals :is(.modal-actions button, button.rent-primary) > .app-icon { margin-right: .25rem; }
+  .studio-rentals .rent-primary:hover:enabled { background: var(--studio-brand-strong); }
+  .studio-rentals .rent-text:enabled:hover { text-decoration: underline; }
+  .studio-rentals button > .app-icon { vertical-align: -.25em; }
+  .studio-rentals :is(input, select, textarea) { accent-color: var(--studio-brand); }
+  .studio-rentals :is(input, select, textarea)[aria-invalid=true] { border-color: var(--studio-danger); }
+  .studio-rentals :is(input, select):disabled { opacity: 1; background: var(--studio-surface-soft); color: var(--studio-muted); }
+  .studio-rentals .rent-head { margin: 0 0 var(--rent-gap); }
+  .studio-rentals .rent-head h1 {
+    margin: 3px 0 0;
+    line-height: 1.13;
+    font-size: clamp(28px, 2.45vw, 39px);
+    letter-spacing: -.04em;
+    font-weight: 720;
+  }
+  .studio-rentals .rent-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--studio-brand-strong);
+    text-transform: uppercase;
+    font-size: 13px;
+    letter-spacing: .075em;
+    font-weight: 700;
+  }
+  .studio-rentals .rent-company {
+    min-width: 0;
+    max-width: 28ch;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 500;
+  }
+  .studio-rentals button.rent-menu-toggle {
+    gap: .45rem;
+    color: var(--studio-muted);
+    font-size: .85rem;
+    background: transparent;
+  }
+
+  /* One source of destinations, with a wrap toggle when they don't fit. */
+  .rent-navigation {
+    display: flex;
+    gap: 5px;
+    padding: 5px;
+    margin-bottom: var(--rent-gap);
+    align-items: flex-start;
+    border-radius: var(--studio-radius);
+    border: 1px solid var(--studio-line);
+    background: var(--studio-surface);
+    box-shadow: var(--studio-shadow);
+  }
+  .rent-sections {
+    display: flex;
+    position: relative;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--studio-line-strong) transparent;
+  }
+  .rent-navigation button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    padding: .55rem .65rem;
+    color: var(--studio-muted);
+    background: transparent;
+    flex: 1 0 auto;
+    font-size: .88rem;
+    font-weight: 600;
+  }
+  .rent-navigation button:hover { color: var(--studio-ink); background: var(--studio-hover); }
+  .rent-navigation button[aria-pressed=true], .rent-navigation button[aria-expanded=true] {
+    color: var(--studio-brand-strong);
+    background: var(--studio-brand-soft);
+    font-weight: 700;
+  }
+  .rent-navigation button span {
+    font-size: .76rem;
+    padding: 2px 6px;
+    border-radius: 6px;
+    color: inherit;
+    background: var(--studio-surface-soft);
+    font-weight: 650;
+  }
+  .rent-navigation button.rent-all-sections {
+    flex: 0 0 44px;
+    border: 1px solid var(--studio-line);
+    color: var(--studio-brand-strong);
+  }
+  .rent-navigation.is-expanded .rent-sections {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+  .rent-navigation.is-expanded .rent-sections button { justify-content: start; text-align: left; }
+  .studio-rentals .rent-tabs {
+    gap: 5px;
+    border: 0;
+    padding: 4px;
+    border-radius: 13px;
+    background: var(--studio-page);
+  }
+  .studio-rentals .rent-tabs button {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: .4rem;
+    flex: 1 1 auto;
+    border: 1px solid transparent;
+    border-radius: var(--studio-radius-control);
+    color: var(--studio-muted);
+    font-size: .9rem;
+  }
+  .studio-rentals .rent-tabs button:enabled:hover { color: var(--studio-brand-strong); }
+  .studio-rentals .rent-tabs button[aria-pressed=true] {
+    border-color: var(--studio-line);
+    color: var(--studio-brand-strong);
+    background: var(--studio-surface);
+    box-shadow: var(--studio-shadow);
+  }
+  .studio-rentals :is(.rent-saved, .rent-readonly, [role=alert]:not(.rent-gap,.lease-conflict)) {
+    border-radius: var(--studio-radius-control);
+    padding: .7rem .95rem;
+    font-size: .93rem;
+    margin-block: .7rem;
+  }
+  .studio-rentals .rent-saved { background: var(--studio-success-soft); }
+  .studio-rentals .rent-readonly { color: var(--studio-info); background: var(--studio-info-soft); }
+  .studio-rentals [role=alert]:not(.rent-gap,.lease-conflict) {
+    color: var(--studio-danger);
+    background: var(--studio-danger-soft);
+  }
+  .studio-rentals .rent-panel { border-radius: var(--studio-radius); }
+  .studio-rentals :is(h2,h3) { color: var(--studio-ink); letter-spacing: -.02em; }
+  .studio-rentals :is(h2,h3) > .app-icon { color: var(--studio-brand); margin-right: .25rem; }
+  .studio-rentals .rd-action > .app-icon { color: var(--studio-brand); }
+  .studio-rentals .rd-board > .rd-heading { padding-inline: .2rem; }
+  .studio-rentals .rd-count { padding-block: .25rem; }
+  .studio-rentals .rd-summary span { min-width: 0; }
+  .studio-rentals .rd-board .rd-action > span:first-child { min-width: 0; }
+  .studio-rentals .rent-metrics > * { gap: .55rem; padding: .9rem; }
+  .studio-rentals .rent-metrics strong { font-size: clamp(1.05rem, 1.5vw, 1.35rem); }
+  .studio-rentals .rent-totals button span { display: flex; justify-content: space-between; align-items: center; gap: .3rem; }
+
+  /* Register, directory and filters */
+  .rent-search-box { display: flex; position: relative; align-items: center; min-width: 0; }
+  .rent-search-box .app-icon { position: absolute; left: .7rem; color: var(--studio-muted); }
+  .studio-rentals .rent-register .rent-tools .rent-search-box input {
+    width: 100%;
+    min-width: 0;
+    padding-inline-start: 2.4rem;
+    margin: 0;
+  }
+  .studio-rentals .rent-register .rent-tools { padding: .9rem; gap: .7rem; }
+  .studio-rentals .rent-register .rent-tools.rent-filters { padding-top: 0; }
+  .studio-rentals .rent-tools .rent-vacancy { display: inline-flex; gap: .4rem; align-items: center; justify-content: center; }
+  .studio-rentals .rent-tools .rent-year button,
+  .studio-rentals .ledger-picker button { padding: 0; color: var(--studio-brand-strong); }
+  .studio-rentals :is(.rent-year, .ledger-picker) button .app-icon { vertical-align: middle; }
+  .studio-rentals .rent-mode button { display: flex; align-items: center; justify-content: center; gap: .38rem; }
+  .studio-rentals .rent-mode button[aria-pressed=true] { border-color: var(--studio-brand); }
+  .studio-rentals .rent-register .rent-tools .rent-filter-toggle[aria-expanded=true] {
+    color: var(--studio-brand-strong);
+    background: var(--studio-brand-soft);
+    border-color: var(--studio-brand);
+  }
+  .studio-rentals .rent-sheet { overscroll-behavior-x: contain; scroll-padding-top: 3rem; }
+  .studio-rentals .ledger-sheet { scroll-padding-inline-start: 22%; }
+  .studio-rentals .rent-sheet button { border-radius: 0; scroll-margin-block: 0; }
+  .studio-rentals .ledger-sheet .ledger-month.paid .ledger-figure,
+  .studio-rentals .ledger-tiles .ledger-month.paid {
+    color: var(--studio-success);
+    background: var(--studio-success-soft);
+  }
+  .studio-rentals .ledger-sheet .ledger-month:is(.openingPaid,.openingAdvance) .ledger-figure,
+  .studio-rentals .ledger-tiles .ledger-month:is(.openingPaid,.openingAdvance) {
+    color: var(--studio-info);
+    background: var(--studio-info-soft);
+  }
+  .studio-rentals .ledger-card .ledger-detail {
+    border: 1px solid var(--studio-line);
+    border-radius: 12px;
+    margin-top: .75rem;
+    background: var(--studio-surface-soft);
+  }
+  .studio-rentals .ledger-picker select { background: var(--studio-surface); }
+  .studio-rentals .ledger-tiles .ledger-month { border-radius: 12px; }
+  .studio-rentals .ledger-tiles .ledger-month.is-current { box-shadow: inset 0 0 0 1px var(--studio-brand); }
+  .studio-rentals .ledger-tiles .ledger-state { line-height: 1.2; }
+  .studio-rentals .ledger-detail dl { margin-top: .65rem; }
+  .studio-rentals .ledger-detail dl div { min-width: 0; }
+  .studio-rentals .ledger-legend .app-icon, .studio-rentals .ledger-mark .app-icon { vertical-align: -.2em; }
+  .studio-rentals .directory-scope a { min-height: 44px; }
+  .studio-rentals .rent-list .rent-row { border-radius: 0; }
+  .studio-rentals .rent-list .rent-row strong { color: var(--studio-ink); }
+  .studio-rentals .rent-list .rent-row > .app-icon { color: var(--studio-brand); }
+  .studio-rentals .rent-row .rent-badge { border-radius: 8px; }
+}
+
+/* Respect the existing stacked Modal focus, Escape and print behavior. */
+@media screen {
+  .studio-rentals .modal { background: var(--studio-overlay); }
+  .studio-rentals .modal-content.rent-modal {
+    --dialog-pad: clamp(16px, 2vw, 26px);
+    max-height: calc(100dvh - 2rem);
+    padding: var(--dialog-pad);
+    background: var(--studio-surface);
+    border-radius: var(--studio-radius);
+    box-shadow: var(--studio-shadow-dialog);
+    scroll-padding-bottom: 5rem;
+  }
+  .studio-rentals .rent-modal :is(input, select, button, summary, a) { scroll-margin-block: .6rem; }
+  .studio-rentals .rent-modal h2 {
+    margin: 0 42px 1rem 0;
+    line-height: 1.25;
+    font-size: clamp(1.2rem, 2vw, 1.45rem);
+    min-height: 1.5em;
+  }
+  .studio-rentals button.modal-close {
+    color: var(--studio-muted);
+    border-radius: 50%;
+    font-size: 1.5rem;
+  }
+  .studio-rentals .modal-close:enabled:hover { background: var(--studio-hover); color: var(--studio-ink); }
+  .studio-rentals .rent-modal .modal-actions {
+    display: flex;
+    align-items: stretch;
+    flex-flow: row wrap;
+    margin: 1rem calc(-1 * var(--dialog-pad)) calc(-1 * var(--dialog-pad));
+    padding: .8rem var(--dialog-pad) max(.8rem, env(safe-area-inset-bottom));
+    gap: .6rem;
+    background: var(--studio-surface);
+    border-top: 1px solid var(--studio-line);
+    z-index: 1;
+  }
+  .studio-rentals .modal-actions > button { width: auto; }
+  .studio-rentals .rent-modal .modal-actions .rent-primary { font-weight: 650; }
+  .studio-rentals .rent-fields :is(input, select):not([type=checkbox]) { margin-top: .3rem; }
+  .studio-rentals .rent-modal .lease-title { gap: .35rem; }
+  .studio-rentals .rent-pay .rent-pay-content { min-height: 0; }
+  .studio-rentals .rent-pay .modal-actions { margin-top: .55rem; }
+  .studio-rentals .rent-pay h2 { margin-bottom: .65rem; }
+  .rent-pay-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem;
+    list-style: none;
+    padding: 0;
+    margin: 0 0 .65rem;
+    font-size: .85rem;
+    color: var(--studio-muted);
+    font-weight: 600;
+  }
+  .rent-pay-steps li { display: flex; align-items: center; gap: .4rem; }
+  .rent-pay-steps li + li::before {
+    content: "";
+    width: clamp(14px, 5vw, 44px);
+    height: 1px;
+    background: var(--studio-line-strong);
+  }
+  .rent-pay-steps span {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    background: var(--studio-surface-soft);
+    border: 1px solid var(--studio-line);
+    border-radius: 50%;
+  }
+  .rent-pay-steps [aria-current] { color: var(--studio-brand-strong); }
+  .rent-pay-steps [aria-current] span {
+    background: var(--studio-brand);
+    color: var(--studio-on-brand);
+    border-color: var(--studio-brand);
+  }
+  .studio-rentals .rent-pay-identity { background: var(--studio-surface-soft); border: 1px solid var(--studio-line); }
+  .studio-rentals .rent-quick-options button { min-height: 62px; }
+  .studio-rentals .payment-total { flex-wrap: wrap; gap: .5rem; }
+  .studio-rentals .payment-total strong { white-space: normal; }
+  .studio-rentals .rent-pay .payment-total { padding: .8rem 1rem; }
+  .studio-rentals .rent-till-title { display: flex; align-items: center; gap: .5rem; }
+  .studio-rentals .rent-till-title .app-icon { color: var(--studio-brand); }
+  .studio-rentals .cash-cards button[aria-pressed=true] strong { color: var(--studio-brand-strong); }
+  .studio-rentals .rent-op-actions .rent-danger { background: var(--studio-danger-soft); }
+  .studio-rentals .receipt-row, .studio-rentals .rent-match { border-radius: 0; }
+  .studio-rentals .receipt-row > span, .studio-rentals .rent-match > span { min-width: 0; }
+  .studio-rentals :is(.receipt-row, .rent-total-receipt) strong > .app-icon { vertical-align: -.2em; }
+  .studio-rentals .opening-grid .opening-cell { gap: .38rem; min-height: 76px; }
+  .studio-rentals .opening-grid .opening-cell:enabled:hover { border-color: var(--studio-brand); }
+  .studio-rentals .rent-report-source { max-width: 100%; overflow-x: auto; }
+  .studio-rentals .rent-report-source table { min-width: 28rem; }
+}
+
+@media screen and (max-width: 960px) {
+  .rent-navigation button { flex-grow: 0; }
+  .studio-rentals :where(button, select, input, textarea, a, summary) { scroll-margin-top: 84px; }
+  .studio-rentals .rent-mode { flex: 1 1 auto; }
+  .studio-rentals .rent-tools .rent-register-search { flex-basis: 100%; }
+  .studio-rentals .rent-head .rent-company { display: none; }
+  .studio-rentals .ledger-actions { flex: 1 1 100%; }
+  .studio-rentals .ledger-actions button.rent-primary { margin-left: auto; }
+}
+@media screen and (max-width: 700px) {
+  .studio-rentals .rent-head { gap: .6rem; }
+  .studio-rentals .rent-head .studio-button { font-size: .86rem; padding: 10px; gap: .35rem; }
+  .studio-rentals .rent-eyebrow { font-size: .7rem; }
+  .studio-rentals .rent-head h1 { font-size: 1.6rem; }
+  .studio-rentals .rent-tabs.rent-payment-kind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio-rentals .rent-tabs button { font-size: .85rem; padding-inline: .4rem; }
+  .studio-rentals .rent-tools .rent-year { flex: 1 1 100%; }
+  .studio-rentals .rent-tools .rent-year select { flex: 1; text-align: center; }
+  .studio-rentals .rent-register .rent-tools { padding: .7rem; gap: .55rem; }
+  .studio-rentals .rent-register-search { gap: .35rem; }
+  .studio-rentals .rent-register-search :is(.rent-vacancy, .rent-filter-toggle) {
+    padding-inline: .4rem;
+    gap: .25rem;
+    font-size: .85rem;
+    flex: 1 1 auto;
+  }
+  .studio-rentals .rent-register-search .rent-print { flex: 0 0 44px; padding: 0; }
+  .studio-rentals .rent-register-search .rent-print span,
+  .studio-rentals .rent-filter-toggle .app-icon:last-child { display: none; }
+  .studio-rentals button.rent-register-totals {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    margin: 0 .7rem .7rem;
+    width: calc(100% - 1.4rem);
+  }
+  .studio-rentals .rent-register-totals[aria-expanded=false] + .rent-metrics { display: none; }
+  .studio-rentals .rent-tools .rent-mode { flex-basis: 100%; }
+  .studio-rentals .rent-mode button { padding: .45rem .35rem; font-size: .85rem; }
+  .studio-rentals .rent-register .rent-tools :is(input, select),
+  .studio-rentals .rent-modal :is(input, select, textarea) { font-size: 1rem; }
+  .studio-rentals .rent-metrics > * { padding: .65rem; }
+  .studio-rentals .ledger-detail dl { gap: .7rem 0; }
+  .studio-rentals .ledger-detail dl div { padding-right: .4rem; }
+  .studio-rentals .ledger-detail dd { font-size: 1rem; }
+  .studio-rentals .ledger-detail .rent-line { gap: .4rem; }
+  .studio-rentals .ledger-actions .rent-text { padding-inline: .15rem; }
+  .studio-rentals .ledger-actions .rent-primary { flex-basis: 100%; }
+  .studio-rentals .ledger-sheet .annual-rents th:first-child { width: min(40vw, 158px); }
+  .studio-rentals .ledger-sheet { scroll-padding-inline-start: min(40vw, 158px); }
+  .studio-rentals .modal { padding: 0; align-items: end; }
+  .studio-rentals .modal-content.rent-modal {
+    width: 100%;
+    max-height: calc(100dvh - max(10px, env(safe-area-inset-top)));
+    border-radius: var(--studio-radius) var(--studio-radius) 0 0;
+    scroll-padding-bottom: 8rem;
+  }
+  .studio-rentals .modal-actions > button { flex: 1 1 auto; }
+  .studio-rentals .rent-modal .modal-actions { gap: .45rem; }
+  .studio-rentals .rent-match-amount strong { white-space: normal; }
+  .studio-rentals .rent-pay .rent-pay-content { padding-bottom: .6rem; }
+  .studio-rentals .rent-report-metrics { padding: .75rem; margin-inline: .75rem; }
+  .studio-rentals .rent-report details .rent-report-metrics { margin-inline: 0; }
+  .studio-rentals .receipt-summary > div { min-width: 0; }
+  .studio-rentals .cash-operator label { max-width: 100%; }
+  .studio-rentals .rent-share-lines { overflow-x: auto; }
+  .studio-rentals .rent-share-lines > div { min-width: 23rem; }
+}
+@media screen and (max-width: 440px) {
+  .studio-rentals .rent-register .rent-filters select { flex-basis: 100%; }
+  .studio-rentals .rent-mode .app-icon { display: none; }
+  .studio-rentals .rd-summary span { flex-wrap: wrap; gap: .2rem; }
+  .studio-rentals .rd-summary span .app-icon { display: block; }
+  .studio-rentals .rent-share { grid-template-columns: minmax(0, 1fr) 44px; }
+  .studio-rentals .rent-share > :first-child { grid-column: 1 / -1; }
+  .studio-rentals .payment-months { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .studio-rentals.rent-page .receipt-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .studio-rentals .receipt-row > strong { max-width: 8rem; }
+  .studio-rentals .rent-modal .modal-actions > .rent-primary { flex-basis: 100%; }
+}
+@media screen and (max-width: 374px) {
+  .studio-rentals .rent-register-search .rent-vacancy { flex-basis: 100%; }
+  .studio-rentals .rent-head .studio-button { flex: 1 1 auto; }
+}
+/* 320px windows can include a desktop scrollbar inside the viewport. */
+@media screen and (max-width: 340px) {
+  :is(html, body, #root):has(.studio-rentals) { min-width: 0; }
+}
+@media screen and (max-height: 520px) {
+  .studio-rentals .rent-modal .modal-actions { position: static; }
+  .studio-rentals .rent-pay-steps { display: none; }
+  .studio-rentals .modal-content.rent-pay { display: block; overflow-y: auto; }
+  .studio-rentals .rent-pay-content { overflow: visible; }
+}
+@media print {
+  .rent-navigation, .rent-pay-steps, .rent-register-totals { display: none; }
+  .ledger-sheet .app-icon, .ledger-legend .app-icon { width: 7pt; height: 7pt; }
+}

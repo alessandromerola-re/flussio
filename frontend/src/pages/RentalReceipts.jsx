@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cashHistory, cashTotals, inWindow, issueWindow, latestReceipt, receiptTotals, searchReceipts } from '../utils/rentalReview.js';
@@ -37,7 +38,7 @@ export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, w
   const { snapshot:s } = receipt;
   return <>
     <Modal isOpen title={label(receipt.carry?'carryTitle':'receipt')} className="rent-modal" onClose={close}>
-      <h2>{label(receipt.carry?'carryTitle':'receipt')} · {receipt.code}</h2>
+      <h2><AppIcon name={receipt.carry ? 'clock-counter-clockwise' : 'receipt'} size={24} /> {label(receipt.carry?'carryTitle':'receipt')} · {receipt.code}</h2>
       <div className="lease-title">
         <strong>{s.tenant} · {s.unit}</strong>
         <span>{s.location}</span>
@@ -62,10 +63,10 @@ export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, w
       <ReceiptActions {...{receipt,registry,label,writable,choose}}/>
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={close}>{label('close')}</button>
-        {!receipt.carry && !receipt.reversed && <button type="button" className="rent-primary" onClick={()=>window.print()}>{label('printCopies')}</button>}
+        {!receipt.carry && !receipt.reversed && <button type="button" className="rent-primary" onClick={()=>window.print()}><AppIcon name="printer" size={18} /> {label('printCopies')}</button>}
       </div>
     </Modal>
-    {!receipt.carry && !receipt.reversed && createPortal(<div className="rent-print-sheet" aria-hidden="true">
+    {!receipt.carry && !receipt.reversed && createPortal(<div className="rent-print-sheet studio-surface" aria-hidden="true">
       <PrintedCopy {...{receipt,label,brandLogoUrl}} /><PrintedCopy {...{receipt,label,brandLogoUrl}} archive />
     </div>,document.body)}
   </>;
@@ -143,7 +144,7 @@ function ReceiptList({ rows,label,open,cash=false,search,setSearch,archive,child
         {competence!=null && <strong>{label('competence')} · {search} · {euro(competence)}</strong>}
       </div>
       {last && <button className="receipt-latest" type="button" onClick={()=>open(last)}>
-        {label('reprintLatest')}<small>{dayLabel(last.issued_on)} · {last.snapshot.unit} · {euro(last.cents)}</small>
+        <AppIcon name="printer" size={18} /> {label('reprintLatest')}<small>{dayLabel(last.issued_on)} · {last.snapshot.unit} · {euro(last.cents)}</small>
       </button>}
     </div>}
     {!filtered.length && !archive?.invalid && <div className="rent-empty">{label('noReceipts')}</div>}
@@ -151,7 +152,7 @@ function ReceiptList({ rows,label,open,cash=false,search,setSearch,archive,child
       <span><b>{r.code}</b><small>{label(r.carry?'carryTitle':'collectedOn')} {dayLabel(r.issued_on)} · {label('method_'+r.method)}</small></span>
       <span><b>{r.snapshot.tenant}</b><small>{r.snapshot.unit} · {r.kind==='deposit'?label('security'):label('competence')+' '+periods(r.snapshot.lines)}</small></span>
       <span>{r.operator_name}<small>{r.movement_id ? label('movement')+' #'+r.movement_id : label('carryBalance')}</small></span>
-      <strong>{r.reversed ? label('reversed') : euro(cash?balance(r):r.cents)} ›
+      <strong>{r.reversed ? label('reversed') : euro(cash?balance(r):r.cents)} <AppIcon name="caret-right" size={16} />
         {r.reversed && <small>{label('gross')} {euro(r.cents)}</small>}
         {cash && r.pending && <small>{label('reserved')}</small>}
         {cash && !!r.expenses && <small>{label('costs')} {euro(r.expenses)}</small>}
@@ -238,7 +239,7 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
     name={names.get(selected)} entries={filtered} label={label} compact={!multiple}/>;
   return <>
     <div className="rent-panel rent-cash-totals">
-      <div className="rent-till-title">{label(manage_cash?'allTills':'myCash')}
+      <div className="rent-till-title"><AppIcon name="cash-register" size={20} /> {label(manage_cash?'allTills':'myCash')}
         {!manage_cash && names.has(operator_id) && ' · '+names.get(operator_id)}</div>
       <RentalTotals label={label} initial={shortcut==='pendingCash' ? 'reserved' : shortcut==='cashInCare' ? shortcut : null}
         amounts={{cashInCare:totals.total, reserved:totals.reserved, remaining:totals.available}}>

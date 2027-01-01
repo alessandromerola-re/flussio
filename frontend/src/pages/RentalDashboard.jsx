@@ -18,7 +18,7 @@ function ReviewGroup({ title, rows, amount, children }) {
 function Action({ title, hint, amount, onClick }) {
   const content=<><span><b>{title}</b>{hint && <small>{hint}</small>}</span>
     {amount!=null && <strong>{euro(amount)}</strong>}</>;
-  return onClick ? <button type="button" className="rd-action" onClick={onClick}>{content}<span aria-hidden="true">›</span></button>
+  return onClick ? <button type="button" className="rd-action" onClick={onClick}>{content}<AppIcon name="caret-right" size={17} /></button>
     : <div className="rd-action">{content}</div>;
 }
 
@@ -47,7 +47,7 @@ function Priorities({ registry, tasks, report, label, openUnit, openContract, na
   const names=new Map((registry.operators || []).map(o=>[o.id,o.name]));
   const senders=new Map(registry.receipts.map(r=>[r.operator_id,r.operator_name]));
   return <section className="rent-panel rd-priorities" aria-label={label('rdPriorities')}>
-    <h3>{label('rdPriorities')}</h3>
+    <h3><AppIcon name="clock" size={20} /> {label('rdPriorities')}</h3>
     <ReviewGroup title={label('pendingCash')} rows={pending} amount={totalCents(pending)}>
       {pending.map(h=><Action key={h.id} title={label('handover')+' #'+h.id} amount={h.cents}
         hint={names.get(h.sender_id) || senders.get(h.sender_id) || '#'+h.sender_id}
@@ -104,7 +104,7 @@ function Reconciliation({ report, registry, scope, label, openReceipt, inspect }
     if (h.status==='received' && h.resolved_name && !holders.has(h.resolved_by)) holders.set(h.resolved_by,h.resolved_name);
   }
   return <section className="rent-panel rd-journal" aria-label={label('rdReconcile')}>
-    <div className="rd-heading"><h3>{label('rdReconcile')}</h3>
+    <div className="rd-heading"><h3><AppIcon name="arrows-left-right" size={20} /> {label('rdReconcile')}</h3>
       <select aria-label={label('account')} value={selected} onChange={e=>setSelected(e.target.value)}>
         <option value="">{label(scope==='bank'?'rdBank':scope==='cash'?'cash':'rdAllAccounts')}</option>
         {accounts.map(a=><option key={a.id} value={a.id}>{a.name} · #{a.id}</option>)}
@@ -165,12 +165,12 @@ export default function RentalDashboard(props) {
       {['','cash','bank'].map(key=>{
         const bucket=key?report[key]:report.totals;
         return <button key={key} type="button" aria-pressed={scope===key} onClick={()=>setScope(key)}>
-          <span>{label(key==='cash'?'cash':key==='bank'?'rdBank':'rdFunds')}</span>
+          <span><AppIcon name={key === 'cash' ? 'cash-register' : key === 'bank' ? 'bank' : 'wallet'} /> {label(key==='cash'?'cash':key==='bank'?'rdBank':'rdFunds')}</span>
           <strong>{euro(bucket.custody)}</strong>
         </button>;
       })}
       <div className={report.ok?'rd-good':'rd-attention'} role="status">
-        <span>{label('rdReconcile')}</span>
+        <span><AppIcon name={report.ok ? 'check-circle' : 'warning'} /> {label('rdReconcile')}</span>
         <strong>{label(report.ok?'rdMatched':report.known?'toCheck':'rdNoData')}</strong>
       </div>
     </section>
@@ -178,7 +178,7 @@ export default function RentalDashboard(props) {
       <div>
         <Priorities {...props} {...{tasks,report}}/>
         <section className="rent-panel rd-links" aria-label={label('rdShortcuts')}>
-          <h3>{label('rdShortcuts')}</h3>
+          <h3><AppIcon name="arrow-square-out" size={20} /> {label('rdShortcuts')}</h3>
           {links.map(([key,amount,target])=><Action key={key} title={label(key)} amount={amount}
             onClick={()=>navigate(target,key)}/>)}
           <p className="rd-help">{label('distinctAmounts')}</p>

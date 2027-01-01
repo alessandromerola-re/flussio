@@ -19,15 +19,14 @@
 }
 .rent-metrics > * {
   display: grid; align-content: space-between; gap: .35rem; padding: .7rem;
-  background: #f5f8fe; border: 1px solid var(--rent-line); border-radius: 10px;
-  color: #233d60; text-align: left; overflow-wrap: anywhere;
+  background: var(--studio-surface-soft); border: 1px solid var(--rent-line); border-radius: 10px;
+  color: var(--studio-ink); text-align: left; overflow-wrap: anywhere;
 }
 .rent-metrics span { font-size: .82rem; }
 .rent-metrics strong { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
 .rent-cash-totals { padding-top: .85rem; }
 .rent-totals button { cursor: pointer; }
-.rent-totals button span::after { content: '⌄'; margin-left: .4rem; display: inline-block; }
-.rent-totals button[aria-expanded=true] span::after { transform: rotate(180deg); }
+.rent-totals button[aria-expanded=true] .app-icon { transform: rotate(180deg); }
 .rent-total-items { max-height: 48vh; overflow-y: auto; margin-top: .4rem; }
 .rent-total-items > * { border-top: 1px solid var(--rent-line); }
 .rent-total-items details { display: inline-block; vertical-align: middle; margin-right: 1rem; border: 0; }
@@ -35,41 +34,41 @@
 .rent-page .rent-total-receipt {
   display: flex; align-items: center; justify-content: space-between; gap: .75rem;
   width: 100%; padding: .8rem .35rem; background: transparent; text-align: left;
-  color: #233d60; cursor: pointer; border-radius: 0;
+  color: var(--studio-ink); cursor: pointer; border-radius: 0;
 }
 .rent-page .rent-total-receipt span { min-width: 0; }
 .rent-page .rent-total-receipt strong { color: var(--rent-blue); font-variant-numeric: tabular-nums; }
-.rent-page .rent-total-receipt:hover { background: #f5f8fe; }
+.rent-page .rent-total-receipt:hover { background: var(--studio-surface-soft); }
 .rent-page .rent-total-receipt:focus-visible { outline: 2px solid var(--rent-blue); outline-offset: -2px; }
 .rent-metrics button:hover, .rent-metrics button[aria-expanded=true] {
-  border-color: var(--rent-blue); background: #edf4ff; color: var(--rent-blue);
+  border-color: var(--rent-blue); background: var(--studio-brand-soft); color: var(--rent-blue);
 }
-.rent-arrears .rent-metrics button:nth-child(3) { border-left: 3px solid #228064; }
+.rent-arrears .rent-metrics button:nth-child(3) { border-left: 3px solid var(--studio-success); }
 .rent-arrears .rent-metrics button:nth-child(4) { border-left: 3px solid var(--rent-blue); }
 .rent-arrears .rent-metrics button:nth-child(5), .rent-gap {
-  background: #fff6e2; color: #784100; border: 1px solid #e8c78b;
+  background: var(--studio-warning-soft); color: var(--studio-warning); border: 1px solid var(--studio-warning);
 }
 .rent-gap { padding: .8rem; border-radius: 10px; margin-block: .8rem; }
 .rent-gap p { margin: .4rem 0; overflow-wrap: anywhere; max-height: 7rem; overflow: auto; }
 .rent-gap .rent-line { flex-wrap: wrap; }
 .rent-gap .rent-use-oldest {
   white-space: normal; overflow-wrap: anywhere; min-height: 44px;
-  color: #1747ac; background: white; border: 1px solid #90abec; font-weight: 650;
+  color: var(--studio-brand-strong); background: var(--studio-surface); border: 1px solid var(--studio-brand); font-weight: 650;
 }
 .rent-pay-summary { border: 1px solid var(--rent-line); border-radius: .65rem; margin-top: .7rem; overflow-wrap: anywhere; }
 .rent-pay-summary dl {
   margin: 0; padding: .7rem; display: grid; gap: .65rem;
   grid-template-columns: repeat(3,minmax(0,1fr));
 }
-.rent-pay-summary dt { color: #52657c; font-size: .82rem; }
+.rent-pay-summary dt { color: var(--studio-muted); font-size: .82rem; }
 .rent-pay-summary dd { margin: .15rem 0 0; font-weight: 650; }
-.rent-pay-summary .has-debt dd { color: #a33a0a; }
+.rent-pay-summary .has-debt dd { color: var(--studio-danger); }
 .rent-pay-summary .rent-open-total dd { color: var(--rent-blue); }
 @media (max-width: 640px) {
   .rent-pay-summary dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .rent-pay-summary details { padding: .65rem; border-top: 1px solid var(--rent-line); overflow-wrap: anywhere; }
-.rent-pay-summary summary { cursor: pointer; color: #1747ac; }
+.rent-pay-summary summary { cursor: pointer; color: var(--studio-brand-strong); }
 .rent-open-list { padding: 0 1rem 1rem; }
 .rent-open-list, .rent-profile { overflow-wrap: anywhere; }
 .rent-profile { border-top: 1px solid var(--rent-line); padding: .75rem 0; }
@@ -77,12 +76,12 @@
 .rent-open-list summary, .rent-profile summary { padding-inline: 0; }
 .rent-profile p { margin: .5rem 0; }
 .rent-instalments { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .5rem 1rem; }
-.rent-instalments > * { padding: .65rem; background: #f1f6fc; border-radius: 8px; font-size: .9rem; }
+.rent-instalments > * { padding: .65rem; background: var(--studio-surface-soft); border-radius: 8px; font-size: .9rem; }
 .rent-sheet tbody .lease-person { color: var(--rent-blue); font-weight: 600; }
 .rent-sheet thead th { text-transform: none; }
 .rent-sheet tbody :is(.lease-person,.lease-link):hover { text-decoration: underline; }
 .rent-sheet .rent-timeline small, .rent-open-list small, .rent-op-slip button small {
-  display: block; color: #53617a; margin-top: .25rem;
+  display: block; color: var(--studio-muted); margin-top: .25rem;
 }
 .rent-sheet .rent-timeline { white-space: normal; }
 .rent-forecast-lines summary { cursor: pointer; color: var(--rent-blue); padding-block: .75rem; }
@@ -95,17 +94,14 @@
 .rent-modal input[type=checkbox] { flex-shrink: 0; }
 
 @media screen and (max-width: 1120px) {
-  .rent-head, .rent-sections { margin-bottom: .65rem; }
+  .rent-head { margin-bottom: .65rem; }
   .rent-register .rent-tools { padding-inline: .65rem; }
   .rent-register .rent-tools :is(input,select) { padding-inline: .45rem; font-size: .9rem; }
-  .rent-register .rent-tools > input { flex-basis: 11rem; }
+  .rent-register .rent-tools > :is(input, .rent-search-box) { flex-basis: 11rem; }
   .rent-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,7.6rem),1fr)); padding-inline: .65rem; }
   .rent-metrics > * { padding: .55rem; }
   .rent-register-note { padding: .55rem .75rem; }
   .rent-page .rent-modal { padding: 1.3rem; }
-}
-@media screen and (min-width: 761px) and (max-width: 960px) {
-  .rent-sections button { font-size: .81rem; padding-inline: .34rem; gap: .2rem; }
 }
 @page rentalRegister { size: A4 landscape; margin: 9mm; }
 @media print {

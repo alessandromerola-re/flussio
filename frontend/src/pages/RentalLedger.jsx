@@ -1,3 +1,4 @@
+import AppIcon from '../components/AppIcon.jsx';
 import { useEffect, useRef } from 'react';
 import { MONTHS, monthKey } from '../utils/rentalRegister.js';
 import { dayLabel, monthLabel, totalCents } from '../utils/rentalReceipts.js';
@@ -8,9 +9,11 @@ import { LeaseStatus } from './RentalSearch.jsx';
 
 const rowId = row => row.unit.property_id + '/' + (row.contract?.id ?? 'vacant');
 const linked = c => c?.tenant_id && c.first_due;
+// Keep the P/A marks that correspond to the paper opening legend.
 const symbols = {
-  paid:'✓', openingPaid:'P', openingAdvance:'A', openingDraft:'?', toCheck:'?',
-  pastDue:'!', currentOpen:'◷', scheduled:'○', outside:'—', zeroRent:'·',
+  paid: <AppIcon name="check-circle" size={16} />, openingPaid: 'P', openingAdvance: 'A',
+  openingDraft: '?', toCheck: '?', pastDue: <AppIcon name="warning" size={15} />,
+  currentOpen: <AppIcon name="clock" size={15} />, scheduled: '○', outside: '—', zeroRent: '·',
 };
 
 // A year can contain multiple tenancies for one property. Attach an older debt
@@ -43,7 +46,7 @@ function DebtButton({debt, ended, label, money, collect, openContract}) {
   return <button type="button" className={'ledger-debt'+(ended?' ended':'')} aria-label={title} title={title}
     onClick={()=>collect ? collect({contract,month}) : openContract(contract,month)}>
     {ended ? label('ended')+' · '+contract.tenant : label('priorYears')} · {money(totalCents(lines))}
-    <small>{label('sinceMonth')} {monthLabel(month)} ›</small>
+    <small>{label('sinceMonth')} {monthLabel(month)} <AppIcon name="caret-right" size={14} /></small>
   </button>;
 }
 
@@ -71,13 +74,13 @@ function Summary({row, position, previous, year, today, label, money, collect, o
       </div>
       <div className="ledger-actions">
         {byUnit && contract?.tenant_id && <button type="button" className="rent-text" onClick={()=>profile(contract.tenant_id)}>{contract.tenant}</button>}
-        {linked(contract) ? <button type="button" className="rent-text" onClick={()=>openContract(contract)}>{label('openContract')}</button> :
-          <button type="button" className="rent-text" onClick={()=>open(unit)}>{label('openUnit')}</button>}
+        {linked(contract) ? <button type="button" className="rent-text" onClick={()=>openContract(contract)}><AppIcon name="file-text" size={18} /> {label('openContract')}</button> :
+          <button type="button" className="rent-text" onClick={()=>open(unit)}><AppIcon name="buildings" size={18} /> {label('openUnit')}</button>}
         {!contract && writable && unit.is_active!==false && <button type="button" className="rent-text"
-          onClick={()=>openContract({property_id:unit.property_id})}>＋ {label('newContract')}</button>}
+          onClick={()=>openContract({property_id:unit.property_id})}><AppIcon name="plus" size={18} /> {label('newContract')}</button>}
         {collect && known && lines.length>0 && <button className="rent-primary" type="button"
           aria-label={label('collectFor')+' · '+unit.name+' · '+contract.tenant}
-          onClick={()=>collect({contract})}>{label('collectFor')}</button>}
+          onClick={()=>collect({contract})}><AppIcon name="hand-coins" size={18} /> {label('collectFor')}</button>}
       </div>
     </div>
     {position?.review && <p className="rent-check">{label(position.reason || 'toCheck')}</p>}
@@ -183,11 +186,12 @@ export default function RentalLedger({rows, registry, positions, filtered, paid,
   const displayed = byUnit ? [selected] : rows;
   const hasOpening = displayed.some(r=>r.contract?.opening && r.contract.opening.status!=='cancelled');
   const hasPrices = displayed.some(r=>r.contract?.prices?.some(p=>months.some(m=>m.key===p.month)));
+  const summary = <Summary row={selected} {...{position,previous,year,today,label,money,collect,openContract,open,profile,writable,byUnit,owner}}/>;
   return <>
     {byUnit ? <div className="ledger-card">
       <div className="ledger-picker">
         <button type="button" className="ghost" aria-label={label('previousRow')} disabled={!selectedIndex}
-          onClick={()=>setSelectedRow(rowId(rows[selectedIndex-1]))}>‹</button>
+          onClick={()=>setSelectedRow(rowId(rows[selectedIndex-1]))}><AppIcon name="arrow-left" size={18} /></button>
         <select aria-label={label('chooseRow')} value={selection} onChange={e=>setSelectedRow(e.target.value)}>
           {rows.map(row=>{
             const {unit,contract} = row;
@@ -198,12 +202,13 @@ export default function RentalLedger({rows, registry, positions, filtered, paid,
           })}
         </select>
         <button type="button" className="ghost" aria-label={label('nextRow')} disabled={selectedIndex===rows.length-1}
-          onClick={()=>setSelectedRow(rowId(rows[selectedIndex+1]))}>›</button>
+          onClick={()=>setSelectedRow(rowId(rows[selectedIndex+1]))}><AppIcon name="arrow-right" size={18} /></button>
       </div>
       <div className="ledger-context">{vacancy.badge(selected.unit)}
         {selected.contract?.plates?.length>0 && <span>{selected.contract.plates.join(' · ')}</span>}
         {selected.conflict && <span className="rent-check">{label('overlap')}</span>}
       </div>
+      {summary}
       <div className="ledger-tiles">{months.map(m=>renderMonth(selected,m))}</div>
     </div> : <div className="rent-sheet ledger-sheet" ref={sheet} tabIndex={0} role="region" aria-label={label('register')}>
       <table className={'annual-rents'+(semester?' ledger-half':'')}>
@@ -260,6 +265,6 @@ export default function RentalLedger({rows, registry, positions, filtered, paid,
       {hasOpening && <span>{label('openingLegend')}</span>}
       {hasPrices && <span>{label('symbols')}</span>}
     </div>
-    <Summary row={selected} {...{position,previous,year,today,label,money,collect,openContract,open,profile,writable,byUnit,owner}}/>
+    {!byUnit && summary}
   </>;
 }
