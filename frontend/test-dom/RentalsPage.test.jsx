@@ -1396,7 +1396,9 @@ it('keeps the filtered lease, annual forecast and live balance when switching la
   fireEvent.click(button('Scheda box'));
   expect(document.querySelectorAll('.ledger-tiles .ledger-month')).toHaveLength(12);
   expect(button(/^Rossi Ada · 12\/2026/).textContent).toMatch(/dicembre.*70,00.*Mese corrente/i);
-  expect(button(/^Rossi Ada · 11\/2026/).textContent).toContain('! Scaduto');
+  const overdue = button(/^Rossi Ada · 11\/2026.*Scaduto/);
+  expect(overdue.querySelector('.ledger-state').textContent.trim()).toBe('Scaduto');
+  expect(overdue.querySelector('.ledger-state svg[data-icon="warning"][aria-hidden="true"]')).toBeTruthy();
   expect(figures()).toEqual(['70,00','770,00','70,00','910,00']);
   fireEvent.click(button(/Incassa sul contratto.*Rossi Ada/));
   const payment=within(screen.getByRole('dialog'));
