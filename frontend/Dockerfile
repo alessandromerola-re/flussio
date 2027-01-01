@@ -7,6 +7,8 @@ COPY scripts ./scripts
 COPY src ./src
 COPY public ./public
 COPY index.html ./
+# Vite embeds only the UI switch. The generator is controlled by the backend.
+ARG VITE_SHOW_RECURRING=false
 RUN npm run build
 
 FROM nginx:1.27-alpine

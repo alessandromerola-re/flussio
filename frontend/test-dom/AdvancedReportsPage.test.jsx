@@ -102,6 +102,20 @@ it('shows allocation differences without claiming that totals reconcile', async 
   expect(screen.queryByText('reportsIntegrity.reconciled')).toBeNull();
 });
 
+it.each(['jobsBudgetVsActual', 'yoyMonthlyNet', 'momMonthlyExpenses'])(
+  'keeps the actions column in the keyboard-scrollable table for %s',
+  async template => {
+    setup();
+    fireEvent.click(screen.getByText(`reportsTemplates.${template}.title`));
+    const table = await screen.findByRole('table');
+    const actions = within(table).getByRole('columnheader', { name: 'pages.users.actions' });
+    // An absolutely positioned sr-only label used to escape the wide table on desktop.
+    expect(actions.querySelector('.sr-only')).toBeNull();
+    expect(table.closest('[role="region"]').tabIndex).toBe(0);
+    expect(within(table).getByRole('button', { name: 'Apri movimenti riga 1' })).toBeTruthy();
+  }
+);
+
 it('renders comparison values and opens the previous applied period after editing dates',async()=>{
  api.runAdvancedReport.mockImplementation(async(spec)=>({spec,rows:[{bucket:'2026-09',current_from:'2026-09-01',current_to:'2026-09-12',previous_from:'2025-09-01',previous_to:'2025-09-12',current_cents:'20000',previous_cents:'0',delta_cents:'20000',change_pct:null,count:1}],columns:['current_cents','previous_cents','change_pct'],report_note:'calendarComparison'}));
  setup();fireEvent.click(screen.getByText('reportsTemplates.yoyMonthlyNet.title'));await screen.findByRole('table');

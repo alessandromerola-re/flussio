@@ -96,12 +96,12 @@ export default function ReportResult({ result, suggestion, onDrilldown, showSnap
       <table className={comparison || spec.reportKind === 'budget' ? 'rp-wide' : undefined}>
         <thead><tr>
           {columns.map(col => <th key={col} scope="col" className={isNumeric(col) ? 'rp-number' : undefined}>{columnLabel(col)}</th>)}
-          {allowDetails && <th scope="col"><span className="sr-only">{t('pages.users.actions')}</span></th>}
+          {allowDetails && <th scope="col" className="rp-actions-column">{t('pages.users.actions')}</th>}
         </tr></thead>
         <tbody>
           {rows.map((row, index) => <tr key={index} style={missingDimensions(row) ? { backgroundColor: 'var(--studio-warning-soft)' } : undefined}>
             {columns.map(col => <td key={col} className={isNumeric(col) ? 'rp-number' : undefined}>{cell(row, col)}</td>)}
-            {allowDetails && <td>{drilldown(row, index, true)}</td>}
+            {allowDetails && <td className="rp-actions-column">{drilldown(row, index, true)}</td>}
           </tr>)}
           {!rows.length && <tr><td colSpan={columns.length + Number(allowDetails) || 1}>{t('common.none')}</td></tr>}
         </tbody>

@@ -20,3 +20,11 @@ Le schermate riprendono [Prima nota Studio](studio-prima-nota.md). La navigazion
 - Verificare il primo accesso e una scheda già aperta dopo l’aggiornamento. Se si vede la precedente interfaccia, ricaricare la pagina prima di confrontare le versioni.
 
 I test DOM sotto `frontend/test-dom` esercitano le sei pagine tramite risposte simulate. Da `frontend` eseguire `npm test` e `npm run build`. Non sono necessarie migrazioni del database per questo intervento.
+
+## STU-4.1 — Collaudo sul QNAP 9809
+
+1. Per i report «Commesse – Previsto vs Consuntivo», «Confronto YoY» e «Confronto MoM», verificare su PC e tablet che la pagina rimanga nei bordi. Quando la tabella è più larga della finestra, raggiungere la colonna Azioni con lo scorrimento interno e con la tastiera. Ripetere a 820 e 1180 px e verificare le schede espandibili a 320 e 390 px.
+2. Per provare Ricorrenti, aggiornare il ramo `collaudo/9809` alla revisione da collaudare. Dopo i test, il job `frontend-9809` pubblica solo il frontend per il QNAP amd64 con tag `collaudo-9809-<SHA completo>`. Questa variante usa `VITE_SHOW_RECURRING=true` in fase di build. Il frontend ordinario mantiene il valore predefinito `false`. Le PR non pubblicano immagini.
+3. In Container Station selezionare solo `flussio-collaudo` con porta `9809:80`. Verificare che il backend abbia `RECURRING_GENERATOR_ENABLED` impostato a `"false"` o assente (spento per default). Controllare nel log di avvio `Recurring generator disabled by env`. Se il generatore è attivo, fermare la prova e disabilitarlo sul solo collaudo prima del riavvio. La visibilità del menu non controlla il generatore.
+4. Annotare il tag precedente e aggiornare l’immagine del solo frontend alla variante di prova. Conservare backend, database, porte e volumi. Controllare i tre servizi e `/api/health`. Ricaricare la pagina, aprire **Altro → Ricorrenti**, attendere il caricamento e verificare il messaggio di generazione spenta. I comandi per generare subito o per scadenza devono essere disabilitati. Provare una bozza e annullarla, quindi confrontare i totali della Prima nota.
+5. Per tornare al frontend ordinario ripristinare il tag annotato sul 9809 e ricaricare il browser. La produzione 9808 non usa la variante di prova.
