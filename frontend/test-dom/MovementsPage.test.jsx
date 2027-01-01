@@ -1,4 +1,5 @@
 import { render } from './helpers/moduleRender.jsx';
+import { Blob as PdfBlob } from 'node:buffer';
 import React from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
@@ -6,6 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import MovementsPage from '../src/pages/MovementsPage.jsx';
 import { api } from '../src/services/api.js';
+import { openPdf } from '../src/utils/pdfPreview.js';
+
+vi.mock('../src/utils/pdfPreview.js', () => ({ openPdf: vi.fn() }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -27,6 +31,10 @@ vi.mock('react-i18next', () => ({
       'pages.movements.attachments': 'Allegati',
       'pages.movements.openAttachments': `Apri allegati (${options.count})`,
       'pages.movements.attachmentPreview': 'Anteprima allegato',
+      'pages.movements.pdfPage': `Pagina ${options.page} di ${options.total}`,
+      'pages.movements.pdfZoom': 'Zoom 200%',
+      'pages.movements.pdfUnavailable': 'PDF non disponibile',
+      'pages.movements.pdfProtected': 'PDF protetto',
       'pages.movements.attachmentsLoadError': 'Impossibile caricare gli allegati.',
       'pages.movements.retryAttachments': 'Riprova',
       'pages.movements.noAttachments': 'Nessun allegato',
@@ -211,10 +219,20 @@ describe('MovementsPage responsive UX', () => {
 const pdfAttachment = { id: 101, file_name: 'ricevuta.pdf', mime_type: 'application/pdf' };
 
 describe('attachments directly from the movement list', () => {
+  const destroy = vi.fn();
+  const cancel = vi.fn();
+  const draw = vi.fn();
+  const getPage = vi.fn();
   beforeEach(() => {
     URL.createObjectURL = vi.fn(() => 'blob:attachment-preview');
     URL.revokeObjectURL = vi.fn();
-    api.downloadAttachment.mockResolvedValue(new Blob(['PDF'], { type: 'application/pdf' }));
+    api.downloadAttachment.mockResolvedValue(new PdfBlob(['PDF'], { type: 'application/pdf' }));
+    draw.mockReturnValue({ cancel, promise: Promise.resolve() });
+    getPage.mockResolvedValue({
+      getViewport: ({ scale }) => ({ width: 600 * scale, height: 900 * scale }),
+      render: draw, cleanup: vi.fn(),
+    });
+    openPdf.mockReturnValue({ destroy, promise: Promise.resolve({ numPages: 2, getPage }) });
   });
 
   it('updates the list shortcut immediately after uploading and removing an attachment in the detail', async () => {
@@ -246,7 +264,11 @@ describe('attachments directly from the movement list', () => {
     await userEvent.keyboard('{Enter}');
     const preview = await screen.findByRole('dialog', { name: 'Anteprima allegato' });
     expect(within(preview).getByText('ricevuta.pdf')).toBeTruthy();
-    await waitFor(() => expect(within(preview).getByTitle('PDF preview').getAttribute('src')).toBe('blob:attachment-preview'));
+    const canvas = await within(preview).findByRole('img', { name: 'Pagina 1 di 2' });
+    expect(canvas.tagName).toBe('CANVAS');
+    expect(canvas.width * canvas.height).toBeLessThanOrEqual(4000000);
+    expect(draw).toHaveBeenCalledWith(expect.objectContaining({ canvas }));
+    expect(preview.querySelector('iframe')).toBeNull();
     expect(api.getAttachments).toHaveBeenCalledWith(10);
     expect(api.downloadAttachment).toHaveBeenCalledWith(101);
     expect(screen.queryByRole('heading', { name: 'Dettaglio movimento' })).toBeNull();
@@ -254,7 +276,8 @@ describe('attachments directly from the movement list', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(button));
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:attachment-preview');
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 
   it.each([false, true])('keeps the same photo and list on rotation (mobile start: %s)', async mobile => {
@@ -312,13 +335,62 @@ describe('attachments directly from the movement list', () => {
     expect(screen.getByRole('dialog')).toBe(loading);
     finish([pdfAttachment]);
     const preview = await screen.findByRole('dialog', { name: 'Anteprima allegato' });
-    await within(preview).findByTitle('PDF preview');
+    await within(preview).findByRole('img', { name: 'Pagina 1 di 2' });
     await userEvent.click(within(preview).getByRole('button', { name: 'Chiudi' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body.style.overflow).not.toBe('hidden');
     expect(shortcut()).not.toBe(opener);
     expect(document.activeElement).toBe(shortcut());
     expect(api.downloadAttachment).toHaveBeenCalledTimes(1);
+  });
+
+  const openOnlyPdf = async () => {
+    api.getAttachments.mockResolvedValue([pdfAttachment]);
+    renderPage();
+    await screen.findByText('1 movimenti');
+    showLayout(false);
+    await userEvent.click(screen.getByRole('button', { name: /Apri allegati/ }));
+    return within(await screen.findByRole('dialog', { name: 'Anteprima allegato' }));
+  };
+
+  it('retains the page and zoom on rotation without fetching or rendering twice', async () => {
+    const viewer = await openOnlyPdf();
+    await viewer.findByRole('img', { name: 'Pagina 1 di 2' });
+    await userEvent.click(viewer.getByRole('button', { name: 'Precedente' }));
+    await userEvent.click(viewer.getByRole('button', { name: 'Successiva' }));
+    const page = await viewer.findByRole('img', { name: 'Pagina 2 di 2' });
+    await userEvent.click(viewer.getByRole('button', { name: 'Successiva' }));
+    await userEvent.click(viewer.getByRole('button', { name: 'Zoom 200%' }));
+    showLayout(true);
+    expect(viewer.getByRole('img', { name: 'Pagina 2 di 2' })).toBe(page);
+    expect(page.classList.contains('is-zoomed')).toBe(true);
+    expect(getPage.mock.calls).toEqual([[1], [2]]);
+    expect(api.downloadAttachment).toHaveBeenCalledTimes(1);
+    expect(openPdf).toHaveBeenCalledTimes(1);
+    await userEvent.click(viewer.getByRole('button', { name: 'Precedente' }));
+    await viewer.findByRole('img', { name: 'Pagina 1 di 2' });
+  });
+
+  it.each([['PasswordException', 'PDF protetto'], ['InvalidPDFException', 'PDF non disponibile']])(
+    'keeps download and close available on %s', async (name, message) => {
+      openPdf.mockImplementationOnce(() => { throw Object.assign(new Error(), { name }); });
+      const viewer = await openOnlyPdf();
+      expect((await viewer.findByRole('alert')).textContent).toBe(message);
+      expect(viewer.getByRole('button', { name: 'Scarica' }).disabled).toBe(false);
+      await userEvent.click(viewer.getByRole('button', { name: 'Chiudi' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+  it('cancels the pending page and frees the worker when the PDF is closed', async () => {
+    let finish;
+    draw.mockReturnValueOnce({ cancel, promise: new Promise(resolve => { finish = resolve; }) });
+    await openOnlyPdf();
+    await waitFor(() => expect(draw).toHaveBeenCalledTimes(1));
+    await userEvent.keyboard('{Escape}');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
+    finish();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('keeps retry accessible in the other layout without an automatic second request', async () => {

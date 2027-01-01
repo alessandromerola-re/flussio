@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
+import PdfPreview from './PdfPreview.jsx';
 
 const AttachmentPreviewModal = ({ isOpen, onClose, attachment, fetchPreviewBlob, onDownload, downloadError = '' }) => {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [previewUrl, setPreviewUrl] = useState('');
+  const [preview, setPreview] = useState(null);
 
-  const mimeType = attachment?.mime_type || '';
+  const mimeType = attachment?.mime_type?.split(';')[0].trim().toLowerCase() || '';
   const isImage = mimeType.startsWith('image/');
   const isPdf = mimeType === 'application/pdf';
   const previewAvailable = isImage || isPdf;
@@ -19,7 +20,7 @@ const AttachmentPreviewModal = ({ isOpen, onClose, attachment, fetchPreviewBlob,
 
     const load = async () => {
       if (!isOpen || !attachment || !previewAvailable) {
-        setPreviewUrl('');
+        setPreview(null);
         setError('');
         setLoading(false);
         return;
@@ -32,12 +33,12 @@ const AttachmentPreviewModal = ({ isOpen, onClose, attachment, fetchPreviewBlob,
         if (cancelled) {
           return;
         }
-        objectUrl = URL.createObjectURL(blob);
-        setPreviewUrl(objectUrl);
+        if (isImage) objectUrl = URL.createObjectURL(blob);
+        setPreview({ id: attachment.id, imageUrl: objectUrl, pdf: isPdf ? blob : null });
       } catch (previewError) {
         if (!cancelled) {
           setError(t('pages.movements.previewLoadError'));
-          setPreviewUrl('');
+          setPreview(null);
         }
       } finally {
         if (!cancelled) {
@@ -54,7 +55,7 @@ const AttachmentPreviewModal = ({ isOpen, onClose, attachment, fetchPreviewBlob,
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [isOpen, attachment?.id]);
+  }, [isOpen, attachment?.id, mimeType]);
 
   if (!isOpen || !attachment) {
     return null;
@@ -67,14 +68,14 @@ const AttachmentPreviewModal = ({ isOpen, onClose, attachment, fetchPreviewBlob,
 
         {loading && <div className="muted">{t('common.loading')}</div>}
 
-        {!loading && error && <div className="error">{error}</div>}
+        {!loading && error && <div role="alert" className="error">{error}</div>}
 
-        {!loading && !error && previewAvailable && previewUrl && isImage && (
-          <img className="attachment-preview-image" src={previewUrl} alt={attachment.original_name || attachment.file_name} />
+        {!loading && preview?.id === attachment.id && preview?.imageUrl && isImage && (
+          <img className="attachment-preview-image" src={preview.imageUrl} alt={attachment.original_name || attachment.file_name} />
         )}
 
-        {!loading && !error && previewAvailable && previewUrl && isPdf && (
-          <iframe className="attachment-preview-frame" title="PDF preview" src={previewUrl} />
+        {!loading && preview?.id === attachment.id && preview?.pdf && isPdf && (
+          <PdfPreview key={attachment.id} blob={preview.pdf} />
         )}
 
         {!loading && !previewAvailable && (

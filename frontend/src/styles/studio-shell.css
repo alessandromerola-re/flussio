@@ -283,7 +283,9 @@
   .studio-header .studio-profile-copy, .studio-profile > .app-icon { display: none; }
   .studio-profile { padding: 2px; min-width: 44px; justify-content: center; }
 }
-@media (min-width: 768px) and (max-width: 1000px) {
+/* Zoom can leave the viewport between 767px and 768px. Keep the top bar
+   compact until the mobile rules below hide it and raise the add button. */
+@media (max-width: 1000px) {
   .studio-nav-inner .studio-destination:is([data-section="recurring"], [data-section="registry"]) { display: none; }
   .studio-nav-inner .studio-destination { padding-inline: 8px; min-height: 48px; }
   .studio-nav-inner { min-height: 62px; }

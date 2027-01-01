@@ -121,7 +121,6 @@
 .studio-surface .studio-attachments .attachment-file-button span { overflow-wrap: anywhere; }
 .studio-surface .studio-attachments .modal-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .studio-surface .studio-attachments .attachment-preview-image { display: block; max-width: 100%; max-height: 55dvh; margin: 20px auto; object-fit: contain; }
-.studio-surface .studio-attachments .attachment-preview-frame { display: block; width: 100%; height: 55dvh; border: 1px solid var(--studio-line); }
 .studio-surface .studio-attachments__empty { display: inline-flex; align-items: center; min-height: 44px; color: var(--studio-muted); }
 .studio-surface .studio-attachment-list ul { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
 .studio-surface .studio-attachment-list li {
