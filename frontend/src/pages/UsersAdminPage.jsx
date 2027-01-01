@@ -31,6 +31,7 @@ const UsersAdminPage = () => {
   const generation = useRef(0);
   const mounted = useRef(false);
   const originalAccess = useRef([]);
+  const editTriggerRef = useRef(null);
   const [resetResult, setResetResult] = useState(null);
   const [showToken, setShowToken] = useState(false);
   const [query, setQuery] = useState('');
@@ -115,7 +116,7 @@ const UsersAdminPage = () => {
     setModalOpen(true);
   };
 
-  const openEdit = async (userId) => {
+  const openEdit = async (userId, trigger) => {
     setMessage('');
     try {
       const detail = await api.getUser(userId);
@@ -126,6 +127,7 @@ const UsersAdminPage = () => {
         is_active: membership.is_active !== false,
       }));
 
+      editTriggerRef.current = trigger;
       originalAccess.current = memberships;
       setForm({
         id: detail.id,
@@ -292,7 +294,8 @@ const UsersAdminPage = () => {
                 </StudioBadge>}
               </div>
               <div className="access-actions" role="group" aria-label={user.email}>
-                <StudioButton icon="pencil-simple" aria-haspopup="dialog" onClick={() => runAction(() => openEdit(user.id))}>
+                <StudioButton icon="pencil-simple" aria-haspopup="dialog"
+                  onClick={({ currentTarget }) => runAction(() => openEdit(user.id, currentTarget))}>
                   {t('buttons.edit')}
                 </StudioButton>
                 <StudioButton icon={user.membership_active ? 'x-circle' : 'check-circle'}
@@ -309,6 +312,7 @@ const UsersAdminPage = () => {
     </StudioCard>}
 
     <StudioModal isOpen={modalOpen} title={t(form.id ? 'pages.users.editUser' : 'pages.users.addUser')}
+      returnFocusRef={form.id ? editTriggerRef : undefined}
       dismissible={!busy} onClose={closeModal} className="access-dialog"
       actions={<>
         <StudioButton onClick={closeModal} disabled={busy}>{t('buttons.close')}</StudioButton>

@@ -133,6 +133,41 @@ it('keeps unsaved user details when switching the theme in the dialog', async ()
   expect(api.getUsers).toHaveBeenCalledTimes(1);
 });
 
+it.each(['Escape', 'Close'])('returns focus to the correct edit button after an async load and %s', async method => {
+  const second = { ...user, id: 3, email: 'second@example.test' };
+  api.getUsers.mockResolvedValueOnce([user, second]);
+  let resolveDetail;
+  api.getUser.mockReturnValueOnce(new Promise(resolve => { resolveDetail = resolve; }));
+  render(<main tabIndex={-1}><UsersAdminPage /></main>);
+  const row = await screen.findByRole('group', { name: second.email });
+  const opener = within(row).getByRole('button', { name: 'buttons.edit' });
+  opener.focus();
+  expect(document.activeElement).toBe(opener);
+  fireEvent.click(within(opener).getByText('buttons.edit'));
+  expect(api.getUser).toHaveBeenCalledWith(second.id);
+  expect(opener.closest('fieldset').disabled).toBe(true);
+  // jsdom ignores blur() on a disabled button. Move through the page to
+  // reproduce Edge leaving focus on the body while the request is pending.
+  const page = screen.getByRole('main');
+  page.focus();
+  page.blur();
+  expect(document.activeElement).toBe(document.body);
+  resolveDetail({ ...second, memberships: [{ company_id: 1, role: 'viewer', is_active: true }] });
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  if (method === 'Escape') fireEvent.keyDown(document, { key: 'Escape' });
+  else fireEvent.click(within(dialog).getByRole('button', { name: 'buttons.close' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(opener);
+  expect(api.updateUser).not.toHaveBeenCalled();
+
+  const create = screen.getByRole('button', { name: 'buttons.new' });
+  create.focus();
+  fireEvent.click(create);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(document.activeElement).toBe(create);
+});
+
 it('does not save a global deactivation when its confirmation is declined', async () => {
   api.getUser.mockResolvedValueOnce({ ...user, is_active: true,
     memberships: [{ company_id: 1, role: 'viewer', is_active: true }] });

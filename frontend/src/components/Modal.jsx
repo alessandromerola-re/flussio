@@ -16,7 +16,10 @@ function focusDialog(dialog) {
   if (!dialog.contains(document.activeElement)) (focusableElements(dialog)[0] || dialog).focus();
 }
 
-const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di dialogo', closeOnOverlay = true, dismissible = true, closeLabel, overlayClassName = '' }) => {
+const Modal = ({
+  isOpen, onClose, children, className = '', title = 'Finestra di dialogo',
+  closeOnOverlay = true, dismissible = true, closeLabel, overlayClassName = '', returnFocusRef,
+}) => {
   const { t, i18n } = useTranslation();
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
@@ -28,7 +31,8 @@ const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di
   useEffect(() => {
     if (!isOpen) return undefined;
     const dialog = dialogRef.current;
-    const entry = { dialog, previousFocus: document.activeElement };
+    // An async opener may have lost focus when it was disabled during loading.
+    const entry = { dialog, previousFocus: returnFocusRef?.current ?? document.activeElement };
     modalStack.push(entry);
     if (modalStack.length === 1) {
       savedBodyOverflow = document.body.style.overflow;
@@ -76,7 +80,7 @@ const Modal = ({ isOpen, onClose, children, className = '', title = 'Finestra di
       }
       if (top?.isConnected) focusDialog(top);
     };
-  }, [isOpen]);
+  }, [isOpen, returnFocusRef]);
 
   if (!isOpen) return null;
   const dismissLabel = closeLabel || (i18n?.isInitialized ? t('pages.movements.closeDialog') : 'Chiudi finestra');
