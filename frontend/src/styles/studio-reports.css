@@ -127,7 +127,14 @@
 .rp-chart { padding-block: 16px; border-top: 1px solid var(--studio-line); }
 .rp-chart .rp-field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr)); }
 .rp-canvas { position: relative; width: 100%; min-width: 0; height: clamp(265px, 34vw, 370px); }
-.rp-table { overflow-x: auto; max-width: 100%; border: 1px solid var(--studio-line); border-radius: 12px; }
+.rp-table {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--studio-line);
+  border-radius: 12px;
+}
 .rp-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
 .rp-table :is(td, th) { padding: 12px; min-width: 98px; max-width: 310px; overflow-wrap: anywhere; }
 .rp-table th { font-size: 12px; line-height: 1.4; color: var(--studio-muted); background: var(--studio-surface-soft); text-transform: uppercase; }
@@ -181,7 +188,7 @@
 }
 @media print {
   .studio-reports .rp-chart .rp-field-grid,
-  .studio-reports :is(.rp-sidebar, .rp-shortcuts, .rp-export-hint, .rp-table, .rp-actions),
+  .studio-reports :is(.rp-sidebar, .rp-shortcuts, .rp-export-hint, .rp-table, .rp-actions, .rp-actions-column),
   .studio-reports:has(.rp-result) .rp-templates { display: none; }
   .rp-workspace, .rp-main, .rp-cards { display: block; }
   .rp-cards .report-result-card { break-inside: avoid; margin-block: 10px; }

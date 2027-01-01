@@ -2,7 +2,7 @@ import { moduleProfile } from './helpers/moduleRender.jsx';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
 import ModulesPage from '../src/pages/ModulesPage.jsx';
 import SettingsAdminPage from '../src/pages/SettingsAdminPage.jsx';
@@ -35,11 +35,6 @@ vi.mock('react-i18next', () => ({
   ) }),
 }));
 
-vi.mock('../src/utils/permissions.js', async importOriginal => ({
-  ...await importOriginal(),
-  isRecurringEnabled: () => false,
-}));
-
 vi.mock('../src/services/publicBranding.js', () => ({ bootstrapPublicBrandingIcons: vi.fn() }));
 vi.mock('../src/i18n/index.js', () => ({ setLanguage: vi.fn() }));
 
@@ -60,7 +55,10 @@ const openPanel = (button = 'Altro') => {
   return within(screen.getByRole('dialog', { name: 'Menu principale' }));
 };
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
+  vi.stubEnv('VITE_SHOW_RECURRING', 'false');
   document.documentElement.removeAttribute('data-studio-theme');
   localStorage.clear();
   sessionStorage.clear();
@@ -121,6 +119,14 @@ describe('App mobile-first shell', () => {
     expect(menu.queryByRole('link', { name: 'Ricorrenti' })).toBeNull();
     expect(menu.getByRole('combobox', { name: 'Lingua' }).value).toBe('it');
     expect(menu.getByRole('button', { name: 'Esci' })).toBeTruthy();
+  });
+
+  it.each(['Apri menu', 'Altro'])('shows Recurring in %s only in the opted-in build', async triggerName => {
+    vi.stubEnv('VITE_SHOW_RECURRING', 'true');
+    renderApp();
+    await screen.findByText('Dashboard content');
+    const menu = openPanel(triggerName);
+    expect(menu.getByRole('link', { name: 'Ricorrenti' }).getAttribute('href')).toBe('/recurring');
   });
 
   it.each(['Apri menu', 'Altro', 'Apri menu account'])('returns keyboard focus to %s on Escape', async triggerName => {
