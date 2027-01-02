@@ -90,7 +90,7 @@ test('skipping earlier years requires the precise current list before posting',a
 });
 
 test('concurrent retries post exactly once and keep immutable receipt lines', async () => {
-  const send = () => request('/receipts',payload);
+  const send = () => request('/receipts',{...payload,unit_kind:'land'});
   const responses = await Promise.all([send(),send()]);
   assert.deepEqual(responses.map(r=>r.status).sort(),[200,201]);
   receipt = responses[0].body.receipts[0];
@@ -99,6 +99,7 @@ test('concurrent retries post exactly once and keep immutable receipt lines', as
   assert.equal(receipt.operator_id,operator);
   assert.equal(receipt.operator_name,'Luca Rossi');
   assert.equal(receipt.internal_number,1);
+  assert.equal(receipt.snapshot.unit_kind,'garage');
   assert.deepEqual(receipt.snapshot.skipped.map(l=>l.month),payload.prior_open);
   const event=(await query("SELECT user_id,meta FROM audit_log WHERE action='rental.collect'")).rows[0];
   assert.equal(event.user_id,operator);
@@ -120,6 +121,16 @@ test('concurrent retries post exactly once and keep immutable receipt lines', as
   assert.deepEqual((await request('',null,outsider,'GET',other)).body.receipts,[]);
 });
 
+test('reclassifying a unit leaves the original receipt unchanged on replay', async () => {
+  const update = await request('/units/'+receipt.snapshot.property_id,
+    {revision:1,kind:'office',shares:[]},admin,'PUT');
+  assert.equal(update.status,200);
+  const replay = await request('/receipts',payload);
+  assert.equal(replay.status,200);
+  assert.equal(replay.body.receipt_id,receipt.id);
+  assert.deepEqual(replay.body.receipts[0].snapshot,receipt.snapshot);
+});
+
 test('cannot edit or remove a posted movement, reprice or shorten paid periods', async () => {
   const url = base;
   base = base.replace('/rentals','/transactions');
@@ -136,6 +147,7 @@ test('cannot edit or remove a posted movement, reprice or shorten paid periods',
     prior_open:[...payload.prior_open,'2025-06','2025-07','2025-09','2025-10','2025-11','2025-12','2026-01']};
   const calls = await Promise.all([1,2].map(()=>request('/receipts',{...bankPayment,request_key:nonce()},supervisor)));
   assert.deepEqual(calls.map(r=>r.status).sort(),[201,409]);
+  assert.equal(calls.find(r=>r.status===201).body.receipts[0].snapshot.unit_kind,'office');
   assert.equal((await request('/contracts/'+lease,{action:'term',revision:4,end_date:'2026-01-31',reason:'Test'},supervisor,'PUT')).status,409);
   assert.equal((await query('SELECT balance FROM accounts WHERE id=$1',[cash])).rows[0].balance,'180.50');
   assert.equal((await query('SELECT balance FROM accounts WHERE id=$1',[bank])).rows[0].balance,'80.00');

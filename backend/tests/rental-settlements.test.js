@@ -76,6 +76,7 @@ test('deposits never pay rent or become owner funds, return only from custody an
   assert.equal(dep.status,201,JSON.stringify(dep.body));
   const r=dep.body.receipts[0];
   assert.equal(r.kind,'deposit');
+  assert.equal(r.snapshot.unit_kind,'garage');
   assert.equal((await collect([],1)).status,409);
   assert.equal((await query('SELECT * FROM rental_paid_months')).rowCount,0);
   assert.equal((await request('/contracts/'+lease,{action:'details',revision:1,deposit:'10',reason:'Test'},boss,'PUT')).status,409);

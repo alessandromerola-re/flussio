@@ -1,0 +1,17 @@
+.unit-kind-icon {
+  flex: none;
+  color: var(--studio-brand-strong, #066662);
+  --unit-icon-tint: color-mix(in srgb, var(--studio-brand, #087b77) 22%, transparent);
+}
+
+.unit-kind-icon[data-monochrome] {
+  color: #000;
+  --unit-icon-tint: none;
+}
+
+@media (forced-colors: active) {
+  .unit-kind-icon, .unit-kind-icon[data-monochrome] {
+    color: CanvasText;
+    --unit-icon-tint: none;
+  }
+}

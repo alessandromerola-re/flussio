@@ -85,7 +85,7 @@ export function normalizeUnit(input) {
   if (cadastralCode && !/^[A-Z]\d{3}$/.test(cadastralCode)) fail('RENTAL_CODE');
   const cadastralId = field => code(input, field)?.replace(/^0+(?=\d+$)/, '') ?? null;
   const unit = {
-    kind: choice(input, 'kind', ['garage', 'parking', 'shop', 'apartment', 'storage', 'other']),
+    kind: choice(input, 'kind', ['garage', 'parking', 'shop', 'apartment', 'storage', 'villa', 'office', 'land', 'other']),
     complex: text(input, 'complex'), building: text(input, 'building', 80),
     lane: text(input,'lane',80),
     parent_property_id: input.parent_property_id ? identifier(input.parent_property_id) : null,

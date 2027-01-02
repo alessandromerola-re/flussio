@@ -138,6 +138,7 @@ export async function collect(db, company, user, body) {
     return { id:existing.id, replay:true };
   }
   const {rows:[lease]} = await db.query(`SELECT r.revision,r.property_id,a.contact_id,(c.deposit*100)::bigint AS deposit_limit,p.name AS unit,p.external_id,
+    ru.kind AS unit_kind,
     concat_ws(' · ',ru.complex,ru.building,ru.lane,ru.unit_number,p.address) AS location,
     COALESCE(a.business_name,concat_ws(' ',a.last_name,a.first_name)) AS tenant,
     (SELECT string_agg(COALESCE(w.business_name,concat_ws(' ',w.last_name,w.first_name)),', ' ORDER BY w.id)

@@ -6,6 +6,8 @@ import '../src/styles/index.css';
 import '../src/styles/studio-components.css';
 import './studio.css';
 import AppIcon from '../src/components/AppIcon.jsx';
+import UnitKindIcon, { unitKinds } from '../src/icons/studio/UnitKindIcon.jsx';
+import itLabels from '../src/i18n/it.json';
 import { studioIconNames } from '../src/icons/studio/icons.jsx';
 import {
   StudioButton, StudioField, StudioBadge, StudioCard, StudioModal,
@@ -90,6 +92,17 @@ function Preview() {
         <p className="studio-muted">Nessun documento: <StudioMovementAttachments movement={{ attachment_count: 0 }} /></p>
       </StudioCard>
     </div>
+    <StudioCard title="Tipologie di immobili" description="A sinistra il tema attivo, a destra la versione per la stampa in bianco e nero.">
+      <div className="studio-preview__icons studio-preview__units">
+        {unitKinds.map(kind => <div key={kind}>
+          <div className="studio-preview__row">
+            <UnitKindIcon kind={kind} size={32} />
+            <span className="studio-preview__paper"><UnitKindIcon kind={kind} size={32} monochrome /></span>
+          </div>
+          <span>{itLabels['rentals.' + kind]}</span>
+        </div>)}
+      </div>
+    </StudioCard>
     <StudioCard title="Icone duotono leggero" description={studioIconNames.length + " SVG ufficiali locali, inclusi i comandi e i temi."}>
       <StudioField label="Cerca un’icona" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="paperclip, arrows, calendar…" />
       <div className="studio-preview__icons">
