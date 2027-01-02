@@ -209,6 +209,75 @@
   .studio-rentals .rent-sheet { overscroll-behavior-x: contain; scroll-padding-top: 3rem; }
   .studio-rentals .ledger-sheet { scroll-padding-inline-start: 22%; }
   .studio-rentals .rent-sheet button { border-radius: 0; scroll-margin-block: 0; }
+  /* Contracts and scheduled rent share this table. The annual ledger has its own layout. */
+  .studio-rentals .rent-contracts { scroll-padding-top: 5.5rem; }
+  .rent-contracts thead th { overflow-wrap: normal; }
+  .rent-contracts thead th:nth-child(n+4) { min-width: 8rem; }
+  .rent-contracts tfoot th { position: static; }
+  .rent-contracts tbody td:nth-child(2),
+  .rent-contracts tbody .lease-person { white-space: normal; overflow-wrap: anywhere; }
+  .rent-contracts .rent-timeline b { white-space: nowrap; }
+
+  @container (max-width: 700px) {
+    .studio-rentals .rent-contracts { max-height: none; overflow: visible; }
+    .rent-contracts :is(table, tbody, tfoot, tr, th) { display: block; }
+    /* Keep column associations available to assistive technology. */
+    .rent-contracts thead {
+      display: block;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .rent-contracts table { padding: .65rem; background: var(--studio-surface-soft); }
+    .rent-contracts tr {
+      border: 1px solid var(--studio-line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--studio-surface);
+    }
+    .rent-contracts tbody tr + tr, .rent-contracts tfoot { margin-top: .75rem; }
+    .rent-contracts :is(tbody, tfoot) th { position: static; border-right: 0; }
+    .rent-contracts tbody button {
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+      grid-template-columns: minmax(0, 1fr);
+      padding: .75rem;
+    }
+    .rent-contracts tbody th .rental-unit-label { font-size: 1rem; }
+    .rent-contracts tbody th .rental-unit-label > span { font-size: inherit; }
+    .rent-contracts td {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      align-items: baseline;
+      column-gap: .6rem;
+      padding: .55rem .75rem;
+      border-right: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .rent-contracts td:last-child { border-bottom: 0; }
+    .rent-contracts td::before {
+      content: attr(data-label);
+      content: attr(data-label) / "";
+      text-align: left;
+      font-size: .8rem;
+      font-weight: 500;
+      color: var(--studio-muted);
+    }
+    .rent-contracts td > * { grid-column: 2; min-width: 0; }
+    .rent-contracts .rent-timeline b { color: var(--studio-ink); white-space: normal; }
+    .rent-contracts tbody .lease-person {
+      align-content: center;
+      padding: .4rem 0;
+      text-align: right;
+    }
+    .rent-contracts .rent-forecast-lines summary { min-height: 44px; }
+    .studio-rentals .rent-contracts button { scroll-margin-block: 100px; }
+  }
   .studio-rentals .ledger-sheet .ledger-month.paid .ledger-figure,
   .studio-rentals .ledger-tiles .ledger-month.paid {
     color: var(--studio-success);
