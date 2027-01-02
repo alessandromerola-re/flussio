@@ -218,6 +218,13 @@
   .rent-contracts tbody .lease-person { white-space: normal; overflow-wrap: anywhere; }
   .rent-contracts .rent-timeline b { white-space: nowrap; }
 
+  /* Allow the dates to wrap before the owner's share is pushed off a tablet. */
+  @container (700px < width <= 960px) {
+    .rent-contracts tbody button { width: 100%; min-width: 7.5rem; padding-inline: .5rem; }
+    .rent-contracts tbody td:nth-child(3) { min-width: 6.25rem; white-space: normal; overflow-wrap: normal; }
+    .rent-contracts thead th:nth-child(n+4) { min-width: 7rem; }
+  }
+
   @container (max-width: 700px) {
     .studio-rentals .rent-contracts { max-height: none; overflow: visible; }
     .rent-contracts :is(table, tbody, tfoot, tr, th) { display: block; }
@@ -493,6 +500,8 @@
   :is(html, body, #root):has(.studio-rentals) { min-width: 0; }
 }
 @media screen and (max-height: 520px) {
+  .studio-rentals .rent-contracts { max-height: none; }
+  .studio-rentals .rent-contracts button { scroll-margin-block: 80px; }
   .studio-rentals .rent-modal .modal-actions { position: static; }
   .studio-rentals .rent-pay-steps { display: none; }
   .studio-rentals .modal-content.rent-pay { display: block; overflow-y: auto; }
