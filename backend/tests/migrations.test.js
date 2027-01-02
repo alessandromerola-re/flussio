@@ -188,6 +188,22 @@ test('upgrading existing memberships preserves delegations without granting stat
   assert.deepEqual(result.rows, [{ access_scope: 'all', enabled: true, view_statements: false }]);
 });
 
+test('unit kind upgrade keeps existing classifications, including other, and a closed set of values', async () => {
+  await resetSchema();
+  await runMigrations();
+  await query(`ALTER TABLE rental_units DROP CONSTRAINT rental_units_kind_check,
+    ADD CONSTRAINT rental_units_kind_check CHECK (kind IN ('garage','parking','shop','apartment','storage','other'))`);
+  await query("DELETE FROM schema_migrations WHERE filename LIKE '028_%'");
+  await query(`WITH company AS (INSERT INTO companies(name) VALUES ('Upgrade') RETURNING id),
+      property AS (INSERT INTO properties(company_id,name) SELECT id, 'Villa' FROM company RETURNING company_id,id)
+    INSERT INTO rental_units(company_id,property_id,kind) SELECT company_id,id,'other' FROM property`);
+  const before = (await query('SELECT * FROM rental_units')).rows;
+  await runMigrations();
+  assert.deepEqual((await query('SELECT * FROM rental_units')).rows, before);
+  for (const kind of ['villa','office','land']) await query('UPDATE rental_units SET kind=$1',[kind]);
+  await assert.rejects(query("UPDATE rental_units SET kind='unknown'"), { code: '23514' });
+});
+
 test('production checker covers every migration and rejects incomplete rental schemas', async () => {
   const sql = await readFile(new URL('../../deploy/production/check_schema.sql', import.meta.url), 'utf8');
   const files = await readdir(new URL('../migrations/', import.meta.url));

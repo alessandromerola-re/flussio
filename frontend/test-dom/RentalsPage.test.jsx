@@ -113,6 +113,49 @@ it('keeps opening funds out of numbered receipts while allowing manager refunds'
   expect(button(/Restituisci cauzione/)).toBeTruthy();
 });
 
+it('previews all nine unit kinds, follows suggestions and respects a manual name', async () => {
+  setup();
+  fireEvent.click(await screen.findByRole('button', { name: 'Aggiungi immobile' }));
+  fireEvent.click(button('Crea nuovo'));
+  const choice = screen.getByRole('combobox', { name: 'Tipologia' });
+  const name = screen.getByLabelText('Nome immobile');
+  fill(screen.getByLabelText('Numero o interno'), '021');
+  expect(choice.value).toBe('garage');
+  expect(choice.options).toHaveLength(9);
+  const kinds = { garage:'Box', parking:'Posto auto', apartment:'Appartamento', shop:'Locale commerciale',
+    storage:'Deposito', other:'Altro', villa:'Villa', office:'Ufficio', land:'Terreno' };
+  for (const [kind, text] of Object.entries(kinds)) {
+    fill(choice, kind);
+    expect(choice.selectedOptions[0].textContent).toBe(text);
+    expect(choice.parentElement.querySelector('svg').dataset.unitKind).toBe(kind);
+    expect(name.value).toBe(text + ' n. 021');
+  }
+  fill(name, 'Parco Nord');
+  fill(choice, 'office');
+  expect(name.value).toBe('Parco Nord');
+  api.saveRentalUnit.mockResolvedValueOnce(registry);
+  fireEvent.click(button('Salva'));
+  await screen.findByText('Immobile salvato.');
+  expect(api.saveRentalUnit).toHaveBeenCalledWith(undefined, expect.objectContaining({
+    kind: 'office', name: 'Parco Nord',
+  }));
+});
+
+it('keeps the existing shared name and the assigned kind regardless of the name', async () => {
+  api.getRentals.mockResolvedValueOnce({ ...registry, units: [{ ...unit, kind: 'other' }] });
+  setup();
+  fireEvent.click(await screen.findByText('Box 12'));
+  const choice = screen.getByRole('combobox', { name: 'Tipologia' });
+  expect(choice.value).toBe('other');
+  expect(choice.parentElement.querySelector('svg').dataset.unitKind).toBe('other');
+  fill(choice, 'villa');
+  api.saveRentalUnit.mockResolvedValueOnce(registry);
+  fireEvent.click(button('Salva'));
+  await screen.findByText('Immobile salvato.');
+  expect(api.saveRentalUnit).toHaveBeenCalledWith(8, expect.objectContaining({kind:'villa', name:'Box 12'}));
+  expect(api.saveRentalUnit.mock.calls[0][1]).not.toHaveProperty('property_edit');
+});
+
 it('links an existing unit, adds a second owner and keeps decimal input', async () => {
   setup();
   fireEvent.click(await screen.findByRole('button', { name: 'Aggiungi immobile' }));

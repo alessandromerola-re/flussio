@@ -82,6 +82,14 @@
 .rent-fields label { min-width: 0; font-size: .88rem; font-weight: 550; margin: 0; color: var(--studio-ink); line-height: 1.35; }
 .rent-fields :is(input,select) { width: 100%; font-size: 1rem; font-weight: 400; }
 .rent-fields .rent-tabs { margin: 0; }
+.rent-kind-select { display: grid; align-items: center; margin-top: .3rem; }
+.rent-kind-select > * { grid-area: 1 / 1; }
+.rent-kind-select .unit-kind-icon { position: relative; margin-inline-start: .7rem; pointer-events: none; }
+.studio-rentals .rent-fields .rent-kind-select select:not([type=checkbox]) {
+  min-width: 0;
+  margin-top: 0;
+  padding-inline-start: calc(24px + 1.25rem);
+}
 .rent-wide { grid-column: 1 / -1; }
 .rent-linked { color: var(--studio-muted); font-size: .92rem; overflow-wrap: anywhere; }
 .rent-linked a, .rent-text { background: none; color: var(--rent-blue); font-weight: 600; }

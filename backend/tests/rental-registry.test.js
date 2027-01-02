@@ -192,6 +192,16 @@ test('a linked garage keeps its code and occupancy, circular and cross-company l
   assert.equal((await request('/units',{name:'Other',kind:'garage',shares:[],...relation},outsider,'POST',other)).status,400);
 });
 
+test('all nine rental kinds round-trip and unknown values are refused', async () => {
+  const create = kind => request('/units', { name: 'Test ' + kind, kind, shares: [] });
+  for (const kind of ['garage', 'parking', 'shop', 'apartment', 'storage', 'villa', 'office', 'land', 'other']) {
+    const { status, body } = await create(kind);
+    assert.equal(status, 201, kind);
+    assert.equal(body.units.find(u => u.property_id === body.saved_id).kind, kind);
+  }
+  assert.equal((await create('unknown')).status, 400);
+});
+
 test('company boundary, viewer and module states enforced on server', async () => {
   assert.equal((await request('', null, viewer)).status, 200);
   assert.equal((await request('/parties', owner, viewer)).status, 403);

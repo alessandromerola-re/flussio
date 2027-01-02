@@ -178,7 +178,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64,linux/arm64
 
-  # Only an explicit update of the QA branch builds this UI. Never tag it latest.
+  # Publish a matched QA pair only on the dedicated branch. Never tag it latest.
   frontend-9809:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/collaudo/9809'
@@ -203,4 +203,13 @@ jobs:
           build-args: VITE_SHOW_RECURRING=true
           push: true
           tags: ${{ env.REGISTRY }}/${{ github.repository }}-frontend:collaudo-9809-${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+      - name: Build and push QNAP test backend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./backend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ github.repository }}-backend:collaudo-9809-${{ github.sha }}
           labels: org.opencontainers.image.revision=${{ github.sha }}

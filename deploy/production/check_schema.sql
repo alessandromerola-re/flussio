@@ -144,7 +144,8 @@ BEGIN
       ('024_20261224__rental_contract_permission.sql'),
       ('025_20261230__rental_directory.sql'),
       ('026_20270102__company_access_scope.sql'),
-      ('027_20270102__rental_statements_permission.sql')
+      ('027_20270102__rental_statements_permission.sql'),
+      ('028_20270102__rental_unit_kinds.sql')
   ) AS expected(filename)
   WHERE NOT EXISTS (
     SELECT 1 FROM public.schema_migrations actual
