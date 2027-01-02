@@ -5,14 +5,40 @@ import { scanReceiptSheet } from '../src/utils/scanReceiptSheet.js';
 import jsQR from 'jsqr';
 import { ReceiptMark, printedMonths, findReceipt } from '../src/pages/ReceiptCode.jsx';
 
-it('renders named months by year without inventing months in gaps',()=>{
-  const lines=['2025-12','2026-01','2026-02','2026-05'].map(month=>({month}));
-  expect(printedMonths(lines)).toBe('Dicembre 2025 · Gennaio-Febbraio-Maggio 2026');
+it('prints only consecutive months as ranges in either language',()=>{
+  const lines=['2026-05','2026-04','2026-04'].map(month=>({month}));
+  expect(printedMonths(lines)).toBe('Aprile – Maggio 2026');
+  expect(printedMonths(lines,'en-GB')).toBe('April – May 2026');
+  expect(printedMonths(lines.slice(0,1))).toBe('Maggio 2026');
+  expect(printedMonths([])).toBe('');
 });
 
-function raster(code) {
+it('keeps gaps explicit across years without changing the source order',()=>{
+  const lines=['2026-05','2025-12','2026-01','2026-02'].map(month=>({month}));
+  expect(printedMonths(lines,'it-IT')).toBe('Dicembre 2025 – Febbraio 2026 · Maggio 2026');
+  expect(printedMonths(lines,'en')).toBe('December 2025 – February 2026 · May 2026');
+  expect(lines[0].month).toBe('2026-05');
+});
+
+it('fits 120 consecutive months in one range',()=>{
+  const lines=Array.from({length:120},(_,i)=>({month:new Date(Date.UTC(2025,i)).toISOString().slice(0,7)}));
+  expect(printedMonths(lines)).toBe('Gennaio 2025 – Dicembre 2034');
+  expect(printedMonths(lines,'en')).toBe('January 2025 – December 2034');
+});
+
+it('prints a black QR on white without a logo and with a four-module quiet zone',()=>{
   const holder=document.createElement('div');
-  holder.innerHTML=renderToStaticMarkup(<ReceiptMark code={code} logo="test.png"/>);
+  holder.innerHTML=renderToStaticMarkup(<ReceiptMark code="2027-WPTC-EGE4"/>);
+  expect(holder.querySelector('img, image')).toBeNull();
+  const [background,modules]=holder.querySelectorAll('svg path');
+  expect(background.getAttribute('fill')).toBe('#FFFFFF');
+  expect(modules.getAttribute('fill')).toBe('#000000');
+  expect(modules.getAttribute('d')).toMatch(/^M4[, ]4h/);
+});
+
+function raster(code,legacyLogo=false) {
+  const holder=document.createElement('div');
+  holder.innerHTML=renderToStaticMarkup(<ReceiptMark code={code}/>);
   const size=Number(holder.querySelector('svg').getAttribute('viewBox').split(' ')[2]);
   const scale=6, side=size*scale;
   const pixels=new Uint8ClampedArray(side*side*4).fill(255);
@@ -20,7 +46,7 @@ function raster(code) {
   for(const [,x,y,n] of path.matchAll(/M(\d+)[, ](\d+) *h(\d+)v1/g)){
     for(let i=Number(x)*scale;i<(Number(x)+Number(n))*scale;i++)
       for(let j=Number(y)*scale;j<(Number(y)+1)*scale;j++){
-        if(Math.max(Math.abs(i-side/2),Math.abs(j-side/2))<side*2.25/28)continue;
+        if(legacyLogo && Math.max(Math.abs(i-side/2),Math.abs(j-side/2))<side*2.25/28)continue;
         const k=4*(i+j*side);
         pixels.fill(0,k,k+3);
       }
@@ -28,10 +54,12 @@ function raster(code) {
   return {pixels,side};
 }
 
-it.each(['2026-CAEMCHE7L7','2026-ABCD-EFGH','2027-89XY-3N5B'])('reads the printed SVG modules with a central logo mask for %s',code=>{
+it.each(['2026-CAEMCHE7L7','2026-ABCD-EFGH','2027-89XY-3N5B'])('reads printed and legacy logo-masked codes for %s',code=>{
   const {pixels,side}=raster(code);
   const value=jsQR(pixels,side,side)?.data;
   expect(value).toBe(code);
+  const legacy=raster(code,true);
+  expect(jsQR(legacy.pixels,legacy.side,legacy.side)?.data).toBe(code);
   expect(findReceipt([{code}],value)).toEqual({code});
   expect(findReceipt([],value)).toBeUndefined();
   expect(findReceipt([{code,carry:true}],value)).toBeUndefined();

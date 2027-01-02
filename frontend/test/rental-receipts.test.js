@@ -20,4 +20,9 @@ test('Italian amount on the two signed copies includes cents',()=>{
   assert.equal(amountInWords(18001),'centottanta/01');
   assert.equal(amountInWords(102300),'milleventitré/00');
   assert.equal(amountInWords(200000000),'due milioni/00');
+  assert.equal(amountInWords(14_000),'centoquaranta/00');
+  assert.equal(amountInWords(1),'zero/01');
+  assert.equal(amountInWords(100_100_000_003),'un miliardo un milione/03');
+  assert.equal(amountInWords(999_999_999_999),
+    'nove miliardi novecentonovantanove milioni novecentonovantanovemilanovecentonovantanove/99');
 });

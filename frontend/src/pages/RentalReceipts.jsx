@@ -2,37 +2,19 @@ import AppIcon from '../components/AppIcon.jsx';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cashHistory, cashTotals, inWindow, issueWindow, latestReceipt, receiptTotals, searchReceipts } from '../utils/rentalReview.js';
-import { createPortal } from 'react-dom';
+import ReceiptOutput from './ReceiptOutput.jsx';
+import { ReceiptReader } from './ReceiptCode.jsx';
 import { api } from '../services/api.js';
 import RentalHandovers from './RentalHandovers.jsx';
 import RentalCashCount from './RentalCashCount.jsx';
 import RentalTotals, { ReceiptAmount } from './RentalTotals.jsx';
 import Modal from '../components/Modal.jsx';
 import { Operations, ReceiptActions } from './RentalOutflows.jsx';
-import { amountInWords, balance, cashCountLabel, eligibleCash, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
+import { balance, cashCountLabel, eligibleCash, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
 
-import { ReceiptMark, ReceiptReader, printedMonths } from './ReceiptCode.jsx';
-
-function PrintedCopy({ receipt, archive, label, brandLogoUrl }) {
-  const { snapshot:s, code, issued_on, cents, method, internal_number, operator_name } = receipt;
-  return <section className="rent-copy">
-    <header>
-      <div><small>{label(archive?'officeCopy':'clientCopy')}</small><h2>{label('receipt')} · {code}</h2></div>
-      <div><strong>{dayLabel(issued_on)}</strong><small>{s.company}</small></div>
-    </header>
-    <p>{label('receivedFrom')} <b>{s.tenant}</b></p>
-    <p>{label(receipt.kind==='deposit'?'depositFor':'rentFor')} <b>{s.unit}</b> {s.location}</p>
-    {s.owners && <p>{label('owners')} · {s.owners}</p>}
-    {receipt.kind!=='deposit' && <p className="receipt-months">{label('periods')} · {printedMonths(s.lines)}</p>}
-    <div className="copy-amount"><div><b>{label('method_'+method)}</b> · {amountInWords(cents)}</div>
-      <strong>{euro(cents)}</strong></div>
-    <footer><ReceiptMark code={code} logo={brandLogoUrl}/>
-      {archive && <span>{label('internalNumber')} {internal_number} · {operator_name}</span>}
-      <span>{label('signature')} __________________________</span></footer>
-  </section>;
-}
-
-export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, writable, choose, inspect }) {
+export function ReceiptDialog({ receipt, label, close, registry, writable, choose, inspect }) {
+  const [preset, setPreset] = useState(null);
+  const printable = !receipt.carry && !receipt.reversed;
   const linked = (registry?.outflows || []).filter(f=>(registry.can_adjust_month || f.actor_id===registry.operator_id)
     && f.items.some(i=>i.receipt_id===receipt.id));
   const { snapshot:s } = receipt;
@@ -63,12 +45,18 @@ export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, w
       <ReceiptActions {...{receipt,registry,label,writable,choose}}/>
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={close}>{label('close')}</button>
-        {!receipt.carry && !receipt.reversed && <button type="button" className="rent-primary" onClick={()=>window.print()}><AppIcon name="printer" size={18} /> {label('printCopies')}</button>}
+        {printable && <>
+          <button type="button" className="ghost" onClick={() => setPreset('pdf')}>
+            <AppIcon name="file-pdf" size={18}/> {label('receiptPreviewPdf')}
+          </button>
+          <button type="button" className="rent-primary" onClick={() => setPreset('paper')}>
+            <AppIcon name="printer" size={18}/> {label('receiptPrintA4')}
+          </button>
+        </>}
       </div>
     </Modal>
-    {!receipt.carry && !receipt.reversed && createPortal(<div className="rent-print-sheet studio-surface" aria-hidden="true">
-      <PrintedCopy {...{receipt,label,brandLogoUrl}} /><PrintedCopy {...{receipt,label,brandLogoUrl}} archive />
-    </div>,document.body)}
+    {printable && <ReceiptOutput key={receipt.code + (preset || 'detail')}
+      {...{ receipt, label, preset }} back={() => setPreset(null)}/>}
   </>;
 }
 

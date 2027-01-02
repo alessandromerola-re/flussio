@@ -49,7 +49,7 @@ const routes = ({ setTokenState, token, profile, moduleFeedback, onBrandingChang
       ...['/immobiliare/locazioni', '/real-estate'].map(path => ({ path, element: <RentalsRedirect /> })),
       ...[rentalHome, ...Object.values(rentalPaths)].map(path => ({
         path,
-        element: <CapabilityRoute capability="properties"><RentalsPage brandLogoUrl={brandLogoUrl} /></CapabilityRoute>,
+        element: <CapabilityRoute capability="properties"><RentalsPage /></CapabilityRoute>,
       })),
     ] : []),
     ...(scope === 'all' && can('manage_users', null, profile.role) ? [

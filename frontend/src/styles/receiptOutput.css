@@ -1,0 +1,72 @@
+@media screen {
+  .rent-page .rent-modal.receipt-output { width: min(840px, 100%); }
+  .receipt-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .55rem;
+    margin-bottom: 1rem;
+  }
+  .receipt-options {
+    display: flex;
+    border-radius: 12px;
+    background: var(--studio-hover);
+    padding: 3px;
+    gap: 2px;
+    max-width: 100%;
+  }
+  .rent-modal.receipt-output .receipt-options button {
+    background: transparent;
+    border-radius: 9px;
+    padding: .5rem .85rem;
+    font-size: .9rem;
+    font-weight: 600;
+    line-height: 1.15;
+    flex: auto;
+    min-width: 0;
+    min-height: 42px;
+    color: var(--studio-muted);
+    border: 1px solid transparent;
+  }
+  .rent-modal.receipt-output .receipt-options button[aria-pressed=true] {
+    color: var(--studio-brand-strong);
+    border-color: var(--studio-line);
+    background: var(--studio-surface);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  }
+  .receipt-canvas {
+    background: var(--studio-hover);
+    padding: clamp(6px, 1.6vw, 18px);
+    border-radius: 14px;
+    border: 1px solid var(--studio-line);
+  }
+  .receipt-viewport {
+    margin: auto;
+    max-width: 190mm;
+    overflow: hidden;
+    background: white;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 9%);
+    box-sizing: content-box;
+    border: clamp(4px, .7vw, 10px) solid white;
+  }
+  .receipt-viewport[data-zoom] { overflow: auto; }
+  .receipt-preview { transform: scale(var(--paper-scale, 1)); transform-origin: top left; }
+  .receipt-tip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+    margin-top: .6rem;
+    font-size: .85rem;
+    color: var(--studio-muted);
+  }
+  .receipt-tip button { flex: none; }
+  .rent-modal.receipt-output .modal-actions { bottom: calc(-1 * var(--dialog-pad)); }
+}
+@media screen and (max-width: 720px) {
+  .receipt-options { width: 100%; }
+  .rent-modal.receipt-output .receipt-options button { padding-inline: .35rem; }
+  .receipt-canvas { margin-inline: calc(6px - var(--dialog-pad)); }
+  .rent-modal.receipt-output .modal-actions > button { flex: 1 1 auto; }
+}
