@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { balance, dayLabel, euro, periods, totalCents } from '../utils/rentalReceipts.js';
 import { managerTasks, reconcileRentals } from '../utils/rentalReconciliation.js';
 import { unitLocation } from './RentalForms.jsx';
@@ -34,14 +35,14 @@ function DocumentRow({ item, label, openReceipt, inspect }) {
     posting?.entries.map(e=>'#'+e.account_id+' '+euro(e.direction==='in'?e.cents:-e.cents)).join(', '),
     posting && doc && posting.code!==doc.code && posting.code,
     reason==='checkLink' && !posting && label('rdMissingPosting')].filter(Boolean).join(' · ');
-  return <Action {...{title,hint}} amount={item.cents ?? doc?.cents}
+  return <Action title={r ? <RentalUnit receipt={r}>{title}</RentalUnit> : title} hint={hint} amount={item.cents ?? doc?.cents}
     onClick={r?()=>openReceipt(r):op?()=>inspect(op):null}/>;
 }
 
 function Priorities({ registry, tasks, report, label, openUnit, openContract, navigate, openReceipt, inspect }) {
   const {pending,incomplete,expiring,history,ended,anomalies}=tasks;
   const {issues}=report;
-  const heading=p=>p.unit.name+' · '+(p.contract.tenant || label('unknownTenant'));
+  const heading=p=><RentalUnit kind={p.unit.kind}>{p.unit.name} · {p.contract.tenant || label('unknownTenant')}</RentalUnit>;
   const contractLink=p=>p.contract.first_due && p.contract.tenant_id
     ? ()=>openContract(p.contract) : ()=>openUnit(p.unit);
   const names=new Map((registry.operators || []).map(o=>[o.id,o.name]));
@@ -61,7 +62,7 @@ function Priorities({ registry, tasks, report, label, openUnit, openContract, na
         hint={label(p.reason)} onClick={contractLink(p)}/>)}
     </ReviewGroup>
     <ReviewGroup title={label('toComplete')} rows={incomplete}>
-      {incomplete.map(u=><Action key={u.property_id} title={u.name} hint={unitLocation(u)}
+      {incomplete.map(u=><Action key={u.property_id} title={<RentalUnit kind={u.kind}>{u.name}</RentalUnit>} hint={unitLocation(u)}
         onClick={()=>openUnit(u)}/>)}
     </ReviewGroup>
     <ReviewGroup title={label('rdExpiring')} rows={expiring}>
@@ -70,7 +71,7 @@ function Priorities({ registry, tasks, report, label, openUnit, openContract, na
     </ReviewGroup>
     <ReviewGroup title={label('rdHistory')} rows={history}>
       {history.map(p=>p.carry
-        ? <Action key={'si'+p.carry.id} title={'SI-'+p.carry.id+' · '+p.carry.snapshot.unit}
+        ? <Action key={'si'+p.carry.id} title={<RentalUnit id={p.carry.snapshot.property_id}>SI-{p.carry.id} · {p.carry.snapshot.unit}</RentalUnit>}
           hint={label('carryTitle')+' · '+label('openingDraft')} amount={p.carry.cents}
           onClick={()=>navigate('opening',{carryId:p.carry.id})}/>
         : <Action key={p.contract.id} title={heading(p)}
@@ -129,7 +130,7 @@ function Reconciliation({ report, registry, scope, label, openReceipt, inspect }
           const name=holders.get(holder) || (holder===r.operator_id?r.operator_name:'#'+holder);
           const hint=[a.name,r.method==='cash' && name,r.pending && label('reserved'),
             r.kind==='deposit' && label('security')].filter(Boolean).join(' · ');
-          return <Action key={r.id} title={r.code+' · '+r.snapshot.unit} hint={hint} amount={balance(r)}
+          return <Action key={r.id} title={<RentalUnit receipt={r}>{r.code} · {r.snapshot.unit}</RentalUnit>} hint={hint} amount={balance(r)}
             onClick={()=>openReceipt(r)}/>;
         })}
       </ReviewGroup>

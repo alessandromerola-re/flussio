@@ -1,0 +1,41 @@
+.rental-unit-label {
+  display: inline-flex;
+  align-items: center;
+  gap: .38em;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.rental-unit-label > span { min-width: 0; }
+.lease-title .rental-unit-label, .lease-title .rental-unit-label > span { color: inherit; }
+.studio-rentals .unit-kind-icon { vertical-align: middle; }
+.studio-rentals .unit-kind-icon:not(.rental-unit-label > *, .rent-kind-select > *, .rent-copy *) {
+  margin-inline-end: .38em;
+}
+.rent-kind-select {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
+  margin-top: .3rem;
+}
+.rent-kind-select > * { grid-area: 1 / 1; }
+.rent-kind-select .unit-kind-icon { position: relative; margin-inline-start: .7rem; pointer-events: none; }
+.rent-page.studio-rentals .rent-kind-select > select:not([type=checkbox]) {
+  min-width: 0;
+  width: 100%;
+  margin-top: 0;
+}
+.studio-rentals .rent-kind-select .unit-kind-icon + select:not([type=checkbox]) {
+  padding-inline-start: calc(24px + 1.25rem);
+}
+
+/* Studio Professional sets its own palette, including when printing in colour. */
+@media print {
+  :is(.studio-rentals, .rent-print-sheet:not(.receipt-paper)) .unit-kind-icon {
+    --unit-icon-tint: none;
+    color: #000;
+    vertical-align: middle;
+  }
+}

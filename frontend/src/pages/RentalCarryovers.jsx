@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit, { RentalUnitSelect } from '../components/RentalUnit.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../services/api.js';
@@ -18,7 +19,7 @@ const periodName = (period,label)=>period==='deposit'?label('security'):monthLab
 function Summary({row:r,registry,label}) {
   const d=r.details;
   return <section className="carry-summary">
-    <strong>SI-{r.id} · {r.snapshot.unit} · {r.snapshot.tenant} · {periodName(r.period,label)}</strong>
+    <strong>SI-{r.id} · <RentalUnit id={r.snapshot.property_id}>{r.snapshot.unit}</RentalUnit> · {r.snapshot.tenant} · {periodName(r.period,label)}</strong>
     <p>{label(statusKey[r.status])} · {r.actor_name} · {dateTime(r.updated_at)}</p>
     <p>{label('carrySource')} · {d.source || '—'}{r.snapshot.paper && r.snapshot.paper!==d.source && ' · '+r.snapshot.paper}</p>
     {r.period==='deposit' && <p>{label('carryDeposit')} · {euro(r.snapshot.limit)}</p>}
@@ -148,11 +149,13 @@ function Editor({row,registry,positions,label,canPost,close,saved,openReceipt}) 
     <h2><AppIcon name="stack" size={24} /> {label(row?'carryTitle':'carryNew')}</h2>
     {editing ? <fieldset className="opening-controls" disabled={busy}>
       <label>{label('carryContract')}
-        <select disabled={!!row} value={id} onChange={e=>{setId(Number(e.target.value));set(fields());setError('');}}>
-          <option value="">—</option>
-          {options.map(({contract,unit:u})=><option key={contract.id} value={contract.id}>
-            {contract.tenant} · {u.name} · {u.external_id} · {monthLabel(contract.start_date)}</option>)}
-        </select>
+        <RentalUnitSelect kind={unit?.kind}>
+          <select disabled={!!row} value={id} onChange={e=>{setId(Number(e.target.value));set(fields());setError('');}}>
+            <option value="">—</option>
+            {options.map(({contract,unit:u})=><option key={contract.id} value={contract.id}>
+              {contract.tenant} · {u.name} · {u.external_id} · {monthLabel(contract.start_date)}</option>)}
+          </select>
+        </RentalUnitSelect>
       </label>
       {c && <>
         <label>{label('carryKind')}
@@ -298,7 +301,7 @@ export default function RentalCarryovers({positions,registry,label,canPost,setRe
     {!report && !visible.length && <p className="rent-empty">{label('carryEmpty')}</p>}
     {!report && visible.map(r=><button type="button" className="rent-row opening-row" key={r.id}
       onClick={()=>setDialog({row:r,key:String(r.id)})}>
-      <span><strong>{r.snapshot.tenant}</strong><small>{r.snapshot.unit} · {periodName(r.period,label)}</small></span>
+      <span><strong>{r.snapshot.tenant}</strong><small><RentalUnit id={r.snapshot.property_id} size={16}>{r.snapshot.unit}</RentalUnit> · {periodName(r.period,label)}</small></span>
       <span>{r.operator_name || '—'}<small>SI-{r.id} · {r.details.source || '—'}</small></span>
       <span><strong>{euro(r.cents)}</strong><small>{label(statusKey[r.status])}
         {r.status==='draft' && !!r.snapshot.problems.length && ' · '+label('toCheck')}</small></span><AppIcon name="caret-right" size={17} />

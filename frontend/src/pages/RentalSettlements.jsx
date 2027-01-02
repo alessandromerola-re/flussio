@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { useState } from 'react';
 import { Operations, ShareLines, useOutflow } from './RentalOutflows.jsx';
 import { partyName } from './RentalForms.jsx';
@@ -31,7 +32,7 @@ function Payout({group,registry,label,open,close,saved,writable,refreshConflict}
           {writable && !review && <input type="checkbox" aria-label={r.code} checked={picked.includes(r.id)}
             onChange={e=>setPicked(e.target.checked ? [...picked,r.id] : picked.filter(id=>id!==r.id))} />}
           <button type="button" className="rent-text" onClick={()=>open(r)}>
-            {r.snapshot.unit} · {r.snapshot.tenant} · {r.code}
+            <RentalUnit receipt={r}/>{r.snapshot.unit} · {r.snapshot.tenant} · {r.code}
           </button>
           <strong>{euro(row.cents)}</strong>
         </div>
@@ -108,7 +109,7 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
       {pending.map(r=>{
         const unit = registry.units.find(u=>u.property_id===r.snapshot.property_id);
         return <div key={r.id} className="rent-line rent-op-slip">
-          <button className="rent-text" onClick={()=>open(r)}>{r.snapshot.unit} · {r.code} · {euro(balance(r))}
+          <button className="rent-text" onClick={()=>open(r)}><RentalUnit receipt={r}/>{r.snapshot.unit} · {r.code} · {euro(balance(r))}
             {balance(r)===0 && r.expenses>0 && <small>{label('unassignedCosts')} · {euro(r.expenses)}</small>}
             <small>{r.snapshot.tenant} · {label('competence')} {periods(r.snapshot.lines)}</small></button>
           {unit && <button className="ghost" onClick={()=>editUnit(unit)}>{label(writable?'editShares':'openProperty')}</button>}
@@ -126,7 +127,7 @@ export default function RentalSettlements({registry,label,open,inspect,saved,wri
     {costsOnly.map(row=>{
       const r=receipts.get(row.receipt_id);
       return <details className="rent-panel cash-settings" key={row.owner_id+'-'+r.id}>
-        <summary>{owners.get(row.owner_id)} · {r.snapshot.unit} · {label('costs')} · {euro(row.lines.reduce((n,l)=>n+l.expense,0))}
+        <summary>{owners.get(row.owner_id)} · <RentalUnit receipt={r}/>{r.snapshot.unit} · {label('costs')} · {euro(row.lines.reduce((n,l)=>n+l.expense,0))}
           {row.lines.some(l=>l.paid) && ' · '+label('carryPaid')+' · '+euro(row.lines.reduce((n,l)=>n+(l.paid || 0),0))}</summary>
         <button className="rent-text" onClick={()=>open(r)}>{r.code}</button>
         <ShareLines lines={row.lines} label={label}/>

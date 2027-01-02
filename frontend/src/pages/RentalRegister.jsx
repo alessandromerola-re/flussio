@@ -2,6 +2,7 @@ import { ContractMatches, LeaseStatus, MatchGroups } from './RentalSearch.jsx';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import RentalLedger from './RentalLedger.jsx';
 import { Arrears } from './RentalOverview.jsx';
 import { filterPositions, forecastLines, registerMatches } from '../utils/rentalBalances.js';
@@ -162,7 +163,7 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
           {rows.map(({ unit, contract, months, total: amount, conflict, lines },index) => <tr key={unit.property_id + '-' + (contract?.id || 0)}>
             <th scope="row">
               <button type="button" onClick={() => contract?.tenant_id && contract.first_due ? openContract(contract) : open(unit)}>
-                <strong>{unit.name}</strong>
+                <strong><RentalUnit kind={unit.kind} size={16}>{unit.name}</RentalUnit></strong>
                 {(groups || tab==='contracts') && contract && <LeaseStatus contract={contract} today={registry.today} label={label}/>}
                 <small>{unitLocation(unit) || unit.external_id}</small>
                 {search && !!contract?.plates?.length && <small>{contract.plates.join(', ')}</small>}

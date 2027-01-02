@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { useState } from 'react';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
@@ -47,7 +48,8 @@ function TransferDialog({ batch, receipts, costs, label, open, close, saved, can
         {!batch && <input type="checkbox" aria-label={r.code} checked={ids.includes(r.id)} disabled={busy || stale}
           onChange={e=>setIds(e.target.checked ? [...ids,r.id] : ids.filter(id=>id!==r.id))} />}
         <button type="button" className="rent-text" disabled={busy || stale} onClick={()=>open(r)}>
-          {r.snapshot.tenant} · {r.snapshot.unit}<small>{r.kind==='deposit'?label('security'):periods(r.snapshot.lines)} · {r.code}</small>
+          <RentalUnit receipt={r}>{r.snapshot.tenant} · {r.snapshot.unit}</RentalUnit>
+          <small>{r.kind==='deposit'?label('security'):periods(r.snapshot.lines)} · {r.code}</small>
           {net(r)<r.cents && <small>{label('gross')} {euro(r.cents)} · {label('costs')} {euro(r.cents-net(r))} · {label('net')} {euro(net(r))}
             {costs.filter(f=>f.items.some(i=>i.receipt_id===r.id) && (!batch || new Date(f.created_at)<=new Date(batch.prepared_at)))
               .map(f=><small key={f.id}>{f.reason} · {euro(f.cents)}</small>)}</small>}</button>

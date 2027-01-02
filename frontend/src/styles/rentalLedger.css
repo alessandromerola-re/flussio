@@ -115,6 +115,7 @@
 
 .ledger-card { padding: 1rem; }
 .ledger-picker { display: grid; grid-template-columns: 48px minmax(0,1fr) 48px; gap: .75rem; }
+.ledger-picker .rent-kind-select { margin-top: 0; }
 .ledger-picker .ghost { color: var(--rent-blue); font-size: 1.6rem; padding: 0; line-height: 1; }
 .ledger-picker .ghost:disabled { opacity: .4; }
 .ledger-picker select { width: 100%; font-weight: 600; text-align: center; min-height: 48px; text-overflow: ellipsis; }
@@ -190,6 +191,7 @@
 }
 @media print {
   .ledger-picker, .ledger-actions, .ledger-sheet ~ .ledger-detail { display: none; }
+  .ledger-sheet .ledger-unit .unit-kind-icon { width: 9pt; height: 9pt; }
   .ledger-sheet .annual-rents tbody .ledger-month, .ledger-sheet .ledger-month .ledger-figure {
     min-height: 0; margin: 0; padding: 0; font-size: 7pt;
   }

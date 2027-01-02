@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { useId, useState } from 'react';
 import { dayLabel, euro, periods } from '../utils/rentalReceipts.js';
 
@@ -30,7 +31,7 @@ export default function RentalTotals({ label, amounts, initial, children }) {
 export function ReceiptAmount({ receipt, lines=receipt.snapshot.lines, caption, cents, open, label }) {
   return <button type="button" className="rent-total-receipt" onClick={()=>open(receipt)}>
     <span>
-      <b>{receipt.snapshot.tenant} · {receipt.snapshot.unit}</b>
+      <b><RentalUnit receipt={receipt}>{receipt.snapshot.tenant} · {receipt.snapshot.unit}</RentalUnit></b>
       <small>{caption} · {receipt.kind==='deposit' ? label('security') : periods(lines)}</small>
       <small>{receipt.code} · {dayLabel(receipt.issued_on)}{receipt.movement_id!==undefined && <> · {receipt.movement_id ? '#'+receipt.movement_id : label('carryBalance')}</>}</small>
     </span>

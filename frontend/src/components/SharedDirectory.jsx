@@ -4,6 +4,7 @@ import { rentalPaths } from '../utils/rentalPaths.js';
 import { monthLabel } from '../utils/rentalReceipts.js';
 import { partyName, unitLocation } from '../utils/directory.js';
 import AppIcon from './AppIcon.jsx';
+import RentalUnit from './RentalUnit.jsx';
 import { LeaseStatus } from '../pages/RentalLeaseFigures.jsx';
 import '../styles/rentals.css';
 import '../styles/sharedDirectory.css';
@@ -30,12 +31,12 @@ export function DirectoryHeader({ isUnits, label }) {
 
 // The same identity, position and role columns in both modules. Finance-only
 // commands live outside the row so its primary action always opens one sheet.
-export function DirectoryRow({ isUnits, item, index, label, open, to, badge,
+export function DirectoryRow({ isUnits, rentals = false, item, index, label, open, to, badge,
   pending = false, today, showStatus, alias, secondary, fallback }) {
   const owners = isUnits ? index.owners(item) : [];
   const name = isUnits || !item.kind ? item.name : partyName(item);
   const cells = <>
-    <span><strong>{name}</strong>{badge}
+    <span><strong>{rentals && isUnits ? <RentalUnit kind={item.kind}>{name}</RentalUnit> : name}</strong>{badge}
       {alias && alias !== name && <small>{label('ledgerName')} · {alias}</small>}
       <small>{[isUnits && item.external_id, item.kind && label(item.kind),
         item.is_active === false && label('inactive')].filter(Boolean).join(' · ')}</small>
