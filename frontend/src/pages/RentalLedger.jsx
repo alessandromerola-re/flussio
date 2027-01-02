@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit, { RentalUnitSelect } from '../components/RentalUnit.jsx';
 import { useEffect, useRef } from 'react';
 import { MONTHS, monthKey } from '../utils/rentalRegister.js';
 import { dayLabel, monthLabel, totalCents } from '../utils/rentalReceipts.js';
@@ -64,7 +65,7 @@ function Summary({row, position, previous, year, today, label, money, collect, o
   return <section className="ledger-detail" aria-label={label('selectedUnit')}>
     <div className="rent-line">
       <div aria-live="polite">
-        <h3>{[unit.name,contract?.tenant || (contract ? label('unknownTenant') : label('notLinked'))].join(' · ')}</h3>
+        <h3><RentalUnit kind={unit.kind} size={20}>{unit.name} · {contract?.tenant || label(contract ? 'unknownTenant' : 'notLinked')}</RentalUnit></h3>
         <div className="ledger-caption">
           {[unitLocation(unit),unit.external_id].filter(Boolean).join(' · ')}
           {contract && today && <> · <LeaseStatus contract={contract} {...{today,label}}/></>}
@@ -75,7 +76,7 @@ function Summary({row, position, previous, year, today, label, money, collect, o
       <div className="ledger-actions">
         {byUnit && contract?.tenant_id && <button type="button" className="rent-text" onClick={()=>profile(contract.tenant_id)}>{contract.tenant}</button>}
         {linked(contract) ? <button type="button" className="rent-text" onClick={()=>openContract(contract)}><AppIcon name="file-text" size={18} /> {label('openContract')}</button> :
-          <button type="button" className="rent-text" onClick={()=>open(unit)}><AppIcon name="buildings" size={18} /> {label('openUnit')}</button>}
+          <button type="button" className="rent-text" onClick={()=>open(unit)}><RentalUnit kind={unit.kind} /> {label('openUnit')}</button>}
         {!contract && writable && unit.is_active!==false && <button type="button" className="rent-text"
           onClick={()=>openContract({property_id:unit.property_id})}><AppIcon name="plus" size={18} /> {label('newContract')}</button>}
         {collect && known && lines.length>0 && <button className="rent-primary" type="button"
@@ -192,15 +193,17 @@ export default function RentalLedger({rows, registry, positions, filtered, paid,
       <div className="ledger-picker">
         <button type="button" className="ghost" aria-label={label('previousRow')} disabled={!selectedIndex}
           onClick={()=>setSelectedRow(rowId(rows[selectedIndex-1]))}><AppIcon name="arrow-left" size={18} /></button>
-        <select aria-label={label('chooseRow')} value={selection} onChange={e=>setSelectedRow(e.target.value)}>
-          {rows.map(row=>{
-            const {unit,contract} = row;
-            return <option key={rowId(row)} value={rowId(row)}>
-              {[unit.name,contract?.tenant || label(contract?'unknownTenant':'notLinked'),unitLocation(unit),
-                unit.external_id,contract?.start_date && dayLabel(contract.start_date),contract && '#'+contract.id].filter(Boolean).join(' · ')}
-            </option>;
-          })}
-        </select>
+        <RentalUnitSelect kind={selected.unit.kind}>
+          <select aria-label={label('chooseRow')} value={selection} onChange={e=>setSelectedRow(e.target.value)}>
+            {rows.map(row=>{
+              const {unit,contract} = row;
+              return <option key={rowId(row)} value={rowId(row)}>
+                {[unit.name,contract?.tenant || label(contract?'unknownTenant':'notLinked'),unitLocation(unit),
+                  unit.external_id,contract?.start_date && dayLabel(contract.start_date),contract && '#'+contract.id].filter(Boolean).join(' · ')}
+              </option>;
+            })}
+          </select>
+        </RentalUnitSelect>
         <button type="button" className="ghost" aria-label={label('nextRow')} disabled={selectedIndex===rows.length-1}
           onClick={()=>setSelectedRow(rowId(rows[selectedIndex+1]))}><AppIcon name="arrow-right" size={18} /></button>
       </div>
@@ -231,7 +234,7 @@ export default function RentalLedger({rows, registry, positions, filtered, paid,
                 <div className="ledger-identity">
                   <button type="button" className="ledger-unit" aria-pressed={row===selected}
                     onClick={()=>{ select(); if(!linked(contract)) open(unit); }}>
-                    <strong>{unit.name}</strong>
+                    <strong><RentalUnit kind={unit.kind} size={16}>{unit.name}</RentalUnit></strong>
                     {groups && contract && <LeaseStatus contract={contract} {...{today,label}}/>}
                     {vacancy.badge(unit)}
                     <small>{unitLocation(unit) || unit.external_id}</small>

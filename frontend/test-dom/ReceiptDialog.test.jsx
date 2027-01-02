@@ -71,11 +71,11 @@ function checkCopies(sheet, tone, both, data = receipt) {
   }
 }
 
-it('keeps the PDF preview and browser print limited to the client unless the archive is selected', () => {
+it('defaults to two colour copies and limits output to the client on request', () => {
   const { receipt: opened, choose, inspect } = openReceipt();
   const printed = [];
   vi.spyOn(window, 'print').mockImplementation(() => printed.push(printSheet().cloneNode(true)));
-  checkCopies(printSheet(), 'color', false);
+  checkCopies(printSheet(), 'color', true);
   click('Anteprima e PDF');
   const checkAndPrint = (tone, both) => {
     const dialog = within(screen.getByRole('dialog', { name: 'Anteprima ricevuta' }));
@@ -87,13 +87,15 @@ it('keeps the PDF preview and browser print limited to the client unless the arc
     click('Stampa / Salva PDF');
     checkCopies(printed.at(-1), tone, both);
   };
-  checkAndPrint('color', false);
-  click('Cliente + archivio');
   checkAndPrint('color', true);
-  click('Bianco e nero');
-  checkAndPrint('mono', true);
+  expect(screen.getByText(label('receiptArchiveHint'))).toBeTruthy();
   click('Solo cliente');
+  checkAndPrint('color', false);
+  expect(screen.queryByText(label('receiptArchiveHint'))).toBeNull();
+  click('Bianco e nero');
   checkAndPrint('mono', false);
+  click('Cliente + archivio');
+  checkAndPrint('mono', true);
   expect(printed).toHaveLength(4);
   expect(opened).toEqual(receipt);
   expect(api.collectRent).not.toHaveBeenCalled();
@@ -102,15 +104,21 @@ it('keeps the PDF preview and browser print limited to the client unless the arc
   expect(inspect).not.toHaveBeenCalled();
 });
 
-it('opens both A4 copies in monochrome and clears the archive when returning to management actions', () => {
+it('starts A4, direct browser print and each fresh preview with both copies in colour', () => {
   const { choose, close } = openReceipt();
   const print = vi.spyOn(window, 'print').mockImplementation(() => {});
   click('Stampa A4');
-  checkCopies(preview(), 'mono', true);
-  checkCopies(printSheet(), 'mono', true);
+  checkCopies(preview(), 'color', true);
+  checkCopies(printSheet(), 'color', true);
   expect(preview().textContent).toContain('Aprile – Maggio 2026');
+  click('Solo cliente');
+  click('Bianco e nero');
+  checkCopies(printSheet(), 'mono', false);
   fireEvent.keyDown(document, { key: 'Escape' });
-  checkCopies(printSheet(), 'color', false);
+  checkCopies(printSheet(), 'color', true);
+  click('Anteprima e PDF');
+  checkCopies(preview(), 'color', true);
+  click('Indietro');
   expect(print).not.toHaveBeenCalled();
   expect(close).not.toHaveBeenCalled();
   click('Registra spesa');
@@ -125,6 +133,7 @@ it('retains the original code and unit name but uses a neutral icon for a histor
   openReceipt(legacy, { writable: false });
   expect(screen.queryByRole('button', { name: 'Storna ricevuta' })).toBeNull();
   click('Anteprima e PDF');
+  click('Solo cliente');
   checkCopies(preview(), 'color', false, legacy);
   checkCopies(printSheet(), 'color', false, legacy);
 });
@@ -134,7 +143,7 @@ it('prints bank deposits without a rental period or rent heading', () => {
   openReceipt(deposit);
   click('Stampa A4');
   for (const sheet of [preview(), printSheet()]) {
-    checkCopies(sheet, 'mono', true, deposit);
+    checkCopies(sheet, 'color', true, deposit);
     for (const copy of sheet.querySelectorAll('.rent-copy')) {
       expect(copy.textContent).toContain('Deposito cauzionale');
       expect(copy.textContent).not.toMatch(/Mensilità|Canone di locazione/);

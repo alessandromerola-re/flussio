@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
 import Modal from '../components/Modal.jsx';
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { paymentRange } from '../utils/rentalReview.js';
 import { registerMatches } from '../utils/rentalBalances.js';
 import { partyName } from './RentalForms.jsx';
@@ -30,7 +31,9 @@ function AccountSummary({positions,contract,registry,index,open,arrears,label}) 
     </dl>
     {!!other.length && <details>
       <summary>{label('otherArrears')} · {euro(other.reduce((n,p)=>n+totalCents(p.lines),0))}</summary>
-      {other.map(p=><p key={p.id}>{p.unit.name} · {p.unit.external_id} · {periods(p.lines)} · {euro(totalCents(p.lines))}</p>)}
+      {other.map(p=><p key={p.id}>
+        <RentalUnit kind={p.unit.kind}>{p.unit.name} · {p.unit.external_id}</RentalUnit> · {periods(p.lines)} · {euro(totalCents(p.lines))}
+      </p>)}
     </details>}
   </section>;
 }
@@ -181,7 +184,7 @@ function PaymentForm({ registry, positions, contract, month, unit, label, close,
       <div className="lease-title rent-pay-identity">
         <LeaseStatus contract={contract} today={today} label={label}/>
         <strong>{contract.tenant}</strong>
-        <span>{[unit.name,unit.complex,unit.building,unit.unit_number,unit.external_id].filter(Boolean).join(' · ')}</span>
+        <RentalUnit kind={unit.kind}>{[unit.name,unit.complex,unit.building,unit.unit_number,unit.external_id].filter(Boolean).join(' · ')}</RentalUnit>
         {!!contract.plates?.length && <small>{label('plateShort')} · {contract.plates.join(', ')}</small>}
         {!confirm && chooseAgain && <button className="rent-text" onClick={chooseAgain}>{label('changeContract')}</button>}
       </div>

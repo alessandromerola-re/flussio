@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import UnitKindIcon, { unitKinds } from '../icons/studio/UnitKindIcon.jsx';
+import { unitKinds } from '../icons/studio/UnitKindIcon.jsx';
+import { RentalUnitSelect } from '../components/RentalUnit.jsx';
 import { keyOf, locationOptions, unitName } from '../utils/rentalLocations.js';
 
 function Choice({ field, value, options, onChange, label, maxLength }) {
@@ -47,12 +48,11 @@ export default function RentalLocationFields({ item, units, values, field, patch
   const locationKey = keyOf(values.complex);
   return <>
     <label>{label('kind')}
-      <span className="rent-kind-select">
-        <UnitKindIcon kind={values.kind} />
+      <RentalUnitSelect kind={values.kind}>
         <select value={values.kind} onChange={event => patch({ kind: event.target.value })}>
           {unitKinds.map(kind => <option key={kind} value={kind}>{label(kind)}</option>)}
         </select>
-      </span>
+      </RentalUnitSelect>
     </label>
     <Choice field="complex" value={values.complex} options={options.complex}
       onChange={v => choose('complex', v)} label={label} maxLength={160} />

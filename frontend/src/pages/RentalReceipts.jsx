@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cashHistory, cashTotals, inWindow, issueWindow, latestReceipt, receiptTotals, searchReceipts } from '../utils/rentalReview.js';
@@ -13,7 +14,7 @@ import { Operations, ReceiptActions } from './RentalOutflows.jsx';
 import { balance, cashCountLabel, eligibleCash, dayLabel, euro, monthLabel, periods, totalCents } from '../utils/rentalReceipts.js';
 
 export function ReceiptDialog({ receipt, label, close, registry, writable, choose, inspect }) {
-  const [preset, setPreset] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const printable = !receipt.carry && !receipt.reversed;
   const linked = (registry?.outflows || []).filter(f=>(registry.can_adjust_month || f.actor_id===registry.operator_id)
     && f.items.some(i=>i.receipt_id===receipt.id));
@@ -22,7 +23,7 @@ export function ReceiptDialog({ receipt, label, close, registry, writable, choos
     <Modal isOpen title={label(receipt.carry?'carryTitle':'receipt')} className="rent-modal" onClose={close}>
       <h2><AppIcon name={receipt.carry ? 'clock-counter-clockwise' : 'receipt'} size={24} /> {label(receipt.carry?'carryTitle':'receipt')} · {receipt.code}</h2>
       <div className="lease-title">
-        <strong>{s.tenant} · {s.unit}</strong>
+        <strong><RentalUnit receipt={receipt} size={22}/>{s.tenant} · {s.unit}</strong>
         <span>{s.location}</span>
         <span>{label(receipt.carry?'carryConfirmedOn':'collectedOn')} {dayLabel(receipt.issued_on)} · {label('method_'+receipt.method)} · {s.account}</span>
       </div>
@@ -46,17 +47,17 @@ export function ReceiptDialog({ receipt, label, close, registry, writable, choos
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={close}>{label('close')}</button>
         {printable && <>
-          <button type="button" className="ghost" onClick={() => setPreset('pdf')}>
+          <button type="button" className="ghost" onClick={() => setPreviewOpen(true)}>
             <AppIcon name="file-pdf" size={18}/> {label('receiptPreviewPdf')}
           </button>
-          <button type="button" className="rent-primary" onClick={() => setPreset('paper')}>
+          <button type="button" className="rent-primary" onClick={() => setPreviewOpen(true)}>
             <AppIcon name="printer" size={18}/> {label('receiptPrintA4')}
           </button>
         </>}
       </div>
     </Modal>
-    {printable && <ReceiptOutput key={receipt.code + (preset || 'detail')}
-      {...{ receipt, label, preset }} back={() => setPreset(null)}/>}
+    {printable && <ReceiptOutput key={previewOpen ? 'preview' : 'detail'}
+      {...{ receipt, label, previewOpen }} back={() => setPreviewOpen(false)}/>}
   </>;
 }
 
@@ -148,13 +149,13 @@ function ReceiptList({ rows,label,open,cash=false,search,setSearch,archive,child
         {competence!=null && <strong>{label('competence')} · {search} · {euro(competence)}</strong>}
       </div>
       {last && <button className="receipt-latest" type="button" onClick={()=>open(last)}>
-        <AppIcon name="printer" size={18} /> {label('reprintLatest')}<small>{dayLabel(last.issued_on)} · {last.snapshot.unit} · {euro(last.cents)}</small>
+        <AppIcon name="printer" size={18} /> {label('reprintLatest')}<small>{dayLabel(last.issued_on)} · <RentalUnit receipt={last} size={16}/>{last.snapshot.unit} · {euro(last.cents)}</small>
       </button>}
     </div>}
     {!filtered.length && !archive?.invalid && <div className="rent-empty">{label('noReceipts')}</div>}
     {filtered.map(r=><button className={'receipt-row'+(r.reversed?' receipt-reversed':'')} type="button" key={r.id} onClick={()=>open(r)}>
       <span><b>{r.code}</b><small>{label(r.carry?'carryTitle':'collectedOn')} {dayLabel(r.issued_on)} · {label('method_'+r.method)}</small></span>
-      <span><b>{r.snapshot.tenant}</b><small>{r.snapshot.unit} · {r.kind==='deposit'?label('security'):label('competence')+' '+periods(r.snapshot.lines)}</small></span>
+      <span><b>{r.snapshot.tenant}</b><small><RentalUnit receipt={r} size={17}/>{r.snapshot.unit} · {r.kind==='deposit'?label('security'):label('competence')+' '+periods(r.snapshot.lines)}</small></span>
       <span>{r.operator_name}{r.movement_id!==undefined && <small>{r.movement_id ? label('movement')+' #'+r.movement_id : label('carryBalance')}</small>}</span>
       <strong>{r.reversed ? label('reversed') : euro(cash?balance(r):r.cents)} <AppIcon name="caret-right" size={16} />
         {r.reversed && <small>{label('gross')} {euro(r.cents)}</small>}

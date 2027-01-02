@@ -308,6 +308,7 @@
   "rentals.receiptZoom": "Enlarge",
   "rentals.receiptFit": "Fit",
   "rentals.receiptHint": "For a PDF choose “Save as PDF” in the print dialog.",
+  "rentals.receiptArchiveHint": "The PDF includes the office copy with internal details. Choose “Client only” before sharing it with the client.",
   "rentals.officeCopy": "Office copy",
   "rentals.clientCopy": "Customer copy",
   "rentals.manageOperators": "Operators and permissions",

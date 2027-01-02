@@ -35,8 +35,14 @@ function Preview({ label, ...props }) {
     observer.observe(paper);
     return () => observer.disconnect();
   }, []);
-  const enlarged = zoom && fit.scale < 1;
+  const canZoom = fit.scale < .95;
+  const enlarged = zoom && canZoom;
   return <>
+    <div className="receipt-tip">
+      <span>{label(props.archive ? 'receiptArchiveHint' : 'receiptHint')}</span>
+      {canZoom && <button className="rent-text" type="button" aria-pressed={zoom}
+        onClick={() => setZoom(value => !value)}>{label(zoom ? 'receiptFit' : 'receiptZoom')}</button>}
+    </div>
     <div className="receipt-canvas">
       <div ref={viewport} className="receipt-viewport" tabIndex={enlarged ? 0 : undefined}
         role="region" aria-label={label('receiptPreview')} data-zoom={enlarged || undefined}>
@@ -46,18 +52,13 @@ function Preview({ label, ...props }) {
         </div>
       </div>
     </div>
-    <div className="receipt-tip">
-      <span>{label('receiptHint')}</span>
-      {fit.scale < 1 && <button className="rent-text" type="button" aria-pressed={zoom}
-        onClick={() => setZoom(value => !value)}>{label(zoom ? 'receiptFit' : 'receiptZoom')}</button>}
-    </div>
   </>;
 }
 
-export default function ReceiptOutput({ receipt, label, preset, back }) {
+export default function ReceiptOutput({ receipt, label, previewOpen, back }) {
   const { i18n } = useTranslation();
-  const [archive, setArchive] = useState(preset === 'paper');
-  const [monochrome, setMonochrome] = useState(preset === 'paper');
+  const [archive, setArchive] = useState(true);
+  const [monochrome, setMonochrome] = useState(false);
   const [extended, setExtended] = useState(false);
   const sheet = useRef(null);
   const locale = i18n?.language || 'it';
@@ -83,7 +84,7 @@ export default function ReceiptOutput({ receipt, label, preset, back }) {
 
   return <>
     {createPortal(<ReceiptSheet {...props} sheetRef={sheet}/>, document.body)}
-    {preset && <Modal isOpen title={label('receiptPreview')} onClose={back} className="rent-modal receipt-output">
+    {previewOpen && <Modal isOpen title={label('receiptPreview')} onClose={back} className="rent-modal receipt-output">
       <h2>{label('receiptPreview')}</h2>
       <div className="receipt-controls">
         <Options title={label('receiptCopies')} choices={[label('receiptClient'), label('receiptBoth')]}

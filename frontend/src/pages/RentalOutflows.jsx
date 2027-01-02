@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../services/api.js';
@@ -61,7 +62,7 @@ export function OutflowForm({registry,kind,initial,label,close,saved,refreshConf
       </select>
     </label>}
     {r && <div className="lease-title">
-      <strong>{r.snapshot.tenant} · {r.snapshot.unit}</strong>
+      <strong><RentalUnit receipt={r}>{r.snapshot.tenant} · {r.snapshot.unit}</RentalUnit></strong>
       <span>{r.code} · {r.kind==='deposit'?label('security'):periods(r.snapshot.lines)}</span>
       <span>{r.snapshot.account} · {label('remaining')} {euro(balance(r))}</span>
       {kind==='reverse' && r.method==='cash' && <span>{label('cashHolder')} · {
@@ -105,9 +106,9 @@ function OperationCopy({entry,registry,label,open}) {
     </div>
     {entry.items.map(item=>{
       const r=byId.get(item.receipt_id);
-      const text=r.snapshot.unit+' · '+r.snapshot.tenant+' · '+r.code;
+      const source=<RentalUnit receipt={r}>{r.snapshot.unit} · {r.snapshot.tenant} · {r.code}</RentalUnit>;
       return <div className="rent-op-slip" key={r.id}>
-        {open ? <button className="rent-text" onClick={()=>open(r)}>{text}</button> : <strong>{text}</strong>}
+        {open ? <button className="rent-text" onClick={()=>open(r)}>{source}</button> : <strong>{source}</strong>}
         {payout ? <ShareLines lines={item.lines} label={label}/> :
           <p>{r.kind==='deposit'?label('security'):periods(item.lines)} · {euro(item.cents)}</p>}
       </div>;

@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { Link } from 'react-router-dom';
 import { useId, useState } from 'react';
 import Modal from '../components/Modal.jsx';
@@ -66,7 +67,7 @@ export function Arrears({ positions, year, today, collect, label, openContract, 
         <span key={y}>{y} · {euro(cents)}</span>)}</div>}
       {!visible.length && <p>{label('nothingDue')}</p>}
       {visible.map(({ contract:c, unit, lines, ended })=><details key={c.id}>
-        <summary>{c.tenant} · {unit.name} · {monthLabel(lines[0].month)} · {lines.length} {label('periods')} · <b>{euro(totalCents(lines))}</b></summary>
+        <summary><RentalUnit kind={unit.kind}/> {c.tenant} · {unit.name} · {monthLabel(lines[0].month)} · {lines.length} {label('periods')} · <b>{euro(totalCents(lines))}</b></summary>
         <div className="rent-line">
           <span>{unitLocation(unit)} {ended && ' · '+label('ended')} · {(c.plates||[]).join(', ')}</span>
           <button className="rent-text" onClick={()=>profile(c.tenant_id)}>{label('party')}</button>
@@ -77,7 +78,7 @@ export function Arrears({ positions, year, today, collect, label, openContract, 
     {detail==='review' && review.length>0 && <div className="rent-open-list">
       <p>{label('reviewHint')}</p>
       {review.map(({contract:c,unit,reason})=><div key={c.id} className="rent-line">
-        <span>{unit.name} · {c.tenant || label('unknownTenant')} · {c.start_date && dayLabel(c.start_date)}
+        <span><RentalUnit kind={unit.kind}/> {unit.name} · {c.tenant || label('unknownTenant')} · {c.start_date && dayLabel(c.start_date)}
           <small>{label(reason)}</small></span>
         {c.tenant_id && c.first_due && <button className="rent-text" onClick={()=>openContract(c)}>{label('openContract')}</button>}
       </div>)}
@@ -98,7 +99,9 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
       {registry.directory_admin && person.contact_id && <Link className="rent-text" to={'/movements?contact_id='+person.contact_id}>{label('contactMovements')} <AppIcon name="arrow-right" size={18} /></Link>}
       {edit && <button className="rent-text" onClick={edit}>{label(registry.directory_admin ? 'editPerson' : 'editContacts')}</button>}
     </div>
-    {owned.length>0 && <p>{label('units')} · {owned.map(u=>u.name).join(', ')}</p>}
+    {owned.length>0 && <p>{label('units')} · {owned.map((u,i)=>
+      <span key={u.property_id}>{i>0 && ', '}<RentalUnit kind={u.kind}>{u.name}</RentalUnit></span>
+    )}</p>}
     {rows.length>0 && <div className="payment-total">{label('allArrears')}
       <strong>{euro(totalCents(rows.flatMap(p=>p.lines.filter(l=>!l.current))))}</strong></div>}
     {rows.map(position=>{
@@ -107,7 +110,7 @@ export function PartyProfile({ person, registry, positions, close, edit, openCon
       const totals = receiptTotals(documents);
       const overdue = lines.filter(l=>!l.current);
       return <section className="rent-profile" key={c.id}>
-        <div className="rent-line"><strong>{unit.name} · {unitLocation(unit)}</strong>
+        <div className="rent-line"><strong><RentalUnit kind={unit.kind}>{unit.name} · {unitLocation(unit)}</RentalUnit></strong>
           {c.first_due && <button className="rent-text" onClick={()=>openContract(c)}>{label('openContract')}</button>}
         </div>
         <p><LeaseStatus contract={c} today={registry.today} label={label}/> {c.start_date && dayLabel(c.start_date)} – {c.end_date ? dayLabel(c.end_date) : label('openEnded')}</p>

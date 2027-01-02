@@ -781,7 +781,7 @@ it('filters arrears by status and building and returns from the right lease with
   fireEvent.click(button('Rendiconti'));
   fireEvent.click(button('Morosità'));
   const panel=within(screen.getByRole('region',{name:'Morosità'}));
-  expect(panel.getByText('Prova SRL · Box 12')).toBeTruthy();
+  expect(panel.getByText('Prova SRL · Box 12').querySelector('[data-unit-kind="garage"]')).toBeTruthy();
   fill(panel.getByLabelText('Tutti gli stati'),'active');
   expect(panel.queryByText('Prova SRL · Box 12')).toBeNull();
   fill(panel.getByLabelText('Tutti gli stati'),'ended');
@@ -795,7 +795,7 @@ it('filters arrears by status and building and returns from the right lease with
 });
 
 it('prints only one owner and selected months, combines accounts and opens receipts in read-only mode',async()=>{
-  const bank={...slip,id:15,code:'BANK-15',account_id:2,method:'bank',snapshot:{...slip.snapshot,account:'Banca'}};
+  const bank={...slip,id:15,code:'BANK-15',account_id:2,method:'bank',snapshot:{...slip.snapshot,account:'Banca',unit_kind:'office'}};
   const line=month=>({month,share:'50',gross:3000,expense:0,cents:3000});
   const due={owner_id:1,receipt_id:9,account_id:1,cents:6000,lines:[line('2024-06'),line('2024-07')]};
   await openHome({...homeState(),receipts:[{...slip,account_id:1},bank],owner_due:[due,{...due,receipt_id:15,account_id:2},{...due,owner_id:2}]});
@@ -814,12 +814,14 @@ it('prints only one owner and selected months, combines accounts and opens recei
   expect(dialog.queryByRole('button',{name:'Storna ricevuta'})).toBeNull();
   fireEvent.click(dialog.getByRole('button',{name:'Chiudi'}));
   let sheet;
-  const print=vi.spyOn(window,'print').mockImplementation(()=>{sheet=document.querySelector('.rent-print-sheet').textContent;});
+  const print=vi.spyOn(window,'print').mockImplementation(()=>{sheet=document.querySelector('.rent-print-sheet');});
   try { fireEvent.click(group.getByRole('button',{name:'Stampa rendiconto'})); }
   finally { print.mockRestore(); }
-  for(const text of ['Test Ada','60,00','BANK-15','07/2024','50%']) expect(sheet).toContain(text);
-  expect(sheet).not.toContain('06/2024');
-  expect(sheet).not.toContain('Prova SRL · #2');
+  for(const text of ['Test Ada','60,00','BANK-15','07/2024','50%']) expect(sheet.textContent).toContain(text);
+  expect(sheet.textContent).not.toContain('06/2024');
+  expect(sheet.textContent).not.toContain('Prova SRL · #2');
+  expect(sheet.querySelector('[data-unit-kind="office"]')).toBeTruthy();
+  expect(sheet.querySelector('[data-unit-kind="other"]')).toBeTruthy();
   expect(document.querySelector('.rent-print-sheet')).toBeNull();
   expect(api.rentalOutflow).not.toHaveBeenCalled();
 });

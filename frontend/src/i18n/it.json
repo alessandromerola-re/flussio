@@ -308,6 +308,7 @@
   "rentals.receiptZoom": "Ingrandisci",
   "rentals.receiptFit": "Adatta",
   "rentals.receiptHint": "Per il PDF scegli «Salva come PDF» nella finestra di stampa.",
+  "rentals.receiptArchiveHint": "Il PDF include la copia archivio con i dati interni. Per inviarlo al cliente scegli «Solo cliente».",
   "rentals.officeCopy": "Copia archivio",
   "rentals.clientCopy": "Copia cliente",
   "rentals.manageOperators": "Operatori e abilitazioni",

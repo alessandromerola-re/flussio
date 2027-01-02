@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit, { RentalUnitSelect } from '../components/RentalUnit.jsx';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api.js';
@@ -59,7 +60,7 @@ function ContractReview({ action, values, item, registry, label, euro, fromBook,
   return <>
     <div className="rent-wide lease-title">
       <strong>{tenant ? partyName(tenant)+' · #'+tenant.id : item.tenant}</strong>
-      <span>{unit && unitTitle(unit)}</span>
+      {unit && <RentalUnit kind={unit.kind}>{unitTitle(unit)}</RentalUnit>}
       <b>{label(creating ? 'newContract' : 'action_'+action)}</b>
     </div>
     <Summary item={proposed} {...{label,euro}}/>
@@ -179,10 +180,12 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
       save={submit} inspect={!action} blocked={conflict || (!editing && (!units.length || !tenants.length))}>
       {!editing ? <>
         <label className="rent-wide">{label('unit')}
-          <select required value={values.property_id} onChange={e => change('property_id',e.target.value)}>
-            <option value="">{label('select')}</option>
-            {units.map(u => <option key={u.property_id} value={u.property_id}>{unitTitle(u)}</option>)}
-          </select>
+          <RentalUnitSelect id={values.property_id}>
+            <select required value={values.property_id} onChange={e => change('property_id',e.target.value)}>
+              <option value="">{label('select')}</option>
+              {units.map(u => <option key={u.property_id} value={u.property_id}>{unitTitle(u)}</option>)}
+            </select>
+          </RentalUnitSelect>
         </label>
         <div className="rent-wide lease-tenant">
           <label>{label('tenant')}
@@ -215,7 +218,7 @@ export default function RentalContractEditor({ registry, setRegistry, label, ite
         <div className="rent-wide lease-title">
           <strong>{item.tenant}</strong>
           <div><LeaseStatus contract={item} today={registry.today} label={label}/></div>
-          <span>{unitTitle(registry.units.find(u => u.property_id === item.property_id))}</span>
+          <RentalUnit id={item.property_id}>{unitTitle(registry.units.find(u => u.property_id === item.property_id))}</RentalUnit>
           {selectedMonth && <b>{monthLabel(selectedMonth)} · {euro(rentAt(item,selectedMonth)/100)}</b>}
         </div>
         {!action && <>

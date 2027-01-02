@@ -1,6 +1,7 @@
 import { matches, matchesUnit, unitGroups } from '../utils/rentalLocations.js';
 import { MatchGroups } from './RentalSearch.jsx';
 import { DirectoryHeader, DirectoryRow, DirectoryScope } from '../components/SharedDirectory.jsx';
+import { RentalUnitProvider } from '../components/RentalUnit.jsx';
 import { directoryIndex, partyName } from '../utils/directory.js';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -60,7 +61,7 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy, o
   return <div className="rent-list">
     <MatchGroups groups={groups} label={label} onChange={setOther}/>
     <DirectoryHeader {...{isUnits, label}} />
-    {items.map(item => <DirectoryRow key={isUnits ? item.property_id : item.id}
+    {items.map(item => <DirectoryRow rentals key={isUnits ? item.property_id : item.id}
       {...{isUnits, item, index, label}} open={() => open(item)} today={registry.today}
       badge={isUnits && vacancy.badge(item)} showStatus={groups}
       pending={!isUnits && registry.directory_admin && !item.contact_id} />)}
@@ -318,7 +319,7 @@ export default function RentalsPage() {
       </StudioButton>}
     </header>
     {loadError ? <div className="rent-warning" role="alert"><AppIcon name="warning" size={18} /> {label('loadError')} <button type="button" onClick={() => setAttempt(n => n + 1)}>{label('retry')}</button></div>
-      : !registry ? <p role="status">{label('loading')}</p> : <>
+      : !registry ? <p role="status">{label('loading')}</p> : <RentalUnitProvider units={registry.units}>
         <RentalSections {...{tab, manager, registry, label, switchTab}} />
         {!writable && <p className="rent-note rent-readonly"><AppIcon name="lock-key" size={18} /> {label('readOnly')}</p>}
         {message && (message.startsWith('paymentConflict')
@@ -383,6 +384,6 @@ export default function RentalsPage() {
           position={positions.find(p=>p.contract.id===contractEditor.item.id)}
           {...{ registry, label, setRegistry }} writable={manageContracts} close={() => setContractEditor(null)} saved={contractSaved} />}
         {editor && <Editor {...{ registry, label, setRegistry }} writable={Editor===UnitEditor ? directoryAdmin : editor.id ? editContacts : directoryAdmin || manageContracts} item={editor} close={() => setEditor(null)} saved={saved} />}
-      </>}
+      </RentalUnitProvider>}
   </div>;
 }

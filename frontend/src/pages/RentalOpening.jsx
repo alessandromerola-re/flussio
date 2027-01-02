@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import RentalCarryovers from './RentalCarryovers.jsx';
@@ -143,7 +144,7 @@ function Sheet({position:{contract:c,unit,review},registry,label,writable,close,
     dismissible={!busy} closeOnOverlay={false}>
     <h2><AppIcon name="clock-counter-clockwise" size={24} /> {label(preview ? 'continuePayment' : 'opening')} · {label(sheetStatus(c))}</h2>
     <div className="lease-title">
-      <strong>{c.tenant} · {unit.name}</strong>
+      <strong>{c.tenant} · <RentalUnit kind={unit.kind}>{unit.name}</RentalUnit></strong>
       <span>{[unitLocation(unit),unit.external_id,dayLabel(c.start_date)+' – '+(c.end_date ? dayLabel(c.end_date) : label('openEnded'))].filter(Boolean).join(' · ')}</span>
       <small>{label('first_due')} · {monthLabel(first)} · {label('depositShort')} · {euro(Math.round(Number(c.deposit || 0)*100))}</small>
     </div>
@@ -277,7 +278,7 @@ export default function RentalOpening({canPost,initial,registry,positions,writab
       const {contract:c,unit:u}=p;
       return <button key={c.id} type="button" className="rent-row opening-row" onClick={()=>{setMessage('');setSelected(p);}}>
         <span><strong>{c.tenant}</strong><small>{dayLabel(c.start_date)} – {c.end_date ? dayLabel(c.end_date) : label('openEnded')}</small></span>
-        <span>{u.name}<small>{[unitLocation(u),u.external_id,...(c.plates||[])].filter(Boolean).join(' · ')}</small></span>
+        <span><RentalUnit kind={u.kind}>{u.name}</RentalUnit><small>{[unitLocation(u),u.external_id,...(c.plates||[])].filter(Boolean).join(' · ')}</small></span>
         <span>{label(p.review?'toCheck':sheetStatus(c))}</span><AppIcon name="caret-right" size={17} />
       </button>;
     })}

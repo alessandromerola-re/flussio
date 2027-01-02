@@ -85,7 +85,7 @@ function ReceiptCopy({ receipt, label, locale, archive, monochrome }) {
 
 // Use the same markup for both surfaces. Client-only mode does not mount
 // an archive copy, so there is no hidden archive text in the exported PDF.
-export function ReceiptSheet({ receipt, label, locale = 'it', archive = false, monochrome = false,
+export function ReceiptSheet({ receipt, label, locale = 'it', archive = true, monochrome = false,
   extended = false, preview = false, sheetRef }) {
   const props = { receipt, label, locale, monochrome };
   return <div ref={sheetRef} className={preview ? 'receipt-preview' : 'rent-print-sheet receipt-paper'}

@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit, { RentalUnitSelect } from '../components/RentalUnit.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -28,7 +29,7 @@ export function useForm(initial, label) {
   return { values, change, field, patch: values => setValues(old => ({ ...old, ...values })) };
 }
 
-export function Editor({ title, writable, close, save, label, children, blocked = false, inspect = false, preview }) {
+export function Editor({ title, titleIcon, writable, close, save, label, children, blocked = false, inspect = false, preview }) {
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -51,7 +52,7 @@ export function Editor({ title, writable, close, save, label, children, blocked 
     }
   }
   return <Modal key={String(checking)} isOpen title={checking ? label('contractReview') : title} onClose={close} className="rent-modal" closeOnOverlay={false} dismissible={!busy}>
-    <h2><AppIcon name={checking ? 'shield-check' : inspect || !writable ? 'eye' : 'pencil-simple'} size={23} /> {checking ? label('contractReview') : title}</h2>
+    <h2>{titleIcon || <AppIcon name={checking ? 'shield-check' : inspect || !writable ? 'eye' : 'pencil-simple'} size={23} />} {checking ? label('contractReview') : title}</h2>
     <form onSubmit={submit}>
       <fieldset disabled={busy || !writable} className="rent-fields">{checking ? preview : children}</fieldset>
       {error && <p className="rent-warning" role="alert">{label(error)}</p>}
@@ -232,7 +233,8 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
     saved(data);
   };
   return <>
-    <Editor {...{ writable, close, label }} title={editing ? item.name : label('newUnit')} save={submit}>
+    <Editor {...{ writable, close, label }} title={editing ? item.name : label('newUnit')} save={submit}
+      titleIcon={editing && <RentalUnit kind={values.kind} size={23}/>}>
       {editing ? <div className="rent-wide rent-linked">
         <span>{[item.external_id, item.address].filter(Boolean).join(' · ')}</span>
         {!registry.rentals_only && <Link to={'/registry/properties/' + item.property_id}>{label('openProperty')} <AppIcon name="arrow-right" size={18} /></Link>}
@@ -242,10 +244,12 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
           <button type="button" aria-pressed={!link} onClick={() => setLink(false)}>{label('create')}</button>
         </div>}
         {link ? <label className="rent-wide">{label('unit')}
-          <select required value={values.property_id ?? ''} onChange={e => change('property_id', Number(e.target.value) || '')}>
-            <option value="">{label('select')}</option>
-            {available.map(p => <option value={p.id} key={p.id}>{[p.name, p.external_id, p.address].filter(Boolean).join(' · ')}</option>)}
-          </select>
+          <RentalUnitSelect kind={values.property_id ? values.kind : undefined}>
+            <select required value={values.property_id ?? ''} onChange={e => change('property_id', Number(e.target.value) || '')}>
+              <option value="">{label('select')}</option>
+              {available.map(p => <option value={p.id} key={p.id}>{[p.name, p.external_id, p.address].filter(Boolean).join(' · ')}</option>)}
+            </select>
+          </RentalUnitSelect>
         </label> : null}
       </>}
       <RentalLocationFields units={registry.units}
@@ -254,18 +258,22 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
         <summary>{label('dependencies')}</summary>
         <div className="rent-fields">
           <label>{label('parentUnit')}
-            <select value={values.parent_property_id || ''} onChange={e=>patch({
-              parent_property_id:Number(e.target.value)||null, linked_from:e.target.value ? registry.today : null
-            })}>
-              <option value="">{label('standalone')}</option>
-              {registry.units.filter(u=>u.property_id!==item.property_id).map(u=>
-                <option key={u.property_id} value={u.property_id}>{u.name} · {u.external_id}</option>)}
-            </select>
+            <RentalUnitSelect id={values.parent_property_id}>
+              <select value={values.parent_property_id || ''} onChange={e=>patch({
+                parent_property_id:Number(e.target.value)||null, linked_from:e.target.value ? registry.today : null
+              })}>
+                <option value="">{label('standalone')}</option>
+                {registry.units.filter(u=>u.property_id!==item.property_id).map(u=>
+                  <option key={u.property_id} value={u.property_id}>{u.name} · {u.external_id}</option>)}
+              </select>
+            </RentalUnitSelect>
           </label>
           {values.parent_property_id && field('linked_from',{type:'date',required:true})}
           <small className="rent-wide rent-note">{label('parentHint')}</small>
           {editing && registry.units.filter(u=>u.parent_property_id===item.property_id).map(u=>
-            <p className="rent-wide" key={u.property_id}>{u.name} · {u.external_id} · {u.linked_from}</p>)}
+            <p className="rent-wide" key={u.property_id}>
+              <RentalUnit kind={u.kind}>{u.name} · {u.external_id} · {u.linked_from}</RentalUnit>
+            </p>)}
         </div>
       </details>
       <Ownership {...{ label, owners, change, writable }} shares={values.shares} addParty={() => setCreating(true)} />

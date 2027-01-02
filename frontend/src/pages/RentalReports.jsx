@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { partyName, unitLocation } from './RentalForms.jsx';
@@ -73,7 +74,7 @@ export function ArrearsReport({registry,positions,label,owner,setOwner,openContr
     {!result.rows.length && <p className="rent-empty">{label('nothingDue')}</p>}
     {result.rows.map(({contract,unit,lines,cents})=><details key={contract.id}>
       <summary>
-        <span><strong>{contract.tenant} · {unit.name}</strong>
+        <span><strong><RentalUnit kind={unit.kind}/>{contract.tenant} · {unit.name}</strong>
           <small>{unitLocation(unit) && unitLocation(unit)+' · '}<LeaseStatus contract={contract} today={registry.today} label={label}/></small>
         </span>
         <span>{label('sinceMonth')} {monthLabel(lines[0].month)}<small>{lines.length} {label('periods')}</small></span>
@@ -93,10 +94,10 @@ function StatementLines({group,label,open,inspect}) {
     <Metrics label={label} values={{collectedShare:euro(group.gross), costs:euro(group.expense),
       paidOut:euro(group.paid), toPay:euro(group.cents)}}/>
     {group.rows.map(({receipt:r,lines,payout})=>{
-      const text = [r.snapshot.unit,r.snapshot.tenant,r.code].join(' · ');
+      const source = <RentalUnit receipt={r}>{[r.snapshot.unit,r.snapshot.tenant,r.code].join(' · ')}</RentalUnit>;
       const transfer = payout && [label('op_payout'),dayLabel(payout.issued_on),payout.code].join(' · ');
       return <section className="rent-report-source" key={r.id}>
-        {open ? <button type="button" className="rent-text" onClick={()=>open(r)}>{text}</button> : <strong>{text}</strong>}
+        {open ? <button type="button" className="rent-text" onClick={()=>open(r)}>{source}</button> : <strong>{source}</strong>}
         <small>{label(r.carry?'carryConfirmedOn':'collectedOn')} {dayLabel(r.issued_on)}
           {' · '}{label('method_'+r.method)} · {r.snapshot.account}</small>
         <table>

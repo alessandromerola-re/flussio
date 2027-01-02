@@ -1,4 +1,5 @@
 import AppIcon from '../components/AppIcon.jsx';
+import RentalUnit from '../components/RentalUnit.jsx';
 import { useState } from 'react';
 import { dayLabel, euro, totalCents } from '../utils/rentalReceipts.js';
 import { unitLocation } from './RentalForms.jsx';
@@ -38,7 +39,7 @@ export function ContractMatches({ positions, today, label, choose, ...detail }) 
         <button type="button" className="rent-match" aria-expanded={choose ? undefined : open}
           onClick={()=>choose ? choose(c) : setExpanded(open ? null : c.id)}>
           <span className="rent-match-person">
-            <span><LeaseStatus contract={c} {...{today,label}}/> <strong>{c.tenant || label('unknownTenant')} · {unit.name}</strong></span>
+            <span><LeaseStatus contract={c} {...{today,label}}/> <strong>{c.tenant || label('unknownTenant')} · <RentalUnit kind={unit.kind} size={16}>{unit.name}</RentalUnit></strong></span>
             <small>{[unitLocation(unit), unit.external_id, ...(c.plates || []), range.filter(Boolean).join(' – ')].filter(Boolean).join(' · ')}</small>
           </span>
           {review ? <strong className="rent-check">{label('toCheck')}</strong> : <span className="rent-match-amount">
