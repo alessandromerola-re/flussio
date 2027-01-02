@@ -61,6 +61,8 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
   const total = valid.reduce((sum, r) => sum + r.total, 0);
   const hasUnits = registry.units.some(u => u.is_active !== false);
   const period = date => date ? date.slice(5, 7) + '/' + date.slice(0, 4) : '—';
+  const rentHeading = crossYear ? label('priceSchedule') : label('monthlyRent') + ' ' + period(selectedMonth);
+  const totalHeading = label(crossYear ? 'allArrears' : report ? 'fullRent' : 'planned');
   const card = registry.units.every(u=>u.kind==='garage') ? 'boxCard' : 'unitCard';
   const criteria = [
     {key:'complex', all:'allParks', value:park, update:setPark, options:parks.map(p=>[keyOf(p),p])},
@@ -150,18 +152,19 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
       register ? 'noUnits' : !report && !hasUnits ? 'addUnitFirst' : 'noContracts')}</div> : register ?
       <RentalLedger paid={results.paid} {...{rows,registry,positions,filtered,year,semester,byUnit,selectedRow,setSelectedRow,
         label,locale,euro,search,groups,vacancy,owner,collect,open,openReceipt,openSource,openContract,profile,writable}}/> :
-      <div className="rent-sheet" tabIndex={0} role="region" aria-label={label(tab)}>
-      <table>
-        <thead><tr>
-          <th scope="col">{label('unit')}</th>
-          <th scope="col">{label('tenant')}</th><th scope="col">{label('period')}</th>
-          <th scope="col">{label(crossYear?'priceSchedule':'monthlyRent')} {!crossYear && period(selectedMonth)}</th>
-          <th scope="col">{label(crossYear?'allArrears':report?'fullRent':'planned')}</th>
-          {report && owner && <th scope="col">{label('forecastShare')}</th>}
+      <div className="rent-sheet rent-contracts" tabIndex={0} role="region" aria-label={label(tab)}>
+      {/* Keep the table semantics when narrow screens display each row as a card. */}
+      <table role="table">
+        <thead role="rowgroup"><tr role="row">
+          <th scope="col" role="columnheader">{label('unit')}</th>
+          <th scope="col" role="columnheader">{label('tenant')}</th><th scope="col" role="columnheader">{label('period')}</th>
+          <th scope="col" role="columnheader">{rentHeading}</th>
+          <th scope="col" role="columnheader">{totalHeading}</th>
+          {report && owner && <th scope="col" role="columnheader">{label('forecastShare')}</th>}
         </tr></thead>
-        <tbody>
-          {rows.map(({ unit, contract, months, total: amount, conflict, lines },index) => <tr key={unit.property_id + '-' + (contract?.id || 0)}>
-            <th scope="row">
+        <tbody role="rowgroup">
+          {rows.map(({ unit, contract, months, total: amount, conflict, lines },index) => <tr role="row" key={unit.property_id + '-' + (contract?.id || 0)}>
+            <th scope="row" role="rowheader">
               <button type="button" onClick={() => contract?.tenant_id && contract.first_due ? openContract(contract) : open(unit)}>
                 <strong><RentalUnit kind={unit.kind} size={16}>{unit.name}</RentalUnit></strong>
                 {(groups || tab==='contracts') && contract && <LeaseStatus contract={contract} today={registry.today} label={label}/>}
@@ -173,19 +176,19 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
                 {conflict && <small className="rent-check">{label('overlap')}</small>}
               </button>
             </th>
-            <td>{contract.tenant_id ? <button className="lease-person" onClick={()=>profile(contract.tenant_id)}>{contract.tenant}</button> :
+            <td role="cell" data-label={label('tenant')}>{contract.tenant_id ? <button className="lease-person" onClick={()=>profile(contract.tenant_id)}>{contract.tenant}</button> :
               contract.tenant || label('unknownTenant')}</td>
-            <td>{period(contract.start_date)} – {contract.end_date ? period(contract.end_date) : label('openEnded')}</td>
-            <td className="rent-timeline">
+            <td role="cell" data-label={label('period')}>{period(contract.start_date)} – {contract.end_date ? period(contract.end_date) : label('openEnded')}</td>
+            <td role="cell" data-label={rentHeading} className="rent-timeline">
               {!crossYear && <b>{months[reference-1]==null ? '—' : euro.format(months[reference-1]/100)}</b>}
               {crossYear && <small>{period(contract.first_due || contract.start_date)} · {contract.monthly_rent==null ? '—' : euro.format(Number(contract.monthly_rent))}</small>}
               {contract.prices?.map(p=><small key={p.kind+p.month}>
                 {label('from_'+p.kind)} {period(p.month)} · {euro.format(Number(p.amount))}
               </small>)}
             </td>
-            <td><strong>{crossYear ? review.has(contract.id) ? label('toCheck') :
+            <td role="cell" data-label={totalHeading}><strong>{crossYear ? review.has(contract.id) ? label('toCheck') :
               euro.format(lines.reduce((sum,l)=>sum+(l.current ? 0 : l.cents),0)/100) : amount == null ? '—' : euro.format(amount / 100)}</strong></td>
-            {report && owner && <td>{shares[index]==null ? label('toCheck') :
+            {report && owner && <td role="cell" data-label={label('forecastShare')}>{shares[index]==null ? label('toCheck') :
               <details className="rent-forecast-lines">
                 <summary><strong>{euro.format(totalCents(shares[index])/100)}</strong></summary>
                 {shares[index].map(l=><small key={l.month}>
@@ -194,8 +197,10 @@ export default function RentalRegister({ vacancy, registry, label, open, openCon
               </details>}</td>}
           </tr>)}
         </tbody>
-        {report && valid.length > 0 && <tfoot><tr><th colSpan={4}>{label('totalForecast')} · {year}</th><td>{euro.format(total / 100)}</td>
-          {owner && <td>{shares.some((v,i)=>v==null && rows[i].total!=null) ? label('toCheck') :
+        {report && valid.length > 0 && <tfoot role="rowgroup"><tr role="row">
+          <th scope="row" role="rowheader" colSpan={4}>{label('totalForecast')} · {year}</th>
+          <td role="cell" data-label={totalHeading}>{euro.format(total / 100)}</td>
+          {owner && <td role="cell" data-label={label('forecastShare')}>{shares.some((v,i)=>v==null && rows[i].total!=null) ? label('toCheck') :
             euro.format(shares.reduce((s,lines)=>s+totalCents(lines || []),0)/100)}</td>}</tr></tfoot>}
       </table>
     </div>}
