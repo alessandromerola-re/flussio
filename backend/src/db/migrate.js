@@ -61,6 +61,8 @@ const EXPECTED_COLUMNS = [
   ['company_module_events', 'operation_id'],
   ['recurring_templates', 'account_id'],
   ['properties', 'external_id'],
+  ['user_companies', 'access_scope'],
+  ['rental_operators', 'view_statements'],
 ];
 
 const advisoryLockKey = 74201931;

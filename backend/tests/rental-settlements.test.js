@@ -336,3 +336,62 @@ test('legacy receipts resolve the documented outflow beneficiary exactly once',a
     assert.deepEqual(all.body.filter(row=>row.id===x.movement_id).map(row=>row.contact_id),[x.expected]);
   }
 });
+
+test('rental-only desk posts exactly once without ledger access and can separately read the manager statement',async()=>{
+  await query(`INSERT INTO user_companies(user_id,company_id,role,access_scope)
+    VALUES ($1,$2,'operatore','real_estate')
+    ON CONFLICT(user_id,company_id) DO UPDATE SET access_scope='real_estate'`,[operator,company]);
+  const permissions = view_statements => request('/operators/'+operator,
+    {name:'Desk',enabled:true,manage_contracts:true,view_statements},boss,'PUT');
+  assert.equal((await permissions(false)).status,200);
+  const tenant_id=(await request('/parties',{role:'tenant',kind:'person',first_name:'Demo',last_name:'Desk'})).body.saved_id;
+  const property_id=(await request('/units',{name:'Box 73',kind:'garage',shares:[{party_id:first,share:'100'}]})).body.saved_id;
+  const contract=await request('/contracts',{property_id,tenant_id,start_date:'2026-01-01',first_due:'2026-01',monthly_rent:'100'});
+  assert.equal(contract.status,201);
+  const checkPrivate = state=>{
+    assert.equal(state.rentals_only,true);
+    assert.equal(state.can_view_statements,false);
+    for (const key of ['owner_due','owner_expenses_only','statement_payments','rental_postings','directory_choices'])
+      assert.equal(state[key],undefined,key);
+    assert.deepEqual(state.available,[]);
+    assert.deepEqual(state.carryovers,[]);
+    assert.ok(state.payment_accounts.every(a=>a.balance===undefined));
+    assert.ok(state.receipts.every(r=>r.movement_id===undefined && r.snapshot.contact_id===undefined));
+    assert.ok(state.outflows.every(f=>f.movement_id===undefined && f.actor_id===operator));
+  };
+  checkPrivate(contract.body);
+  for (const path of ['/../transactions','/../accounts','/directory','/carryovers/movements'])
+    assert.equal((await request(path)).status,403,path);
+  assert.equal((await request('/carryovers',{})).status,403);
+  assert.equal((await request('/parties',{role:'tenant',directory:{action:'link',id:1}},operator)).status,403);
+  const payment={contract_id:contract.body.saved_id,revision:1,method:'cash',account_id:cash,months:['2026-01'],
+    cents:10000,request_key:nonce()};
+  const posted=await request('/receipts',payment);
+  assert.equal(posted.status,201);
+  checkPrivate(posted.body);
+  const receipt=posted.body.receipts.find(r=>r.id===posted.body.receipt_id);
+  assert.equal((await request('/receipts',payment)).status,200);
+  assert.equal((await query('SELECT id FROM transactions WHERE company_id=$1 AND rental_code=$2',[company,receipt.code])).rowCount,1);
+  const expense=await out(debit('expense',receipt,1000),operator);
+  assert.equal(expense.status,201);
+  checkPrivate(expense.body);
+  assert.equal((await permissions(true)).status,200);
+  const read=async()=> (await request()).body;
+  assert.equal((await request('/permissions')).body.can_view_statements,true);
+  assert.equal((await read()).owner_due.some(x=>x.receipt_id===receipt.id),false);
+  const batch=(await prepare(receipt,9000)).body.handovers.find(h=>h.receipt_ids.includes(receipt.id));
+  assert.equal((await receive(batch.id,9000)).status,200);
+  const delegated=await read();
+  assert.equal(delegated.can_adjust_month,false);
+  assert.deepEqual(delegated.owner_due,(await view()).owner_due);
+  const row=delegated.owner_due.find(x=>x.receipt_id===receipt.id);
+  assert.equal(row.cents,9000);
+  assert.equal((await out(payout(first,[row]),operator)).status,403);
+  assert.equal((await out(payout(first,[row]))).status,201);
+  const paid=(await read()).statement_payments.find(x=>x.items.some(i=>i.receipt_id===receipt.id));
+  assert.equal(paid.owner_id,first);
+  assert.equal(paid.movement_id,undefined);
+  assert.equal(paid.reason,undefined);
+  assert.equal((await permissions(false)).status,200);
+  checkPrivate(await read());
+});

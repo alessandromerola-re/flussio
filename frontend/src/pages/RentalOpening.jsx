@@ -253,11 +253,11 @@ export default function RentalOpening({canPost,initial,registry,positions,writab
     setSelected(null);
     setMessage(action==='cancel'?'openingCancelled':action==='draft'?'openingSaved':'openingDone');
   }
-  const choices=<div className="rent-tabs carry-switch">
+  const choices=!registry.rentals_only && <div className="rent-tabs carry-switch">
     <button aria-pressed={!carry} onClick={()=>setCarry(false)}><AppIcon name="notebook" size={18} /> {label('carryBook')}</button>
     <button aria-pressed={carry} onClick={()=>setCarry(true)}><AppIcon name="stack" size={18} /> {label('carryTitle')}</button>
   </div>;
-  if (carry) return <>{choices}<RentalCarryovers key={registry.company_id} initial={initial?.carryId} {...{registry,label,positions,setRegistry,openReceipt,canPost}}/></>;
+  if (carry && !registry.rentals_only) return <>{choices}<RentalCarryovers key={registry.company_id} initial={initial?.carryId} {...{registry,label,positions,setRegistry,openReceipt,canPost}}/></>;
   return <>{choices}<div className="rent-panel">
     <div className="rent-tools">
       <input type="search" aria-label={label('search')} placeholder={label('findContract')} value={search} onChange={e=>setSearch(e.target.value)}/>

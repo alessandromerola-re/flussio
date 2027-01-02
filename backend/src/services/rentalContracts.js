@@ -73,12 +73,15 @@ function period(start, end, first) {
 
 // Called both when rendering the available actions and inside the write transaction.
 // With multiple global admins a single named user must be configured explicitly.
-export async function canAdjust(db, user) {
-  if (!user?.is_super_admin) return false;
+export async function adjustmentUserId(db) {
   const selected = process.env.RENTAL_ADJUSTMENT_USER_ID?.trim();
-  if (selected) return selected === String(user.user_id);
-  const { rows } = await db.query('SELECT id FROM users WHERE is_active AND is_super_admin LIMIT 2');
-  return rows.length === 1 && rows[0].id === Number(user.user_id);
+  const { rows } = await db.query(`SELECT id FROM users WHERE is_active AND is_super_admin
+    AND ($1::text IS NULL OR id::text=$1) LIMIT 2`,[selected || null]);
+  return rows.length === 1 ? rows[0].id : null;
+}
+
+export async function canAdjust(db, user) {
+  return !!user?.is_super_admin && await adjustmentUserId(db) === Number(user.user_id);
 }
 
 async function lockUnit(db, company, property, requireActive) {

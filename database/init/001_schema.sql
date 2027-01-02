@@ -23,6 +23,10 @@ CREATE TABLE user_companies (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   role TEXT NOT NULL CHECK (role IN ('admin', 'editor', 'viewer', 'operatore')),
+  access_scope TEXT NOT NULL DEFAULT 'all'
+    CONSTRAINT user_companies_access_scope_check
+    CHECK (access_scope IN ('all', 'finance', 'real_estate')
+      AND (role <> 'admin' OR access_scope = 'all')),
   is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
   PRIMARY KEY (user_id, company_id)

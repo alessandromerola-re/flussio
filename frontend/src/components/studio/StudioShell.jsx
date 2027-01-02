@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useCompanyCapabilities } from '../../modules/CompanyCapabilities.jsx';
+import { allowsFinance, allowsRentals, companyHome } from '../../modules/capabilities.js';
 import { can, isRecurringEnabled } from '../../utils/permissions.js';
 import { rentalHome, rentalSection } from '../../utils/rentalPaths.js';
 import { DEFAULT_ICON_URL } from '../../utils/brandingIcons.js';
@@ -14,16 +15,18 @@ function useNavigation(t, companyId) {
   const modules = useCompanyCapabilities();
   const verified = modules.ready && String(modules.profile.company_id) === String(companyId);
   const role = verified ? modules.profile.role : '';
-  const hasRentals = verified && modules.can('properties', 'read');
-  const hasJobs = verified && modules.can('jobs', 'read');
-  const dashboard = { path: '/dashboard', icon: 'dashboard', label: t('nav.dashboard'), mobile: t('nav.home') };
-  const movements = { path: '/movements', icon: 'movements', label: t('nav.firstNote'), full: t('nav.movements'), mobile: t('nav.ledgerShort') };
-  const reports = { path: '/reports/advanced', icon: 'reports', label: t('nav.reportsShort'), full: t('nav.reportsAdvanced') };
-  const registry = { path: '/registry', icon: 'registry', label: t('nav.registry') };
+  const scope = verified && modules.access_scope;
+  const finance = allowsFinance(scope);
+  const hasRentals = allowsRentals(scope) && modules.can('properties', 'read');
+  const hasJobs = finance && modules.can('jobs', 'read');
+  const dashboard = finance && { path: '/dashboard', icon: 'dashboard', label: t('nav.dashboard'), mobile: t('nav.home') };
+  const movements = finance && { path: '/movements', icon: 'movements', label: t('nav.firstNote'), full: t('nav.movements'), mobile: t('nav.ledgerShort') };
+  const reports = finance && { path: '/reports/advanced', icon: 'reports', label: t('nav.reportsShort'), full: t('nav.reportsAdvanced') };
+  const registry = finance && { path: '/registry', icon: 'registry', label: t('nav.registry') };
   const rentals = hasRentals && { path: rentalHome, icon: 'rentals', label: t('rentals.realEstate'), full: t('rentals.title'), mobile: t('nav.realEstateShort') };
   const jobs = hasJobs && { path: '/registry?tab=jobs', icon: 'briefcase', label: t('pages.registry.jobs') };
-  const recurring = isRecurringEnabled() && { path: '/recurring', icon: 'recurring', label: t('nav.recurring') };
-  const admin = verified && can('manage_users', null, role) ? [
+  const recurring = finance && isRecurringEnabled() && { path: '/recurring', icon: 'recurring', label: t('nav.recurring') };
+  const admin = scope === 'all' && can('manage_users', null, role) ? [
     { path: '/users', icon: 'users', label: t('nav.users') },
     { path: '/modules', icon: 'squares-four', label: t('modules.title') },
     { path: '/settings', icon: 'settings', label: t('nav.settings') },
@@ -34,12 +37,12 @@ function useNavigation(t, companyId) {
     { label: t('nav.administration'), items: admin },
   ].filter(group => group.items.length);
   const requestedTab = new URLSearchParams(search).get('tab');
-  const jobPage = pathname.startsWith('/jobs/') || (pathname === registry.path && requestedTab === 'jobs');
+  const jobPage = pathname.startsWith('/jobs/') || (pathname === '/registry' && requestedTab === 'jobs');
   const current = (jobs && jobPage && jobs) || (rentals && rentalSection(pathname) && rentals)
     || groups.flatMap(group => group.items).find(item => pathname === item.path || pathname.startsWith(item.path + '/'));
   const desktop = [dashboard, movements, rentals, jobs, reports, registry, recurring].filter(Boolean);
-  const mobile = [dashboard, movements, rentals || jobs || registry, reports];
-  return { groups, desktop, mobile, current, role };
+  const mobile = [dashboard, movements, rentals || jobs || registry, reports].filter(Boolean);
+  return { groups, desktop, mobile, current, role, home: companyHome(scope) };
 }
 
 function CompanyPicker({ companies, companyId, onChange }) {
@@ -77,7 +80,7 @@ export default function StudioShell({
   const { t } = useTranslation();
   const location = useLocation();
   const [panel, setPanel] = useState(null);
-  const { groups, desktop, mobile, current, role } = useNavigation(t, companyId);
+  const { groups, desktop, mobile, current, role, home } = useNavigation(t, companyId);
   const close = () => setPanel(null);
   useEffect(() => { setPanel(null); }, [location.key, companyId]);
 
@@ -130,7 +133,7 @@ export default function StudioShell({
       <div className="studio-chrome">
         <header className="studio-header">
           <div className="studio-header-inner">
-            <Link className="studio-wordmark" to="/dashboard" aria-label="Flussio">
+            <Link className="studio-wordmark" to={home} aria-label="Flussio">
               {logoUrl ? <img className="studio-company-logo" src={logoUrl} alt={t('nav.companyLogo')} /> : <>
                 <img src={DEFAULT_ICON_URL} width="36" height="36" alt="" />
                 <span>Flussio<b>.</b></span>

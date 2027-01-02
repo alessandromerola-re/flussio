@@ -108,6 +108,19 @@ beforeEach(() => {
 });
 
 describe('RegistryPage scalable responsive UX', () => {
+  it('keeps accounting properties and contacts without loading the rental directory for finance only', async () => {
+    api.getProperties.mockResolvedValue([{id: 5, name: 'Box 12', in_rentals: true, is_active: true}]);
+    api.getContacts.mockResolvedValue([{id: 8, name: 'Contatto contabile', rental_party_id: 7, is_active: true}]);
+    render(<MemoryRouter initialEntries={['/registry?tab=properties']}><RegistryPage /></MemoryRouter>,
+      {modules: {role: 'operatore', access_scope: 'finance'}});
+    const row = await screen.findByText('Box 12');
+    expect(row.closest('a')?.getAttribute('href')).toBe('/registry/properties/5');
+    expect(screen.queryByText('rentals.rentalsList')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Contatti' }));
+    expect((await screen.findByText('Contatto contabile')).closest('a')).toBeNull();
+    expect(api.getRentalDirectory).not.toHaveBeenCalled();
+    expect(document.querySelector('a[href^="/real-estate"]')).toBeNull();
+  });
   it('does not close a fresh draft after browser back while a previous update is pending', async () => {
     let finish;
     api.updateAccount.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));

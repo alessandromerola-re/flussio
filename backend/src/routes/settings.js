@@ -4,6 +4,7 @@ import { validMovementAllocation } from '../utils/movementValidation.js';
 import fs from 'fs/promises';
 import path from 'path';
 import express from 'express';
+import { requireArea } from '../middleware/accessScope.js';
 import { assertModuleAccess, sendModuleError } from '../modules/access.js';
 import { lockCompanyModules } from '../modules/registry.js';
 import { canRole, requirePermission } from '../middleware/permissions.js';
@@ -510,7 +511,7 @@ router.delete('/branding/icons', requirePermission('users_manage'), async (req, 
 });
 
 
-router.post('/movements/import-csv', requirePermission('import_movements'), rawUpload, async (req, res) => {
+router.post('/movements/import-csv', requireArea('finance'), requirePermission('import_movements'), rawUpload, async (req, res) => {
   if (!(req.headers['content-type'] || '').includes('multipart/form-data')) {
     return sendError(res, 400, 'NO_FILE', 'Nessun file selezionato.');
   }

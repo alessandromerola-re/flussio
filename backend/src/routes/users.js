@@ -3,13 +3,18 @@ import bcrypt from 'bcryptjs';
 import express from 'express';
 import { getClient, query } from '../db/index.js';
 import { requirePermission } from '../middleware/permissions.js';
+import { ACCESS_SCOPES } from '../middleware/accessScope.js';
 import { writeAuditLog } from '../services/audit.js';
 
 const VALID_ROLES = ['admin', 'editor', 'viewer', 'operatore'];
 
 const router = express.Router();
 
-const normalizeMemberships = (memberships = []) => {
+const validScope = (scope, role, isSuperAdmin = false) => scope === undefined || (
+  ACCESS_SCOPES.includes(scope) && (scope === 'all' || (role !== 'admin' && !isSuperAdmin))
+);
+
+const normalizeMemberships = (memberships) => {
   if (!Array.isArray(memberships)) {
     return null;
   }
@@ -17,12 +22,15 @@ const normalizeMemberships = (memberships = []) => {
   const normalized = memberships.map((membership) => ({
     company_id: Number(membership?.company_id),
     role: membership?.role,
-    is_active: membership?.is_active !== false,
+    is_active: membership?.is_active,
+    access_scope: membership?.access_scope,
   }));
   if (normalized.some((membership) => (
     !Number.isInteger(membership.company_id)
     || membership.company_id <= 0
     || !VALID_ROLES.includes(membership.role)
+    || (membership.is_active !== undefined && typeof membership.is_active !== 'boolean')
+    || !validScope(membership.access_scope, membership.role)
   ))) {
     return null;
   }
@@ -35,11 +43,24 @@ const normalizeMemberships = (memberships = []) => {
   return normalized;
 };
 
-const loadUserMemberships = async (userId, companyId = null) => {
+// A legacy client can update the role or status without knowing about areas.
+// Apply defaults only to new rows. Promoting to admin always enables all areas.
+const saveMembership = (client, userId, membership) => client.query(
+  `INSERT INTO user_companies (user_id, company_id, role, is_active, access_scope)
+   VALUES ($1, $2, $3, COALESCE($4, true), COALESCE($5, 'all'))
+   ON CONFLICT (user_id, company_id) DO UPDATE
+     SET role = EXCLUDED.role,
+         is_active = COALESCE($4, user_companies.is_active),
+         access_scope = CASE WHEN EXCLUDED.role = 'admin' THEN 'all'
+                             ELSE COALESCE($5, user_companies.access_scope) END`,
+  [userId, membership.company_id, membership.role, membership.is_active, membership.access_scope]
+);
+
+const loadUserMemberships = async (userId, companyId = null, db = { query }) => {
   const params = [userId];
   const companyFilter = companyId == null ? '' : ` AND uc.company_id = $${params.push(companyId)}`;
-  const memberships = await query(
-    `SELECT uc.company_id, c.name AS company_name, uc.role, uc.is_active
+  const memberships = await db.query(
+    `SELECT uc.company_id, c.name AS company_name, uc.role, uc.is_active, uc.access_scope
      FROM user_companies uc
      JOIN companies c ON c.id = uc.company_id
      WHERE uc.user_id = $1
@@ -65,7 +86,9 @@ router.get('/', requirePermission('users_manage'), async (req, res) => {
          u.id,
          u.email,
          u.is_active,
+         u.is_super_admin,
          uc.role,
+         uc.access_scope,
          uc.is_active AS membership_active,
          uc.created_at
        FROM user_companies uc
@@ -79,7 +102,7 @@ router.get('/', requirePermission('users_manage'), async (req, res) => {
     if (error?.code === '42P01') {
       try {
         const fallback = await query(
-          `SELECT id, email, is_active, role, is_active AS membership_active, created_at
+          `SELECT id, email, is_active, role, 'all' AS access_scope, is_active AS membership_active, created_at
            FROM users
            WHERE company_id = $1
            ORDER BY id DESC`,
@@ -97,7 +120,7 @@ router.get('/', requirePermission('users_manage'), async (req, res) => {
 
 router.get('/:id', requirePermission('users_manage'), async (req, res) => {
   try {
-    const userResult = await query('SELECT id, email, is_active FROM users WHERE id = $1', [req.params.id]);
+    const userResult = await query('SELECT id, email, is_active, is_super_admin FROM users WHERE id = $1', [req.params.id]);
     if (userResult.rowCount === 0) {
       return res.status(404).json({ error_code: 'NOT_FOUND' });
     }
@@ -127,13 +150,14 @@ router.get('/:id', requirePermission('users_manage'), async (req, res) => {
 });
 
 router.post('/', requirePermission('users_manage'), async (req, res) => {
-  const { email, password, role = 'viewer', memberships } = req.body;
-  if (!email || (!VALID_ROLES.includes(role) && !Array.isArray(memberships))) {
+  const { email, password, role = 'viewer', memberships, access_scope } = req.body;
+  if (!email || !VALID_ROLES.includes(role) || !validScope(access_scope, role)
+    || (memberships !== undefined && access_scope !== undefined)) {
     return res.status(400).json({ error_code: 'VALIDATION_MISSING_FIELDS' });
   }
 
   const parsedMemberships = normalizeMemberships(memberships);
-  if (Array.isArray(memberships) && (parsedMemberships == null || parsedMemberships.length === 0)) {
+  if (memberships !== undefined && !parsedMemberships?.length) {
     return res.status(400).json({ error_code: 'VALIDATION_MISSING_FIELDS' });
   }
 
@@ -147,7 +171,7 @@ router.post('/', requirePermission('users_manage'), async (req, res) => {
 
   const desiredMemberships = isSuperAdmin && parsedMemberships?.length > 0
     ? parsedMemberships
-    : companyAdminSelection?.memberships || [{ company_id: req.companyId, role, is_active: true }];
+    : companyAdminSelection?.memberships || [{ company_id: req.companyId, role, access_scope }];
 
   const client = await getClient();
   try {
@@ -162,7 +186,11 @@ router.post('/', requirePermission('users_manage'), async (req, res) => {
       return res.status(400).json({ error_code: 'VALIDATION_MISSING_FIELDS' });
     }
 
-    const existingUser = await client.query('SELECT id, email, is_active FROM users WHERE email = $1', [email]);
+    const existingUser = await client.query('SELECT id, email, is_active, is_super_admin FROM users WHERE email = $1 FOR UPDATE', [email]);
+    if (existingUser.rows[0]?.is_super_admin && desiredMemberships.some(m => !validScope(m.access_scope, m.role, true))) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error_code: 'VALIDATION_MISSING_FIELDS' });
+    }
 
     let userId;
     let userEmail;
@@ -177,10 +205,10 @@ router.post('/', requirePermission('users_manage'), async (req, res) => {
       const hash = await bcrypt.hash(password, 10);
       const primaryCompanyId = desiredMemberships[0].company_id;
       const createUser = await client.query(
-        `INSERT INTO users (company_id, email, password_hash)
-         VALUES ($1, $2, $3)
+        `INSERT INTO users (company_id, email, password_hash, role)
+         VALUES ($1, $2, $3, $4)
          RETURNING id, email, is_active`,
-        [primaryCompanyId, email, hash]
+        [primaryCompanyId, email, hash, desiredMemberships[0].role]
       );
 
       userId = createUser.rows[0].id;
@@ -193,23 +221,10 @@ router.post('/', requirePermission('users_manage'), async (req, res) => {
     }
 
     for (const membership of desiredMemberships) {
-      await client.query(
-        `INSERT INTO user_companies (user_id, company_id, role, is_active)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (user_id, company_id)
-         DO UPDATE SET role = EXCLUDED.role, is_active = EXCLUDED.is_active`,
-        [userId, membership.company_id, membership.role, membership.is_active]
-      );
+      await saveMembership(client, userId, membership);
     }
 
-    const membershipsResult = await client.query(
-      `SELECT uc.company_id, c.name AS company_name, uc.role, uc.is_active
-       FROM user_companies uc
-       JOIN companies c ON c.id = uc.company_id
-       WHERE uc.user_id = $1
-       ORDER BY c.name`,
-      [userId]
-    );
+    const saved = await loadUserMemberships(userId, isSuperAdmin ? null : req.companyId, client);
 
     await writeAuditLog({
       client,
@@ -218,13 +233,12 @@ router.post('/', requirePermission('users_manage'), async (req, res) => {
       action: existingUser.rowCount === 0 ? 'create' : 'membership_create',
       entityType: 'users',
       entityId: userId,
-      meta: { memberships: desiredMemberships },
+      meta: { memberships: saved.filter(row => desiredMemberships.some(m => m.company_id === row.company_id)) },
     });
 
     await client.query('COMMIT');
 
-    const currentCompanyMembership = membershipsResult.rows.find((membership) => membership.company_id === req.companyId)
-      || membershipsResult.rows[0];
+    const currentCompanyMembership = saved.find((membership) => membership.company_id === req.companyId) || saved[0];
 
     return res.status(201).json({
       id: userId,
@@ -232,7 +246,8 @@ router.post('/', requirePermission('users_manage'), async (req, res) => {
       is_active: userIsActive,
       role: currentCompanyMembership?.role || role,
       membership_active: currentCompanyMembership?.is_active ?? true,
-      memberships: membershipsResult.rows,
+      access_scope: currentCompanyMembership?.access_scope,
+      memberships: saved,
     });
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
@@ -244,9 +259,10 @@ router.post('/', requirePermission('users_manage'), async (req, res) => {
 });
 
 router.put('/:id', requirePermission('users_manage'), async (req, res) => {
-  const { role, membership_active, memberships, email, is_active } = req.body;
+  const { role, membership_active, memberships, email, is_active, access_scope } = req.body;
 
-  if ((role && !VALID_ROLES.includes(role)) || (membership_active != null && typeof membership_active !== 'boolean')) {
+  if ((role != null && !VALID_ROLES.includes(role)) || (membership_active != null && typeof membership_active !== 'boolean')
+    || !validScope(access_scope, role) || (memberships != null && access_scope !== undefined)) {
     return res.status(400).json({ error_code: 'VALIDATION_MISSING_FIELDS' });
   }
 
@@ -271,19 +287,26 @@ router.put('/:id', requirePermission('users_manage'), async (req, res) => {
   try {
     await client.query('BEGIN');
 
-    const userResult = await client.query('SELECT id, email, is_active FROM users WHERE id = $1', [req.params.id]);
+    const userResult = await client.query('SELECT id, email, is_active, is_super_admin FROM users WHERE id = $1 FOR UPDATE', [req.params.id]);
     if (userResult.rowCount === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error_code: 'NOT_FOUND' });
     }
 
     const membershipAccess = await client.query(
-      'SELECT 1 FROM user_companies WHERE user_id = $1 AND company_id = $2',
+      'SELECT role FROM user_companies WHERE user_id = $1 AND company_id = $2',
       [req.params.id, req.companyId]
     );
     if (membershipAccess.rowCount === 0 && req.user?.is_super_admin !== true) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error_code: 'NOT_FOUND' });
+    }
+
+    const targetSuper = userResult.rows[0].is_super_admin;
+    if (!validScope(access_scope, role ?? membershipAccess.rows[0]?.role, targetSuper)
+        || parsedMemberships?.some(m => !validScope(m.access_scope, m.role, targetSuper))) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error_code: 'VALIDATION_MISSING_FIELDS' });
     }
 
     if (isSuperAdmin && (email || typeof is_active === 'boolean')) {
@@ -320,13 +343,7 @@ router.put('/:id', requirePermission('users_manage'), async (req, res) => {
       );
 
       for (const membership of parsedMemberships) {
-        await client.query(
-          `INSERT INTO user_companies (user_id, company_id, role, is_active)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (user_id, company_id)
-           DO UPDATE SET role = EXCLUDED.role, is_active = EXCLUDED.is_active`,
-          [req.params.id, membership.company_id, membership.role, membership.is_active]
-        );
+        await saveMembership(client, req.params.id, membership);
       }
     } else {
       const companyMembership = companyAdminSelection?.memberships?.[0];
@@ -335,11 +352,13 @@ router.put('/:id', requirePermission('users_manage'), async (req, res) => {
       const result = await client.query(
         `UPDATE user_companies
          SET role = COALESCE($1, role),
-             is_active = COALESCE($2, is_active)
+             is_active = COALESCE($2, is_active),
+             access_scope = CASE WHEN COALESCE($1, role) = 'admin' THEN 'all'
+                                 ELSE COALESCE($5, access_scope) END
          WHERE user_id = $3
            AND company_id = $4
          RETURNING role, is_active AS membership_active`,
-        [requestedRole, requestedActive, req.params.id, req.companyId]
+        [requestedRole, requestedActive, req.params.id, req.companyId, companyMembership?.access_scope ?? access_scope]
       );
 
       if (result.rowCount === 0) {
@@ -349,14 +368,7 @@ router.put('/:id', requirePermission('users_manage'), async (req, res) => {
     }
 
     const updatedUserResult = await client.query('SELECT id, email, is_active FROM users WHERE id = $1', [req.params.id]);
-    const membershipsResult = await client.query(
-      `SELECT uc.company_id, c.name AS company_name, uc.role, uc.is_active
-       FROM user_companies uc
-       JOIN companies c ON c.id = uc.company_id
-       WHERE uc.user_id = $1
-       ORDER BY c.name`,
-      [req.params.id]
-    );
+    const saved = await loadUserMemberships(req.params.id, isSuperAdmin ? null : req.companyId, client);
 
     await writeAuditLog({
       client,
@@ -367,16 +379,13 @@ router.put('/:id', requirePermission('users_manage'), async (req, res) => {
       entityId: req.params.id,
       meta: {
         global_fields_changed: isSuperAdmin && (email !== undefined || is_active !== undefined),
-        memberships: isSuperAdmin && parsedMemberships
-          ? parsedMemberships
-          : membershipsResult.rows.filter((membership) => membership.company_id === req.companyId),
+        memberships: isSuperAdmin && parsedMemberships ? saved : saved.filter(m => m.company_id === req.companyId),
       },
     });
 
     await client.query('COMMIT');
 
-    const currentMembership = membershipsResult.rows.find((membership) => membership.company_id === req.companyId)
-      || membershipsResult.rows[0];
+    const currentMembership = saved.find((membership) => membership.company_id === req.companyId) || saved[0];
 
     return res.json({
       id: updatedUserResult.rows[0].id,
@@ -384,7 +393,8 @@ router.put('/:id', requirePermission('users_manage'), async (req, res) => {
       is_active: updatedUserResult.rows[0].is_active,
       role: currentMembership?.role || 'viewer',
       membership_active: currentMembership?.is_active ?? false,
-      memberships: membershipsResult.rows,
+      access_scope: currentMembership?.access_scope,
+      memberships: saved,
     });
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

@@ -46,7 +46,11 @@ function splitReceipt(r, periods, expenses) {
   return result;
 }
 
-export function financialView(state) {
+export function financialView(state, statementHolder = null) {
+  // A read-only delegate sees the manager's distribution, never a distribution
+  // of the cash the delegate still needs to hand over. No write uses this view.
+  const delegated = !state.can_adjust_month && state.can_view_statements && statementHolder != null;
+  const holder = delegated ? statementHolder : state.operator_id;
   // Old 6B payouts stored gross minus the amount settled on paper. Restore
   // the breakdown for display from the frozen source, never today's shares.
   const carryById = new Map(state.receipts.filter(r=>r.carry).map(r=>[r.id,r]));
@@ -78,12 +82,12 @@ export function financialView(state) {
     r.balance_cents = r.cents-rows.reduce((sum,x)=>sum+x.cents,0);
     r.expenses = rows.filter(x=>x.kind==='expense').reduce((sum,x)=>sum+x.cents,0);
     r.settled = rows.some(x=>x.kind==='payout');
-    if (r.reversed || r.pending || r.kind==='deposit' || !state.can_adjust_month) continue;
+    if (r.reversed || r.pending || r.kind==='deposit' || !(state.can_adjust_month || delegated)) continue;
     if (!r.balance_cents && !r.expenses && !r.carry) continue;
     // An operator who spent the entire receipt has nothing left to hand over.
     // Report the costs, but never release another till's money for payment.
     const spentInFull = r.balance_cents===0 && r.expenses===r.cents;
-    if (r.method==='cash' && r.holder_id!==state.operator_id && !spentInFull) continue;
+    if (r.method==='cash' && r.holder_id!==holder && !spentInFull) continue;
     const split = splitReceipt(r,units.get(r.snapshot.property_id)?.ownership || [],r.expenses);
     if (!split) { if (r.balance_cents || spentInFull) r.missing_shares=true; continue; }
     for (const [owner_id,lines] of split) {
@@ -93,9 +97,15 @@ export function financialView(state) {
       else if (lines.some(l=>l.expense || l.paid)) expensesOnly.push({receipt_id:r.id,owner_id,lines});
     }
   }
+  if (delegated) {
+    // Keep payouts separate from personal cash history. Never include ledger
+    // links, private notes, operator names or other users' cash books.
+    state.statement_payments = state.outflows.filter(f=>f.kind==='payout')
+      .map(({kind,owner_id,owner_name,code,issued_on,items})=>({kind,owner_id,owner_name,code,issued_on,items}));
+  }
   // Calculate custody from every entry, but only expose an operator's own history.
   if (!state.can_adjust_month) state.outflows=state.outflows.filter(f=>f.actor_id===state.operator_id);
-  else state.owner_expenses_only=expensesOnly;
+  if (state.can_adjust_month || delegated) state.owner_expenses_only=expensesOnly;
   state.owner_due=due;
   return state;
 }

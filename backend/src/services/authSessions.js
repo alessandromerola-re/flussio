@@ -68,11 +68,12 @@ export const resolveAccessContext = async (client, user) => {
       id: company.id,
       name: company.name,
       role: 'super_admin',
+      access_scope: 'all',
     }));
   } else {
     try {
       const companiesResult = await client.query(
-        `SELECT c.id, c.name, uc.role
+        `SELECT c.id, c.name, uc.role, uc.access_scope
          FROM user_companies uc
          JOIN companies c ON c.id = uc.company_id
          WHERE uc.user_id = $1
@@ -84,6 +85,7 @@ export const resolveAccessContext = async (client, user) => {
         id: company.id,
         name: company.name,
         role: company.role,
+        access_scope: company.access_scope,
       }));
 
       if (companies.length === 0 && user.company_id) {
@@ -102,6 +104,7 @@ export const resolveAccessContext = async (client, user) => {
               id: fallbackCompanyResult.rows[0].id,
               name: fallbackCompanyResult.rows[0].name,
               role: fallbackRole,
+              access_scope: 'all',
             }];
 
             await client.query(
@@ -126,6 +129,7 @@ export const resolveAccessContext = async (client, user) => {
         id: company.id,
         name: company.name,
         role: user.role || 'admin',
+        access_scope: 'all',
       }));
     }
   }

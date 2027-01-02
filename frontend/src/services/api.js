@@ -9,7 +9,13 @@ const contextChanged = () => {
   contextRevision += 1;
   if (typeof window !== 'undefined') window.dispatchEvent?.(new Event('flussio-context-change'));
 };
-const notifyModuleDenial = code => {
+const notifyModuleDenial = (code, path) => {
+  // Invalidate the current screen and in-flight requests before rechecking this membership.
+  if (path === '/modules/current') return;
+  if (code === 'ACCESS_SCOPE_DENIED') {
+    contextChanged();
+    return;
+  }
   if (['MODULE_DISABLED', 'MODULE_READ_ONLY', 'MODULE_UNAVAILABLE', 'MODULE_DEPENDENCY_MISSING'].includes(code) && typeof window !== 'undefined') {
     window.dispatchEvent?.(new Event('flussio-module-access-denied'));
   }
@@ -199,7 +205,7 @@ const request = async (path, options = {}, retriedAfterRefresh = false, context 
       const error = new Error(data?.error?.message || data?.message || response.statusText || 'Request failed');
       error.code = data?.error?.code || data?.error_code || (response.status === 413 ? 'FILE_TOO_LARGE' : 'SERVER_ERROR');
       error.details = data?.error?.details || data?.details;
-      notifyModuleDenial(error.code);
+      notifyModuleDenial(error.code, path);
       throw error;
     }
 
@@ -222,7 +228,7 @@ const request = async (path, options = {}, retriedAfterRefresh = false, context 
     error.code = errorBody?.code || data?.error_code || (response.status === 413 ? 'FILE_TOO_LARGE' : 'SERVER_ERROR');
     error.field = errorBody?.field;
     error.details = errorBody?.details || data?.details;
-    notifyModuleDenial(error.code);
+    notifyModuleDenial(error.code, path);
     throw error;
   }
 

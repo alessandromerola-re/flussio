@@ -47,7 +47,7 @@ const RegistryPage = () => {
   const tabCapability = key => key === 'jobs' ? 'jobs' : key === 'properties' ? 'properties' : 'finance';
   const tabAllowed = (key, action = 'read') => modules.can(tabCapability(key), action);
   const [searchParams, setSearchParams] = useSearchParams();
-  const hasRentals = tabAllowed('properties');
+  const hasRentals = modules.access_scope === 'all' && tabAllowed('properties');
   const requested = searchParams.get('tab') || (hasRentals ? 'contacts' : 'jobs');
   const tab = ['jobs', 'properties', 'contacts', 'accounts', 'categories'].includes(requested) && tabAllowed(requested) ? requested : 'accounts';
   const setTab = key => setSearchParams({ tab: key });
@@ -430,7 +430,7 @@ const RegistryPage = () => {
         const item = !profile ? record : isUnits ? { ...record, ...profile } :
           { ...profile, email: record.email, phone: record.phone, is_active: record.is_active };
         const canActivate = hasRentals && !linked && admin && record.is_active && tabAllowed('properties', 'write');
-        const canEdit = writable && (!isUnits || !linked || admin);
+        const canEdit = writable && (!isUnits || !record.in_rentals || admin);
         const canDelete = deletable && !(isUnits ? record.in_rentals : record.rental_party_id);
         const details = isUnits ? '/registry/properties/' + record.id : null;
         return <div key={record.id} className="directory-record">

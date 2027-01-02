@@ -50,7 +50,7 @@ export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, w
         {s.lines.map(l=><div key={l.month}><span>{monthLabel(l.month)}</span><b>{euro(l.cents)}</b></div>)}</div>}
       <div className="payment-total">{label('total')} <strong>{euro(receipt.cents)}</strong></div>
       <p className="rent-note">{receipt.operator_name} · {receipt.carry ? s.source : label('internalNumber')+' '+receipt.internal_number}
-        {' · '}{receipt.movement_id ? label('movement')+' #'+receipt.movement_id : label('carryBalance')}</p>
+        {receipt.movement_id!==undefined && <> · {receipt.movement_id ? label('movement')+' #'+receipt.movement_id : label('carryBalance')}</>}</p>
       {!!s.skipped?.length && <div className="rent-gap">
         <b>{label('keptPrior')} · {euro(totalCents(s.skipped))}</b>
         <p>{periods(s.skipped)}</p>
@@ -58,7 +58,7 @@ export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, w
       </div>}
       {linked.map(f=><button type="button" className="payment-option" key={f.id} onClick={()=>inspect(f)}>
         <strong>{label('op_'+f.kind)} · {euro(f.items.find(i=>i.receipt_id===receipt.id).cents)}</strong>
-        <small>{dayLabel(f.issued_on)} · {f.owner_name || f.reason} · {label('movement')} #{f.movement_id}</small>
+        <small>{dayLabel(f.issued_on)} · {f.owner_name || f.reason}{f.movement_id && <> · {label('movement')} #{f.movement_id}</>}</small>
       </button>)}
       <ReceiptActions {...{receipt,registry,label,writable,choose}}/>
       <div className="modal-actions">
@@ -75,9 +75,10 @@ export function ReceiptDialog({ brandLogoUrl, receipt, label, close, registry, w
 function Operator({ operator, label, saved }) {
   // Follow external changes to untouched fields without replacing local edits.
   const [changes,setChanges] = useState({});
-  const {name,enabled,edit_contacts,manage_contracts} = {...operator,...changes};
+  const {name,enabled,edit_contacts,manage_contracts,view_statements} = {...operator,...changes};
   const contacts = Boolean(edit_contacts);
   const contracts = Boolean(manage_contracts);
+  const statements = Boolean(view_statements);
   function edit(field,value) {
     setChanges(previous=>{
       const next = {...previous,[field]:value};
@@ -93,7 +94,8 @@ function Operator({ operator, label, saved }) {
     setBusy(true);
     setError('');
     try {
-      saved(await api.saveRentalOperator(operator.id,{name,enabled,manage_contracts:contracts,edit_contacts:contacts}));
+      saved(await api.saveRentalOperator(operator.id,{name,enabled,manage_contracts:contracts,edit_contacts:contacts,
+        ...(operator.rentals_only ? {view_statements:statements} : {})}));
       setChanges({});
     }
     catch { setError(label('saveError')); }
@@ -108,13 +110,16 @@ function Operator({ operator, label, saved }) {
       onChange={e=>edit('edit_contacts',e.target.checked)} /> {label('editContacts')}</label>
     <label><input type="checkbox" checked={contracts} disabled={busy || operator.manager}
       onChange={e=>edit('manage_contracts',e.target.checked)} /> {label('canManageContracts')}</label>
+    {operator.rentals_only && <label><input type="checkbox" checked={statements} disabled={busy || operator.manager}
+      onChange={e=>edit('view_statements',e.target.checked)} /> {label('canViewStatements')}</label>}
     <button className="ghost" disabled={busy || !name.trim() || (operator.name===name &&
+      statements===Boolean(operator.view_statements) &&
       enabled===operator.enabled && contacts===Boolean(operator.edit_contacts) && contracts===Boolean(operator.manage_contracts))}>{label('save')}</button>
     {error && <span role="alert">{error}</span>}
   </form>;
 }
 
-function ReceiptList({ rows,label,open,cash=false,search,setSearch,archive,children }) {
+function ReceiptList({ rows,label,open,cash=false,search,setSearch,archive,children,rentalsOnly }) {
   const { i18n } = useTranslation();
   const locale = i18n?.language === 'en' ? 'en-GB' : 'it-IT';
   const {filter='',setFilter}=archive || {};
@@ -132,7 +137,7 @@ function ReceiptList({ rows,label,open,cash=false,search,setSearch,archive,child
   return <div className="rent-panel">
     {children}
     <div className="rent-tools receipt-search">
-      <input type="search" aria-label={label('search')} placeholder={label('searchReceipts')}
+      <input type="search" aria-label={label('search')} placeholder={label(rentalsOnly?'searchRentalReceipts':'searchReceipts')}
         value={search} onChange={e=>setSearch(e.target.value)} />
       {!cash && <ReceiptReader {...{rows,open,label}}/>}
       {!cash && <select aria-label={label('filter')} value={filter} onChange={e=>setFilter(e.target.value)}>
@@ -162,7 +167,7 @@ function ReceiptList({ rows,label,open,cash=false,search,setSearch,archive,child
     {filtered.map(r=><button className={'receipt-row'+(r.reversed?' receipt-reversed':'')} type="button" key={r.id} onClick={()=>open(r)}>
       <span><b>{r.code}</b><small>{label(r.carry?'carryTitle':'collectedOn')} {dayLabel(r.issued_on)} · {label('method_'+r.method)}</small></span>
       <span><b>{r.snapshot.tenant}</b><small>{r.snapshot.unit} · {r.kind==='deposit'?label('security'):label('competence')+' '+periods(r.snapshot.lines)}</small></span>
-      <span>{r.operator_name}<small>{r.movement_id ? label('movement')+' #'+r.movement_id : label('carryBalance')}</small></span>
+      <span>{r.operator_name}{r.movement_id!==undefined && <small>{r.movement_id ? label('movement')+' #'+r.movement_id : label('carryBalance')}</small>}</span>
       <strong>{r.reversed ? label('reversed') : euro(cash?balance(r):r.cents)} <AppIcon name="caret-right" size={16} />
         {r.reversed && <small>{label('gross')} {euro(r.cents)}</small>}
         {cash && r.pending && <small>{label('reserved')}</small>}
@@ -192,7 +197,7 @@ function ReceiptArchive({registry,history,label,open,inspect,heldOnly,search,set
   for (const o of operators) if (names.has(o.id)) names.set(o.id,o.name);
   const carry=receipts.filter(r=>r.carry && r.kind==='deposit' && balance(r)>0);
   return <>
-    <ReceiptList archive={{active,include,clear,filter,setFilter,invalid:dates.invalid}} {...{rows,label,open,search,setSearch}}>
+    <ReceiptList rentalsOnly={registry.rentals_only} archive={{active,include,clear,filter,setFilter,invalid:dates.invalid}} {...{rows,label,open,search,setSearch}}>
       <div className="receipt-scope">
         <div className="receipt-period" role="group" aria-label={label('issueDate')}>
           {['allDates','today','yesterday','period'].map(key=>
@@ -283,7 +288,7 @@ export default function RentalReceipts({ registry, label, tab, open, writable, s
     {multiple && count}
     {names.has(selected) && <>
       <p className="rent-note">{label('cashHint')}</p>
-      <ReceiptList cash key={selected} rows={filtered} {...{label,open,search,setSearch}}/>
+      <ReceiptList cash rentalsOnly={registry.rentals_only} key={selected} rows={filtered} {...{label,open,search,setSearch}}/>
     </>}
     <Operations rows={matching(cashLog.filter(f=>f.till===selected))} expanded={!!movement} {...{label,inspect}}/>
     {manage_cash && writable && <details className="rent-panel cash-settings">

@@ -1,4 +1,5 @@
 import { CapabilityRoute } from './modules/ModuleNotice.jsx';
+import { allowsFinance, allowsRentals, companyHome } from './modules/capabilities.js';
 import { lazy } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { rentalHome, rentalPaths } from './utils/rentalPaths.js';
@@ -23,74 +24,43 @@ const ModulesPage = lazy(() => import('./pages/ModulesPage.jsx'));
 const SettingsAdminPage = lazy(() => import('./pages/SettingsAdminPage.jsx'));
 const AdvancedReportsPage = lazy(() => import('./pages/AdvancedReportsPage.jsx'));
 
-const routes = ({ setTokenState, token, moduleFeedback, onBrandingChanged, brandLogoUrl }) => [
-  {
-    path: '/login',
-    element: token ? (
-      <Navigate to="/dashboard" replace />
-    ) : (
-      <LoginPage onLogin={(newToken) => setTokenState(newToken)} brandLogoUrl={brandLogoUrl} />
-    ),
-  },
-  {
-    path: '/dashboard',
-    element: token ? <DashboardPage /> : <Navigate to="/login" replace />,
-  },
-  {
-    path: '/movements',
-    element: token ? <MovementsPage /> : <Navigate to="/login" replace />,
-  },
-  ...['/immobiliare/locazioni','/real-estate'].map(path=>({path,element:<RentalsRedirect />})),
-  ...[rentalHome,...Object.values(rentalPaths)].map(path=>({
-    path,
-    element: token ? <CapabilityRoute capability="properties"><RentalsPage brandLogoUrl={brandLogoUrl} /></CapabilityRoute> : <Navigate to="/login" replace />,
-  })),
-  {
-    path: '/registry',
-    element: token ? <RegistryPage /> : <Navigate to="/login" replace />,
-  },
-  {
-    path: '/registry/properties/:id',
-    element: token ? <CapabilityRoute capability="properties"><PropertyDetailPage /></CapabilityRoute> : <Navigate to="/login" replace />,
-  },
-  {
-    path: '/jobs/:id',
-    element: token ? <CapabilityRoute capability="jobs"><JobDetailPage /></CapabilityRoute> : <Navigate to="/login" replace />,
-  },
-  {
-    path: '/recurring',
-    element: token ? (isRecurringEnabled() ? <RecurringTemplatesPage /> : <Navigate to="/dashboard" replace />) : <Navigate to="/login" replace />,
-  },
+const routes = ({ setTokenState, token, profile, moduleFeedback, onBrandingChanged, brandLogoUrl }) => {
+  const scope = token && profile?.access_scope;
+  const finance = allowsFinance(scope);
+  const rentals = allowsRentals(scope);
+  const home = finance || rentals ? companyHome(scope) : '/login';
+  const redirect = <Navigate to={home} replace />;
 
-  {
-    path: '/reports/advanced',
-    element: token ? <AdvancedReportsPage /> : <Navigate to="/login" replace />,
-  },
-  {
-    path: '/users',
-    element: token ? (can('manage_users') ? <UsersAdminPage /> : <Navigate to="/dashboard" replace />) : <Navigate to="/login" replace />,
-  },
-  {
-    path: '/roadmap',
-    element: <Navigate to={token ? '/dashboard' : '/login'} replace />,
-  },
-
-  {
-    path: '/modules',
-    element: token ? (can('manage_users') ? <ModulesPage moduleFeedback={moduleFeedback} /> : <Navigate to="/dashboard" replace />) : <Navigate to="/login" replace />,
-  },
-  {
-    path: '/settings',
-    element: token ? (can('manage_users') ? <SettingsAdminPage onBrandingChanged={onBrandingChanged} /> : <Navigate to="/dashboard" replace />) : <Navigate to="/login" replace />,
-  },
-  {
-    path: '/',
-    element: token ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />,
-  },
-  {
-    path: '*',
-    element: <Navigate to="/" replace />,
-  },
-];
+  // Only mount authorized pages. A bookmark, browser history entry or former
+  // company route always falls back to the current membership's own home.
+  return [
+    { path: '/login', element: token ? redirect :
+      <LoginPage onLogin={setTokenState} brandLogoUrl={brandLogoUrl} /> },
+    ...(finance ? [
+      { path: '/dashboard', element: <DashboardPage /> },
+      { path: '/movements', element: <MovementsPage /> },
+      { path: '/registry', element: <RegistryPage /> },
+      { path: '/registry/properties/:id', element: <CapabilityRoute capability="properties"><PropertyDetailPage /></CapabilityRoute> },
+      { path: '/jobs/:id', element: <CapabilityRoute capability="jobs"><JobDetailPage /></CapabilityRoute> },
+      { path: '/recurring', element: isRecurringEnabled() ? <RecurringTemplatesPage /> : redirect },
+      { path: '/reports/advanced', element: <AdvancedReportsPage /> },
+    ] : []),
+    ...(rentals ? [
+      ...['/immobiliare/locazioni', '/real-estate'].map(path => ({ path, element: <RentalsRedirect /> })),
+      ...[rentalHome, ...Object.values(rentalPaths)].map(path => ({
+        path,
+        element: <CapabilityRoute capability="properties"><RentalsPage brandLogoUrl={brandLogoUrl} /></CapabilityRoute>,
+      })),
+    ] : []),
+    ...(scope === 'all' && can('manage_users', null, profile.role) ? [
+      { path: '/users', element: <UsersAdminPage /> },
+      { path: '/modules', element: <ModulesPage moduleFeedback={moduleFeedback} /> },
+      { path: '/settings', element: <SettingsAdminPage onBrandingChanged={onBrandingChanged} /> },
+    ] : []),
+    { path: '/roadmap', element: redirect },
+    { path: '/', element: redirect },
+    { path: '*', element: redirect },
+  ];
+};
 
 export default routes;

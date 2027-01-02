@@ -1,5 +1,6 @@
 import { query } from '../db/index.js';
 import { sendError } from '../utils/httpErrors.js';
+import { ACCESS_SCOPES } from './accessScope.js';
 
 const parseCompanyId = (value) => {
   if (value == null) return null;
@@ -25,6 +26,7 @@ const applyLegacyCompanyFallback = async (req, companyId) => {
 
   req.companyId = companyId;
   req.companyRole = legacyResult.rows[0].role || 'admin';
+  req.accessScope = 'all';
   return true;
 };
 
@@ -46,12 +48,13 @@ export const companyContextMiddleware = async (req, res, next) => {
 
       req.companyId = companyId;
       req.companyRole = 'super_admin';
+      req.accessScope = 'all';
       return next();
     }
 
     try {
       const membershipResult = await query(
-        `SELECT role, is_active
+        `SELECT role, is_active, access_scope
          FROM user_companies
          WHERE user_id = $1
            AND company_id = $2`,
@@ -59,8 +62,13 @@ export const companyContextMiddleware = async (req, res, next) => {
       );
 
       if (membershipResult.rowCount > 0 && membershipResult.rows[0].is_active === true) {
+        const membership = membershipResult.rows[0];
+        if (!ACCESS_SCOPES.includes(membership.access_scope)) {
+          return sendError(res, 403, 'ACCESS_SCOPE_DENIED', 'Invalid membership scope.');
+        }
         req.companyId = companyId;
-        req.companyRole = membershipResult.rows[0].role;
+        req.companyRole = membership.role;
+        req.accessScope = membership.access_scope;
         return next();
       }
 

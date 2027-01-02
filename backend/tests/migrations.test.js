@@ -170,6 +170,24 @@ test('property code migrations survive occupied primary and fallback codes', asy
   assert.equal(generatedResult.rows[0].external_id, `${nextBaseCode}-2`);
 });
 
+test('upgrading existing memberships preserves delegations without granting statements', async () => {
+  await resetSchema();
+  await runMigrations();
+  // Recreate the two pre-IMM 7.3 tables in the disposable test schema.
+  await query("ALTER TABLE user_companies DROP COLUMN access_scope");
+  await query("ALTER TABLE rental_operators DROP COLUMN view_statements");
+  await query("DELETE FROM schema_migrations WHERE filename LIKE '026_%' OR filename LIKE '027_%'");
+  const company = (await query("INSERT INTO companies(name) VALUES ('Upgrade') RETURNING id")).rows[0].id;
+  const user = (await query("INSERT INTO users(company_id,email,password_hash,role) VALUES ($1,'operator@example.invalid','unused','operatore') RETURNING id", [company])).rows[0].id;
+  await query("INSERT INTO user_companies(user_id,company_id,role) VALUES ($1,$2,'operatore')", [user, company]);
+  await query("INSERT INTO rental_operators(user_id,company_id,display_name,enabled) VALUES ($1,$2,'Test',true)", [user, company]);
+  await runMigrations();
+  await runMigrations();
+  const result = await query(`SELECT m.access_scope,o.enabled,o.view_statements FROM user_companies m
+    JOIN rental_operators o USING (company_id,user_id) WHERE m.company_id=$1 AND m.user_id=$2`, [company,user]);
+  assert.deepEqual(result.rows, [{ access_scope: 'all', enabled: true, view_statements: false }]);
+});
+
 test('production checker covers every migration and rejects incomplete rental schemas', async () => {
   const sql = await readFile(new URL('../../deploy/production/check_schema.sql', import.meta.url), 'utf8');
   const files = await readdir(new URL('../migrations/', import.meta.url));

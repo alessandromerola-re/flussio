@@ -22,6 +22,7 @@ import settingsRoutes from './routes/settings.js';
 import publicBrandingRoutes from './routes/publicBranding.js';
 import importExportRoutes from './routes/importExport.js';
 import { authMiddleware } from './middleware/auth.js';
+import { requireArea } from './middleware/accessScope.js';
 import { companyContextMiddleware } from './middleware/companyContext.js';
 import { requireMethodPermission } from './middleware/permissions.js';
 
@@ -58,23 +59,24 @@ app.use('/api/public', publicBrandingRoutes);
 app.use('/api/companies', authMiddleware, companiesRoutes);
 app.use('/api/modules', authMiddleware, modulesRoutes);
 
-app.use('/api/accounts', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), accountsRoutes);
-app.use('/api/categories', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), categoriesRoutes);
-app.use('/api/contacts', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), contactsRoutes);
-app.use('/api/rentals', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write' }), rentalsRoutes);
-app.use('/api/properties', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), propertiesRoutes);
-app.use('/api/jobs', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), jobsRoutes);
-app.use('/api/transactions', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), transactionsRoutes);
-app.use('/api/attachments', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', DELETE: 'delete_sensitive' }), attachmentsRoutes);
-app.use('/api/dashboard', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'read' }), dashboardRoutes);
-app.use('/api/reports', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read' }), reportsRoutes);
-app.use('/api/reports/advanced', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'read' }), advancedReportsRoutes);
-app.use('/api/recurring-templates', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', PATCH: 'delete_sensitive', DELETE: 'delete_sensitive' }), recurringTemplatesRoutes);
+const financeArea = [authMiddleware, companyContextMiddleware, requireArea('finance')];
+app.use('/api/accounts', financeArea, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), accountsRoutes);
+app.use('/api/categories', financeArea, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), categoriesRoutes);
+app.use('/api/contacts', financeArea, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), contactsRoutes);
+app.use('/api/rentals', authMiddleware, companyContextMiddleware, requireArea('real_estate'), requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write' }), rentalsRoutes);
+app.use('/api/properties', financeArea, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), propertiesRoutes);
+app.use('/api/jobs', financeArea, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), jobsRoutes);
+app.use('/api/transactions', financeArea, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', DELETE: 'delete_sensitive' }), transactionsRoutes);
+app.use('/api/attachments', financeArea, requireMethodPermission({ GET: 'read', POST: 'write', DELETE: 'delete_sensitive' }), attachmentsRoutes);
+app.use('/api/dashboard', financeArea, requireMethodPermission({ GET: 'read', POST: 'read' }), dashboardRoutes);
+app.use('/api/reports', financeArea, requireMethodPermission({ GET: 'read' }), reportsRoutes);
+app.use('/api/reports/advanced', financeArea, requireMethodPermission({ GET: 'read', POST: 'read' }), advancedReportsRoutes);
+app.use('/api/recurring-templates', financeArea, requireMethodPermission({ GET: 'read', POST: 'write', PUT: 'write', PATCH: 'delete_sensitive', DELETE: 'delete_sensitive' }), recurringTemplatesRoutes);
 app.use('/api/users', authMiddleware, companyContextMiddleware, usersRoutes);
 app.use('/api/scaffolding', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read' }), scaffoldingRoutes);
 app.use('/api/settings', authMiddleware, companyContextMiddleware, requireMethodPermission({ GET: 'read' }), settingsRoutes);
-app.use('/api/import', authMiddleware, companyContextMiddleware, importExportRoutes);
-app.use('/api/export', authMiddleware, companyContextMiddleware, importExportRoutes);
+app.use('/api/import', financeArea, importExportRoutes);
+app.use('/api/export', financeArea, importExportRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error_code: 'NOT_FOUND' });

@@ -42,7 +42,7 @@ const LoginPage = ({ onLogin, brandLogoUrl }) => {
       writeCompanies(data.companies);
       setActiveCompanyId(data.default_company_id);
       onLogin(data.token);
-      navigate('/dashboard');
+      navigate('/', { replace: true });
     } catch (err) {
       if (current === generation.current) setError(getErrorMessage(t, err));
     } finally {

@@ -9,7 +9,7 @@ export const operatorNameSql = `COALESCE(o.display_name,
 const eligible = `FROM users u LEFT JOIN user_companies uc ON uc.user_id=u.id AND uc.company_id=$1
   LEFT JOIN rental_operators o ON o.company_id=$1 AND o.user_id=u.id
   WHERE u.is_active AND (
-    (uc.is_active AND uc.role IN ('operatore','editor','admin')) OR
+    (uc.is_active AND uc.access_scope <> 'finance' AND uc.role IN ('operatore','editor','admin')) OR
     (u.company_id=$1 AND u.role IN ('operatore','editor','admin')
       AND NOT EXISTS (SELECT 1 FROM user_companies m WHERE m.user_id=u.id))
     OR (u.is_super_admin AND u.id=$2))`;
@@ -18,10 +18,13 @@ export async function operators(db, company, user) {
   const { rows } = await db.query(`SELECT u.id, ${operatorNameSql} AS name,
     u.is_super_admin OR COALESCE(o.enabled,false) AS enabled,
     u.is_super_admin OR COALESCE(o.edit_contacts,false) AS edit_contacts,
+    COALESCE(uc.access_scope='real_estate',false) AS rentals_only,
+    (uc.access_scope='real_estate' AND COALESCE(o.view_statements,false)) IS TRUE AS view_statements,
     u.is_super_admin OR COALESCE(o.manage_contracts,false) AS manage_contracts, u.is_super_admin AS manager
     ${eligible} AND (u.id=$2 OR $3) ORDER BY name,u.id`, [company,user.user_id,!!user.is_super_admin]);
   const me = rows.find(o => o.id === Number(user.user_id));
   return { operator_id: Number(user.user_id), can_collect: !!me?.enabled,
+    can_view_statements: !!me?.view_statements,
     can_edit_contacts: !!me?.edit_contacts, can_manage_contracts: !!me?.manage_contracts, manage_cash: !!user.is_super_admin, operators: rows };
 }
 
@@ -30,20 +33,23 @@ export async function saveOperator(db, company, id, body, user) {
   const name = body?.name;
   if (typeof name !== 'string' || !name.trim() || name.length>100 || /[\x00-\x1f]/.test(name) ||
       typeof body.enabled !== 'boolean' ||
+      (body.view_statements !== undefined && typeof body.view_statements !== 'boolean') ||
       (body.edit_contacts !== undefined && typeof body.edit_contacts !== 'boolean') ||
       (body.manage_contracts !== undefined && typeof body.manage_contracts !== 'boolean')) fail('RENTAL_INVALID');
   const op = (await operators(db,company,user)).operators.find(o => o.id===id);
   if (!op) fail('NOT_FOUND',404);
+  if (body.view_statements && !op.rentals_only) fail('RENTAL_INVALID');
   const enabled = op.manager || body.enabled;
+  const view_statements = body.view_statements ?? op.view_statements;
   const edit_contacts = op.manager || (body.edit_contacts ?? op.edit_contacts);
   const manage_contracts = op.manager || (body.manage_contracts ?? op.manage_contracts);
-  await db.query(`INSERT INTO rental_operators(company_id,user_id,display_name,enabled,manage_contracts,edit_contacts) VALUES ($1,$2,$3,$4,$5,$6)
+  await db.query(`INSERT INTO rental_operators(company_id,user_id,display_name,enabled,manage_contracts,edit_contacts,view_statements) VALUES ($1,$2,$3,$4,$5,$6,$7)
     ON CONFLICT(company_id,user_id) DO UPDATE SET display_name=EXCLUDED.display_name, enabled=EXCLUDED.enabled,
-      manage_contracts=EXCLUDED.manage_contracts, edit_contacts=EXCLUDED.edit_contacts`,
-  [company,id,name.trim(),!op.manager && enabled,!op.manager && manage_contracts,!op.manager && edit_contacts]);
+      manage_contracts=EXCLUDED.manage_contracts, edit_contacts=EXCLUDED.edit_contacts,view_statements=EXCLUDED.view_statements`,
+  [company,id,name.trim(),!op.manager && enabled,!op.manager && manage_contracts,!op.manager && edit_contacts,view_statements]);
   return { entityType:'rental_operator', entityId:id, action:'rental.operator',
-    meta:{ before:{ name:op.name,enabled:op.enabled,manage_contracts:op.manage_contracts,edit_contacts:op.edit_contacts },
-      after:{ name:name.trim(),enabled,manage_contracts,edit_contacts } } };
+    meta:{ before:{ name:op.name,enabled:op.enabled,manage_contracts:op.manage_contracts,edit_contacts:op.edit_contacts,view_statements:op.view_statements },
+      after:{ name:name.trim(),enabled,manage_contracts,edit_contacts,view_statements } } };
 }
 
 // Single source of truth for receipts and future contract changes. Never trust a client total.
