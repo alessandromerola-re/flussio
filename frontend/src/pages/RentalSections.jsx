@@ -34,11 +34,19 @@ export default function RentalSections({ tab, manager, registry, label, switchTa
     observer.observe(list);
     for (const item of list.children) observer.observe(item);
     return () => observer.disconnect();
-  }, [tab, expanded, manager, registry.units.length, registry.parties.length]);
+  }, [tab, expanded, manager, registry.units.length, registry.parties.length,
+    registry.rentals_only, registry.can_view_statements, registry.can_manage_contracts]);
+
+  function visible(key) {
+    if (key==='overview') return manager;
+    if (registry.rentals_only && key==='statements') return registry.can_view_statements;
+    if (registry.rentals_only && key==='opening') return registry.can_manage_contracts;
+    return true;
+  }
 
   return <div className={'rent-navigation' + (expanded ? ' is-expanded' : '')}>
     <div className="rent-sections" id={id} role="group" aria-label={label('title')} ref={rail}>
-      {Object.keys(rentalPaths).filter(key => key !== 'overview' || manager).map(key =>
+      {Object.keys(rentalPaths).filter(visible).map(key =>
         <button key={key} type="button" aria-pressed={tab === key}
           onClick={() => { setExpanded(false); switchTab(key); }}>
           <AppIcon name={icons[key]} size={20} />

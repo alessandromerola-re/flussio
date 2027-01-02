@@ -2176,6 +2176,66 @@ it('grants contract management independently of cash collection',async()=>{
   expect(api.saveRentalOperator).toHaveBeenCalledWith(6,{name:'Leo Test',enabled:false,manage_contracts:true,edit_contacts:false});
 });
 
+const deskProfile={role:'operatore',access_scope:'real_estate'};
+const deskRegistry={...finance,directory_admin:false,manage_cash:false,rentals_only:true,
+  can_adjust_month:false,can_manage_contracts:false,can_view_statements:false};
+
+it('allows delegated rent collection without finance access and hides unassigned sections on a direct link',async()=>{
+  api.getRentals.mockResolvedValueOnce(deskRegistry);
+  render(<MemoryRouter initialEntries={['/real-estate/rentals/statements']}><RentalsPage/></MemoryRouter>,
+    {modules:deskProfile});
+  const nav=within(await screen.findByRole('group',{name:'Locazioni'}));
+  expect(nav.getByRole('button',{name:'Registro'}).getAttribute('aria-pressed')).toBe('true');
+  for (const name of ['Rendiconti','Situazione iniziale','Cruscotto']) expect(nav.queryByRole('button',{name})).toBeNull();
+  fireEvent.click(button('Registra incasso'));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(api.rentalCarryMovements).not.toHaveBeenCalled();
+});
+
+it('grants statement reading separately and without giving the desk collection or contract powers',async()=>{
+  api.getRentals.mockResolvedValueOnce({...finance,operators:[{id:6,name:'Leo Test',enabled:false,rentals_only:true}]});
+  api.saveRentalOperator.mockResolvedValueOnce(finance);
+  setup();
+  fireEvent.click(await screen.findByRole('button',{name:'Cassa'}));
+  fireEvent.click(screen.getByText(itLabels['rentals.manageOperators']));
+  fireEvent.click(screen.getByLabelText(itLabels['rentals.canViewStatements']));
+  fireEvent.click(button('Salva'));
+  expect(api.saveRentalOperator).toHaveBeenCalledWith(6,{
+    name:'Leo Test',enabled:false,manage_contracts:false,edit_contacts:false,view_statements:true,
+  });
+});
+
+it('opens periodic statements read-only, then drops the full statement snapshot on revocation',async()=>{
+  api.getRentals.mockResolvedValueOnce({...deskRegistry,can_view_statements:true,can_collect:false,
+    receipts:[slip],statement_payments:[],owner_due:[{receipt_id:slip.id,owner_id:1,cents:6000,
+      lines:[{month:'2024-06',share:'100',gross:6000,expense:0,cents:6000}]}]}).mockResolvedValueOnce(deskRegistry);
+  api.rentalPermissions.mockResolvedValueOnce(deskRegistry);
+  setup(deskProfile);
+  fireEvent.click(await screen.findByRole('button',{name:'Rendiconti'}));
+  expect(screen.getByRole('region',{name:'Rendiconto periodico'})).toBeTruthy();
+  expect(screen.getByText('Stampa rendiconto')).toBeTruthy();
+  expect(screen.queryByText('Versamenti ai proprietari')).toBeNull();
+  expect(screen.queryByText('Registra incasso')).toBeNull();
+  fireEvent.focus(window);
+  await waitFor(()=>expect(api.getRentals).toHaveBeenCalledTimes(2));
+  await screen.findByRole('button',{name:'Registro'});
+  expect(screen.queryByText('Stampa rendiconto')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Rendiconti'})).toBeNull();
+});
+
+it('keeps contractual paper openings separate from carryovers and the accounting directory',async()=>{
+  api.getRentals.mockResolvedValueOnce({...deskRegistry,can_manage_contracts:true});
+  setup(deskProfile);
+  fireEvent.click(await screen.findByRole('button',{name:'Situazione iniziale'}));
+  expect(screen.queryByText(itLabels['rentals.carryTitle'])).toBeNull();
+  fireEvent.click(button(/Contatti 2/));
+  expect(screen.queryByText(itLabels['rentals.companyList'])).toBeNull();
+  fireEvent.click(button(/Immobili 1/));
+  fireEvent.click(screen.getByText('Box 12'));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(document.querySelector('a[href^="/registry"]')).toBeNull();
+});
+
 it('revokes editing and collection on focus without a page reload',async()=>{
   api.getRentals.mockResolvedValueOnce({...finance,operator_id:9,manage_cash:false,can_manage_contracts:true,can_collect:true});
   api.rentalPermissions.mockResolvedValue({can_manage_contracts:false,can_collect:false});

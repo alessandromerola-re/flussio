@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation, useRoutes } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { render } from './helpers/moduleRender.jsx';
 import routes from '../src/routes.jsx';
+import { useCompanyCapabilities } from '../src/modules/CompanyCapabilities.jsx';
 import { api } from '../src/services/api.js';
 import labels from '../src/i18n/it.json';
 
@@ -12,7 +13,8 @@ vi.mock('../src/utils/permissions.js',()=>({can:()=>false,isRecurringEnabled:()=
 
 function Router() {
   const {pathname,search,hash}=useLocation();
-  const element=useRoutes(routes({token:'test'}));
+  const { profile } = useCompanyCapabilities();
+  const element=useRoutes(routes({token:'test', profile}));
   return <><output data-testid="url">{pathname}{search}{hash}</output>
     <React.Suspense fallback="Loading">{element}</React.Suspense></>;
 }

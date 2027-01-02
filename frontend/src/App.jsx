@@ -161,7 +161,8 @@ const App = () => {
     setActiveCompanyId(nextCompanyId);
     setRole(selectedCompany?.role || 'viewer');
     setActiveCompanyIdState(nextCompanyId);
-    navigate('/dashboard');
+    // Let the new company's verified profile choose the destination.
+    navigate('/');
   };
 
   const appRoutes = token && !modules.ready ? (
@@ -171,7 +172,7 @@ const App = () => {
   ) : (
     <Suspense fallback={<PageLoader />}>
       <Routes key={token ? modules.scope : 'public'}>
-        {routes({ setTokenState, token, moduleFeedback, onBrandingChanged: loadBrandingAssets, brandLogoUrl }).map((route) => (
+        {routes({ setTokenState, token, profile: modules.profile, moduleFeedback, onBrandingChanged: loadBrandingAssets, brandLogoUrl }).map((route) => (
           <Route key={route.path} path={route.path} element={route.element} />
         ))}
       </Routes>

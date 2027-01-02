@@ -235,7 +235,7 @@ export function UnitEditor({ item, registry, setRegistry, label, writable, saved
     <Editor {...{ writable, close, label }} title={editing ? item.name : label('newUnit')} save={submit}>
       {editing ? <div className="rent-wide rent-linked">
         <span>{[item.external_id, item.address].filter(Boolean).join(' · ')}</span>
-        <Link to={'/registry/properties/' + item.property_id}>{label('openProperty')} <AppIcon name="arrow-right" size={18} /></Link>
+        {!registry.rentals_only && <Link to={'/registry/properties/' + item.property_id}>{label('openProperty')} <AppIcon name="arrow-right" size={18} /></Link>}
       </div> : <>
         {available.length > 0 && <div className="rent-tabs rent-wide">
           <button type="button" aria-pressed={link} onClick={() => setLink(true)}>{label('existing')}</button>

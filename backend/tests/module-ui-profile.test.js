@@ -32,6 +32,7 @@ test.after(async () => { await new Promise(resolve => server.close(resolve)); aw
 
 test('current profile is coherent with registry version and legacy enabled modules', async () => {
   const result = await request({ header: false }); assert.equal(result.status, 200);
+  assert.equal(result.body.access_scope, 'all');
   assert.equal(result.body.company_id, company); assert.equal(result.body.version, '1');
   assert.equal(result.body.enforcement_ready, true); assert.equal(result.body.role, 'admin');
   for (const cap of ['finance', 'general_reports', 'recurring', 'jobs', 'job_links', 'properties', 'property_reports']) {
@@ -39,6 +40,57 @@ test('current profile is coherent with registry version and legacy enabled modul
   }
   const snapshot = await readCompanyModules(company); assert.deepEqual(result.body.modules, snapshot.modules);
   for (const module of snapshot.modules.filter(row => !row.available)) assert.equal(module.state, 'disabled');
+});
+
+test('one session can collect only through rentals in A and use only finance in B', async () => {
+  await query("UPDATE user_companies SET role='editor', access_scope='real_estate' WHERE user_id=$1", [admin]);
+  await query("INSERT INTO user_companies(user_id,company_id,role,access_scope) VALUES ($1,$2,'operatore','finance')", [admin, other]);
+  const token = jwt.sign({ user_id: admin, default_company_id: company, access_scope: 'all' }, process.env.JWT_SECRET);
+  const call = (path, target = company, method = 'GET') => fetch(base + '/api/' + path, { method,
+    headers: { Authorization: 'Bearer ' + token, 'X-Company-Id': String(target) } });
+  const denied = async (path, target, method) => {
+    const r = await call(path, target, method);
+    assert.equal(r.status, 403, path);
+    assert.equal((await r.json()).error_code, 'ACCESS_SCOPE_DENIED', path);
+  };
+  const a = await (await call('modules/current')).json();
+  assert.equal(a.access_scope, 'real_estate');
+  for (const name of ['finance', 'jobs', 'property_reports', 'recurring', 'general_reports']) {
+    assert.ok(Object.values(a.capabilities[name]).every(value => value === false), name);
+  }
+  assert.equal(a.capabilities.rental_operations.write, true);
+  assert.equal((await call('rentals')).status, 200);
+  for (const path of ['accounts', 'categories', 'jobs', 'properties', 'contacts', 'transactions', 'transactions/export',
+    'dashboard/summary', 'reports', 'reports/advanced', 'recurring-templates', 'export/transactions', 'attachments/1']) {
+    await denied(path, company);
+  }
+  for (const path of ['transactions', 'settings/movements/import-csv', 'import/transactions', 'attachments', 'dashboard/pie']) {
+    await denied(path, company, 'POST');
+  }
+  const b = await (await call('modules/current', other)).json();
+  assert.equal(b.access_scope, 'finance');
+  assert.equal(b.capabilities.finance.write, true);
+  assert.equal(b.capabilities.rental_operations.read, false);
+  assert.equal((await call('accounts', other)).status, 200);
+  for (const path of ['rentals', 'rentals/permissions', 'rentals/directory']) await denied(path, other);
+  await denied('rentals/receipts', other, 'POST');
+
+  // An existing session must lose access on the very next request.
+  await query("UPDATE user_companies SET access_scope='finance' WHERE company_id=$1", [company]);
+  await denied('rentals', company);
+  assert.equal((await call('accounts')).status, 200);
+});
+
+test('rental scope never upgrades a viewer, a read-only module or a disabled module', async () => {
+  await query("UPDATE user_companies SET role='viewer', access_scope='real_estate' WHERE user_id=$1", [admin]);
+  const operations = async () => (await request()).body.capabilities.rental_operations;
+  assert.deepEqual(await operations(), { read: true, write: false });
+  await plan([{ module: 'real_estate', state: 'read_only' }]);
+  await query("UPDATE user_companies SET role='operatore' WHERE user_id=$1", [admin]);
+  assert.deepEqual(await operations(), { read: true, write: false });
+  await plan([{ module: 'real_estate', state: 'disabled' }]);
+  assert.deepEqual(await operations(), { read: false, write: false });
+  assert.equal((await request()).body.capabilities.finance.read, false);
 });
 test('disabled and read-only capabilities are computed server-side without a superadmin bypass', async () => {
   await plan([{ module: 'jobs', state: 'read_only' }, { module: 'real_estate', state: 'disabled' }]);

@@ -70,10 +70,12 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy, o
 export default function RentalsPage({brandLogoUrl}) {
   const { t } = useTranslation();
   const label = key => t('rentals.' + key);
-  const { can } = useCompanyCapabilities();
+  const { can,access_scope } = useCompanyCapabilities();
   const writable = can('properties', 'write');
-  const canPost = writable && can('finance','write') && can('property_links','write');
   const [raw, setRegistry] = useState(null);
+  const rentalsOnly = access_scope==='real_estate' || raw?.rentals_only;
+  const canPost = writable && (rentalsOnly ? can('rental_operations','write')
+    : can('finance','write') && can('property_links','write'));
   // Cash, transfers and settlements share a single source picker. Paper months
   // and numbered receipts always exclude carry-overs.
   const registry = useMemo(()=>raw?.opening_funds?.length
@@ -84,7 +86,12 @@ export default function RentalsPage({brandLogoUrl}) {
   const {pathname,search:queryString} = useLocation();
   const manager = registry?.can_adjust_month && registry.manage_cash && Array.isArray(registry.owner_due);
   const section = rentalSection(pathname) || 'register';
-  const tab = section==='home' || section==='overview' ? (manager?'overview':'register') : section;
+  const restricted = rentalsOnly && ((section==='statements' && !registry?.can_view_statements)
+    || (section==='opening' && !registry?.can_manage_contracts));
+  const tab = restricted ? 'register' : section==='home' || section==='overview' ? (manager?'overview':'register') : section;
+  useEffect(()=>{
+    if (registry && restricted) navigate(rentalPaths.register,{replace:true});
+  },[registry,restricted,navigate]);
   const [year, setYear] = useState(null);
   const [park,setPark] = useState('');
   const [building,setBuilding] = useState('');
@@ -204,7 +211,9 @@ export default function RentalsPage({brandLogoUrl}) {
       checking=true;
       try {
         const next=await api.rentalPermissions();
-        if (stopped || (next.can_collect===raw.can_collect &&
+        if (stopped || (Boolean(next.rentals_only)===Boolean(raw.rentals_only) &&
+            Boolean(next.can_view_statements)===Boolean(raw.can_view_statements) &&
+            next.can_collect===raw.can_collect &&
             next.can_manage_contracts===raw.can_manage_contracts &&
             next.can_edit_contacts===raw.can_edit_contacts && next.directory_admin===raw.directory_admin)) return;
         setPayment(null);
@@ -212,6 +221,12 @@ export default function RentalsPage({brandLogoUrl}) {
         setPersonId(null);
         setContractEditor(null);
         setOutflow(null);
+        if (raw.rentals_only || next.rentals_only) {
+          // A change can also revoke access to data already in the snapshot.
+          setSource(null);
+          refreshConflict('permissionsChanged');
+          return;
+        }
         setRegistry(current=>current && {...current,can_collect:next.can_collect,
           can_manage_contracts:next.can_manage_contracts,can_edit_contacts:next.can_edit_contacts,directory_admin:next.directory_admin});
         setMessage('permissionsChanged');
@@ -319,7 +334,9 @@ export default function RentalsPage({brandLogoUrl}) {
               <AppIcon name={{forecast:'chart-line-up', ownerPayouts:'hand-coins', arrearsReport:'warning', periodicReport:'reports'}[key]} size={18} />
               {label(key)}</button>)}
         </div>}
-        {tab==='overview' && manager ? <RentalDashboard {...{registry,positions,label,openContract,inspect}}
+        {tab==='statements' && rentalsOnly && registry.can_view_statements ?
+          <PeriodicReports registry={{...registry,outflows:registry.statement_payments}} {...{label,owner,setOwner}} open={setReceipt}/> :
+        tab==='overview' && manager ? <RentalDashboard {...{registry,positions,label,openContract,inspect}}
           navigate={switchTab} openUnit={show} openReceipt={setReceipt}
           refresh={()=>{setRegistry(null);setMessage('');setAttempt(n=>n+1);}} /> :
         tab==='opening' ? <RentalOpening canPost={canPost} initial={shortcut} {...{registry,label,writable,positions,search,setSearch,setRegistry}} openReceipt={setReceipt} /> :
@@ -330,7 +347,7 @@ export default function RentalsPage({brandLogoUrl}) {
         financial ? <RentalReceipts key={tab+shortcut} heldOnly={shortcut==='heldDeposits'} {...{ registry,label,tab,inspect,shortcut,collect,cashSync }} writable={canPost} open={setReceipt}
           spend={()=>setOutflow({kind:'expense'})}
           saved={(data,msg='operatorSaved')=>{setRegistry(data);setMessage(msg);}} /> : showList ? <div className="rent-panel">
-          {can('finance') && <DirectoryScope {...{ isUnits, label }} rentals />}
+          {!rentalsOnly && can('finance') && <DirectoryScope {...{ isUnits, label }} rentals />}
           <div className="rent-tools">
             <input type="search" value={search} aria-label={label('search')} placeholder={label(isUnits ? 'searchUnits' : 'searchParties')}
               onChange={event => setSearch(event.target.value)} />

@@ -11,15 +11,56 @@ import { handover } from '../services/rentalHandovers.js';
 import { collect, operators, operatorNameSql, saveOperator } from '../services/rentalReceipts.js';
 import { carryMovements, saveCarry } from '../services/rentalCarryovers.js';
 import { saveOpening } from '../services/rentalOpenings.js';
-import { canAdjust, saveContract } from '../services/rentalContracts.js';
+import { adjustmentUserId, canAdjust, saveContract } from '../services/rentalContracts.js';
+import { sendError } from '../utils/httpErrors.js';
 
 const router = express.Router();
 const capabilities = ['properties'];
 const isAdmin = req => ['admin','super_admin'].includes(req.companyRole);
+const rentalsOnly = req => req.accessScope === 'real_estate';
+
+// No finance directory, reconciliation, or matching of existing movements.
+router.use(['/directory','/carryovers'], (req,res,next) => rentalsOnly(req)
+  ? sendError(res,403,'RENTAL_RESTRICTED','Rental access only.') : next());
+
+async function grants(db,req) {
+  const permissions = await operators(db,req.companyId,req.user);
+  const holder = rentalsOnly(req) && permissions.can_view_statements
+    ? await adjustmentUserId(db) : null;
+  return { permissions:{...permissions,can_view_statements:holder!=null}, holder };
+}
+
+function rentalProjection(state) {
+  state.rentals_only=true;
+  state.available=[];
+  state.carryovers=[];
+  if (!state.can_collect) state.payment_accounts=[];
+  for (const party of state.parties) delete party.contact_id;
+  for (const receipt of state.receipts) {
+    delete receipt.movement_id;
+    delete receipt.snapshot.contact_id;
+    delete receipt.snapshot.distribution;
+    delete receipt.snapshot.expense_note;
+    delete receipt.snapshot.paper;
+    if (!state.can_view_statements && (receipt.method!=='cash' || receipt.holder_id!==state.operator_id)) {
+      delete receipt.expenses;
+      delete receipt.settled;
+      if (receipt.kind!=='deposit') delete receipt.balance_cents;
+    }
+  }
+  // A former manager's payout history is not part of personal expense history.
+  state.outflows=state.outflows.filter(f=>f.kind==='expense');
+  for (const outflow of state.outflows) delete outflow.movement_id;
+  // Keep the unit's title history for accurate month/owner filtering of rent.
+  // The actual settlements, distribution amounts and expenses remain private.
+  if (!state.can_view_statements) delete state.owner_due;
+}
 
 // A single consistent snapshot for the company. Never infer ownership from
 // properties.contact_id, which may instead identify a tenant or caretaker.
-async function registry(db, company, user, internal=false, admin=false) {
+async function registry(db, req, internal=false) {
+  const {companyId:company,user}=req;
+  const admin=isAdmin(req);
   const canAdjustMonth = await canAdjust(db, user);
   const review = !internal && canAdjustMonth && !!user.is_super_admin;
   const result = await db.query(`
@@ -130,11 +171,14 @@ async function registry(db, company, user, internal=false, admin=false) {
           AND NOT EXISTS (SELECT 1 FROM rental_units u WHERE u.company_id=$1 AND u.property_id=p.id)
         ), '[]'::jsonb) AS available
   `, [company,user.user_id,!!user.is_super_admin,review]);
-  const state=financialView({ ...result.rows[0], ...await operators(db,company,user), can_adjust_month: canAdjustMonth });
+  const {permissions,holder}=await grants(db,req);
+  const state=financialView({ ...result.rows[0], ...permissions, can_adjust_month: canAdjustMonth },
+    internal ? null : holder);
   if (!review) delete state.rental_postings;
   if (internal) return state;
   state.directory_admin=admin;
-  if (admin || state.can_manage_contracts) state.directory_choices=await directoryChoices(db,company);
+  if (rentalsOnly(req)) rentalProjection(state);
+  else if (admin || state.can_manage_contracts) state.directory_choices=await directoryChoices(db,company);
   if (!admin) {
     for (const party of state.parties) {
       delete party.tax_id;
@@ -182,15 +226,16 @@ router.get('/directory', requireModuleRead(capabilities), async (req, res) => {
 router.get('/permissions', requireModuleRead(capabilities), async (req,res)=>{
   try {
     res.set('Cache-Control','no-store');
-    const {can_collect,can_manage_contracts,can_edit_contacts} = await operators({query},req.companyId,req.user);
-    return res.json({can_collect,can_manage_contracts,can_edit_contacts,directory_admin:isAdmin(req)});
+    const {permissions:{can_collect,can_manage_contracts,can_edit_contacts,can_view_statements}}=await grants({query},req);
+    return res.json({can_collect,can_manage_contracts,can_edit_contacts,directory_admin:isAdmin(req),
+      ...(rentalsOnly(req) ? {rentals_only:true,can_view_statements} : {})});
   } catch (error) { return sendModuleError(res,error); }
 });
 
 router.get('/', requireModuleRead(capabilities), async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    return res.json(await registry({ query }, req.companyId, req.user,false,isAdmin(req)));
+    return res.json(await registry({ query },req));
   } catch (error) { return sendModuleError(res, error); }
 });
 
@@ -216,13 +261,14 @@ function save(work) {
   return moduleWriteRoute(work===saveParty ? [...capabilities,'finance'] : capabilities, async (req, db) => {
     try {
       const company = req.companyId;
+      if (rentalsOnly(req) && work===saveParty && req.body?.directory!=null) fail('RENTAL_RESTRICTED',403);
       const id = req.params.id === undefined ? null : identifier(req.params.id);
       const event = await work(db, company, id, req.body, req.user, isAdmin(req));
       await writeAuditLog({
         client: db, companyId: company, userId: req.user.user_id,
         action: id ? 'rental.update' : 'rental.create', ...event,
       });
-      return { status: id ? 200 : 201, body: { saved_id: event.entityId, ...await registry(db, company, req.user,false,isAdmin(req)) } };
+      return { status: id ? 200 : 201, body: { saved_id: event.entityId, ...await registry(db,req) } };
     } catch (error) {
       if (error.code === '23505' && conflicts[error.constraint]) fail(conflicts[error.constraint], 409);
       throw error;
@@ -380,27 +426,29 @@ router.post('/contracts', save(async (db,company,id,body,user)=>{
 router.put('/contracts/:id', save(saveContract));
 router.put('/operators/:id', save(saveOperator));
 router.post('/contracts/:id/opening', moduleWriteRoute(capabilities, async (req, db) => {
+  if (rentalsOnly(req) && !(await operators(db,req.companyId,req.user)).can_manage_contracts) fail('RENTAL_RESTRICTED',403);
   const result = await saveOpening(db,req.companyId,identifier(req.params.id),req.body,req.user);
-  return {body:{...result,...await registry(db,req.companyId,req.user,false,isAdmin(req))}};
+  return {body:{...result,...await registry(db,req)}};
 },'write',true));
 router.post('/receipts', moduleWriteRoute(['properties','property_links','finance'], async (req, db) => {
   const receipt = await collect(db,req.companyId,req.user,req.body);
-  return { status:receipt.replay ? 200 : 201, body:{ receipt_id:receipt.id, ...await registry(db,req.companyId,req.user,false,isAdmin(req)) } };
+  return { status:receipt.replay ? 200 : 201, body:{ receipt_id:receipt.id, ...await registry(db,req) } };
 }, 'write', true));
 router.post('/carryovers', moduleWriteRoute(['properties','property_links','finance'], async (req,db) => {
-  const snapshot=await registry(db,req.companyId,req.user,true);
+  const snapshot=await registry(db,req,true);
   const saved=await saveCarry(db,req.companyId,req.user,req.body,snapshot);
-  return {body:{...saved,...await registry(db,req.companyId,req.user,false,isAdmin(req))}};
+  return {body:{...saved,...await registry(db,req)}};
 },'write',true));
 router.post('/outflows', moduleWriteRoute(['properties','property_links','finance'], async (req, db) => {
-  const snapshot = await registry(db,req.companyId,req.user,true);
+  if (rentalsOnly(req) && req.body?.kind!=='expense') fail('RENTAL_RESTRICTED',403);
+  const snapshot = await registry(db,req,true);
   const op = await disburse(db,req.companyId,req.body,snapshot);
-  return { status:op.replay ? 200 : 201, body:{ outflow_id:op.id, ...await registry(db,req.companyId,req.user,false,isAdmin(req)) } };
+  return { status:op.replay ? 200 : 201, body:{ outflow_id:op.id, ...await registry(db,req) } };
 },'write',true));
 const changeCustody = moduleWriteRoute(['properties','finance'], async (req,db) => {
   const id = req.params.id === undefined ? null : identifier(req.params.id);
   await handover(db,req.companyId,req.user,id,req.body);
-  return {status:id ? 200 : 201,body:await registry(db,req.companyId,req.user,false,isAdmin(req))};
+  return {status:id ? 200 : 201,body:await registry(db,req)};
 },'write',true);
 router.post('/handovers',changeCustody);
 router.put('/handovers/:id',changeCustody);

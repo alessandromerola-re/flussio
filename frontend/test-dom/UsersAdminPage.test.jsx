@@ -36,6 +36,71 @@ it('does not offer a second access when only one company exists', async () => {
   render(<UsersAdminPage />); await screen.findByText(user.email); fireEvent.click(screen.getByText('buttons.new'));
   expect(screen.queryByText('pages.users.addCompanyAccess')).toBeNull();
 });
+it('assigns independent areas for each company without changing the selected roles', async () => {
+  api.getCompanies.mockResolvedValue([{ id: 1, name: 'One' }, { id: 2, name: 'Two' }]);
+  render(<UsersAdminPage />);
+  await screen.findByText(user.email);
+  fireEvent.click(screen.getByText('buttons.new'));
+  const form = within(screen.getByRole('dialog'));
+  fireEvent.change(form.getByLabelText('forms.email'), { target: { value: 'areas@example.test' } });
+  fireEvent.change(form.getByLabelText('forms.password'), { target: { value: 'fixture' } });
+  fireEvent.click(form.getByText('pages.users.addCompanyAccess'));
+  const first = form.getByLabelText('pages.users.scope.label 1');
+  const second = form.getByLabelText('pages.users.scope.label 2');
+  expect(first.value).toBe('all');
+  fireEvent.change(first, { target: { value: 'real_estate' } });
+  fireEvent.change(form.getByLabelText('forms.role 1'), { target: { value: 'operatore' } });
+  fireEvent.change(second, { target: { value: 'finance' } });
+  fireEvent.submit(first.form);
+  await waitFor(() => expect(api.createUser).toHaveBeenCalledWith(expect.objectContaining({
+    memberships: [
+      { company_id: 1, role: 'operatore', is_active: true, access_scope: 'real_estate' },
+      { company_id: 2, role: 'viewer', is_active: true, access_scope: 'finance' },
+    ],
+  })));
+});
+it('displays the current area and sends an explicit change back to all areas', async () => {
+  getIsSuperAdmin.mockReturnValue(false);
+  localStorage.setItem('flussio_companies', JSON.stringify([{ id: 1, name: 'One' }]));
+  api.getUsers.mockResolvedValue([{ ...user, access_scope: 'real_estate' }]);
+  api.getUser.mockResolvedValue({ ...user, memberships: [
+    { company_id: 1, role: 'viewer', is_active: true, access_scope: 'real_estate' },
+  ] });
+  render(<UsersAdminPage />);
+  await screen.findByText('pages.users.scope.real_estate');
+  fireEvent.click(screen.getByText('buttons.edit'));
+  const scope = await screen.findByLabelText('pages.users.scope.label 1');
+  expect(scope.value).toBe('real_estate');
+  fireEvent.change(scope, { target: { value: 'all' } });
+  fireEvent.submit(scope.form);
+  await waitFor(() => expect(api.updateUser).toHaveBeenCalledWith(2, {
+    memberships: [{ company_id: 1, role: 'viewer', is_active: true, access_scope: 'all' }],
+  }));
+});
+it('locks all areas for admins while preserving the previous choice if the role is restored', async () => {
+  render(<UsersAdminPage />);
+  await screen.findByText(user.email);
+  fireEvent.click(screen.getByText('buttons.new'));
+  const role = screen.getByLabelText('forms.role 1');
+  const scope = screen.getByLabelText('pages.users.scope.label 1');
+  fireEvent.change(scope, { target: { value: 'finance' } });
+  fireEvent.change(role, { target: { value: 'admin' } });
+  expect(scope.disabled).toBe(true);
+  expect(scope.value).toBe('all');
+  fireEvent.change(role, { target: { value: 'viewer' } });
+  expect(scope.disabled).toBe(false);
+  expect(scope.value).toBe('finance');
+});
+it('locks all areas for a super administrator independently of the company role', async () => {
+  api.getUser.mockResolvedValue({ ...user, is_super_admin: true, memberships: [
+    { company_id: 1, role: 'viewer', is_active: true },
+  ] });
+  render(<UsersAdminPage />);
+  fireEvent.click(await screen.findByText('buttons.edit'));
+  const scope = await screen.findByLabelText('pages.users.scope.label 1');
+  expect(scope.disabled).toBe(true);
+  expect(scope.value).toBe('all');
+});
 it('requires confirmation before disabling company access', async () => {
   window.confirm.mockReturnValue(false);
   render(<UsersAdminPage />); await screen.findByText(user.email); fireEvent.click(screen.getByText('buttons.deactivate'));

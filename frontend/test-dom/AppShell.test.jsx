@@ -1,7 +1,7 @@
 import { moduleProfile } from './helpers/moduleRender.jsx';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Navigate, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App.jsx';
 import ModulesPage from '../src/pages/ModulesPage.jsx';
@@ -15,6 +15,7 @@ import itLabels from '../src/i18n/it.json';
 
 vi.mock('../src/routes.jsx', () => ({
   default: ({ token, moduleFeedback }) => [
+    { path: '/', element: <Navigate to="/dashboard" replace /> },
     { path: '/modules', element: <ModulesPage moduleFeedback={moduleFeedback} /> },
     { path: '/dashboard', element: token ? <div>Dashboard content<input aria-label="Page draft" defaultValue="" /></div> : <div>Login content</div> },
     { path: '/settings', element: <SettingsAdminPage /> },

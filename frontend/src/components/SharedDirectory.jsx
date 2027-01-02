@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useCompanyCapabilities } from '../modules/CompanyCapabilities.jsx';
 import { rentalPaths } from '../utils/rentalPaths.js';
 import { monthLabel } from '../utils/rentalReceipts.js';
 import { partyName, unitLocation } from '../utils/directory.js';
@@ -8,6 +9,8 @@ import '../styles/rentals.css';
 import '../styles/sharedDirectory.css';
 
 export function DirectoryScope({ isUnits, rentals = false, label }) {
+  const { access_scope } = useCompanyCapabilities();
+  if (access_scope !== 'all') return null;
   const section = isUnits ? 'properties' : 'contacts';
   const unitOrParty = isUnits ? 'units' : 'parties';
   return <nav className="directory-scope" aria-label={label('directoryScope')}>

@@ -101,7 +101,7 @@ function OperationCopy({entry,registry,label,open}) {
     <h2>{label('op_'+entry.kind)}</h2>
     <div className="lease-title">
       <strong>{entry.owner_name || first.snapshot.tenant}</strong>
-      <span>{entry.code} · {first.snapshot.account} · {label('movement')} #{entry.movement_id}</span>
+      <span>{entry.code} · {first.snapshot.account}{entry.movement_id && <> · {label('movement')} #{entry.movement_id}</>}</span>
     </div>
     {entry.items.map(item=>{
       const r=byId.get(item.receipt_id);
@@ -154,7 +154,7 @@ export function Operations({rows,label,inspect,expanded=false}) {
     <summary>{label('outHistory')} · {rows.length}</summary>
     {rows.map(f=><button type="button" key={f.id} className="payment-option" onClick={()=>inspect(f)}>
       <strong>{label('op_'+f.kind)} · {euro(f.cents)} {f.owner_name && ' · '+f.owner_name}</strong>
-      <small>{dayLabel(f.issued_on)} · {f.reason || f.code} · {f.till && label('cashHolder')+' '+f.tillName+' · '}{label('operator')} {f.actor_name} · {label('movement')} #{f.movement_id}</small>
+      <small>{dayLabel(f.issued_on)} · {f.reason || f.code} · {f.till && label('cashHolder')+' '+f.tillName+' · '}{label('operator')} {f.actor_name}{f.movement_id && <> · {label('movement')} #{f.movement_id}</>}</small>
     </button>)}
   </details>;
 }

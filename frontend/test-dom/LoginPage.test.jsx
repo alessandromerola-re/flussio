@@ -10,7 +10,7 @@ vi.mock('../src/services/api.js', () => ({ api: { login: vi.fn(), resetPassword:
 const onLogin = vi.fn();
 const setup = () => render(<MemoryRouter initialEntries={['/login']}><Routes>
   <Route path="/login" element={<LoginPage onLogin={onLogin} />} />
-  <Route path="/dashboard" element={<p>Dashboard destination</p>} />
+  <Route path="/" element={<p>Company entry</p>} />
 </Routes></MemoryRouter>);
 const fill = () => {
   fireEvent.change(screen.getByLabelText('forms.email'), { target: { value: 'test@example.test' } });
@@ -36,7 +36,7 @@ it('submits once, preserves remember mode and navigates on success', async () =>
   expect(api.login).toHaveBeenCalledWith({ email: 'test@example.test', password: 'fixture-only-password', remember: false });
   expect(screen.getByLabelText('forms.email').disabled).toBe(true);
   await act(async () => { resolve({ token: 'fixture-session', role: 'admin', default_company_id: 1, companies: [] }); });
-  await screen.findByText('Dashboard destination');
+  await screen.findByText('Company entry');
   expect(setToken).toHaveBeenCalledWith('fixture-session', 'admin', false);
   expect(setActiveCompanyId).toHaveBeenCalledWith(1);
   expect(onLogin).toHaveBeenCalledTimes(1);
@@ -55,8 +55,8 @@ it('does not apply a late login response after leaving the page', async () => {
   await act(async () => { resolve({ token: 'fixture-session', role: 'admin' }); });
   expect(setToken).not.toHaveBeenCalled(); expect(onLogin).not.toHaveBeenCalled();
 });
-it.each([['fixture-session', '/dashboard'], [null, '/login']])('redirects retired roadmap links with token %s', async (token, destination) => {
-  const entry = routes({ token, setTokenState: vi.fn() }).find((route) => route.path === '/roadmap');
+it.each([['fixture-session', '/dashboard', 'all'], ['fixture-session', '/real-estate/rentals/register', 'real_estate'], [null, '/login', 'all']])('redirects retired roadmap links to the permitted home', async (token, destination, access_scope) => {
+  const entry = routes({ token, profile: { access_scope, role: 'operatore' }, setTokenState: vi.fn() }).find((route) => route.path === '/roadmap');
   render(<MemoryRouter initialEntries={['/roadmap']}><Routes>
     <Route path="/roadmap" element={entry.element} />
     <Route path={destination} element={<p>Expected destination</p>} />

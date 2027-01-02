@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, getToken, getActiveCompanyId, getContextRevision, setRole, setActiveCompanyId } from '../services/api.js';
-import { capabilityView } from './capabilities.js';
+import { allowsFinance, allowsRentals, capabilityView } from './capabilities.js';
 
 const denied = capabilityView(null);
 export const CompanyCapabilitiesContext = createContext({ ...denied, loading: true, error: null, refresh: () => {} });
@@ -20,9 +20,15 @@ export function CompanyCapabilitiesProvider({ children }) {
   }, []);
   useEffect(() => {
     const refresh = () => { if (getToken() && document.visibilityState !== 'hidden') setRefreshCount(value => value + 1); };
+    const timer = window.setInterval(refresh, 60_000);
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh);
     window.addEventListener('flussio-module-access-denied', refresh);
-    return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('flussio-module-access-denied', refresh); };
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('flussio-module-access-denied', refresh);
+    };
   }, []);
   useEffect(() => {
     const generation = ++requestId.current;
@@ -32,6 +38,7 @@ export function CompanyCapabilitiesProvider({ children }) {
     api.getCurrentCapabilities().then(next => {
       if (!current || generation !== requestId.current || context.revision !== getContextRevision()) return;
       if (!next || typeof next.version !== 'string' || !/^(0|[1-9]\d*)$/.test(next.version) || !Array.isArray(next.modules) || !next.capabilities || !next.role) throw new Error('Invalid company capabilities');
+      if (!allowsFinance(next.access_scope) && !allowsRentals(next.access_scope)) throw new Error('Invalid access scope');
       if (next.company_id && !getActiveCompanyId()) { setActiveCompanyId(next.company_id); return; }
       if (!next || String(next.company_id) !== String(getActiveCompanyId()) || !next.capabilities || !next.role) throw new Error('Invalid company capabilities');
       setRole(next.role);

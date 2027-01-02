@@ -14,7 +14,10 @@ import StudioCard from '../components/studio/StudioCard.jsx';
 import PageLoader from '../components/PageLoader.jsx';
 import '../styles/studio-users.css';
 
-const emptyMembership = { company_id: '', role: 'viewer', is_active: true };
+const scopes = ['all', 'finance', 'real_estate'];
+const unrestricted = (membership, user) => user.is_super_admin || membership.role === 'admin';
+const areaOf = (membership, user = membership) => unrestricted(membership, user) ? 'all' : membership.access_scope ?? 'all';
+const emptyMembership = { company_id: '', role: 'viewer', is_active: true, access_scope: 'all' };
 const initialForm = { id: null, email: '', password: '', is_active: true, memberships: [emptyMembership] };
 
 const UsersAdminPage = () => {
@@ -100,11 +103,18 @@ const UsersAdminPage = () => {
 
   const toPayloadMemberships = () => form.memberships
     .filter((membership) => membership.company_id)
-    .map((membership) => ({
-      company_id: Number(membership.company_id),
-      role: membership.role,
-      is_active: membership.is_active,
-    }));
+    .map((membership) => {
+      const companyId = Number(membership.company_id);
+      const original = form.id && originalAccess.current.find(old => Number(old.company_id) === companyId);
+      const scope = areaOf(membership, form);
+      // Saving unrelated edits must not reset a restriction changed in another session.
+      return {
+        company_id: companyId,
+        role: membership.role,
+        is_active: membership.is_active,
+        ...(scope !== (original?.access_scope ?? 'all') ? { access_scope: scope } : {}),
+      };
+    });
 
   const openCreate = () => {
     if (busy || loading || error) return;
@@ -124,6 +134,7 @@ const UsersAdminPage = () => {
       const memberships = (detail.memberships || []).map((membership) => ({
         company_id: String(membership.company_id),
         role: membership.role,
+        access_scope: areaOf(membership, detail),
         is_active: membership.is_active !== false,
       }));
 
@@ -131,6 +142,7 @@ const UsersAdminPage = () => {
       originalAccess.current = memberships;
       setForm({
         id: detail.id,
+        is_super_admin: detail.is_super_admin === true,
         email: detail.email,
         password: '',
         is_active: detail.is_active !== false,
@@ -218,7 +230,7 @@ const UsersAdminPage = () => {
     if (access === 'enabled' && !user.membership_active) return false;
     if (access === 'disabled' && user.membership_active) return false;
     if (access === 'global' && user.is_active !== false) return false;
-    return !needle || [user.email, t('adminUx.roles.' + user.role)].some(value =>
+    return !needle || [user.email, t('adminUx.roles.' + user.role), t('pages.users.scope.' + areaOf(user))].some(value =>
       value?.toLocaleLowerCase().includes(needle));
   });
   const clearFilters = () => { setQuery(''); setAccess(''); };
@@ -282,6 +294,9 @@ const UsersAdminPage = () => {
               <div className="access-identity"><AppIcon name="user-circle" size={30} /><strong>{user.email}</strong></div>
               <div className="access-role">
                 <strong>{t('adminUx.roles.' + user.role)}</strong>
+                <StudioBadge tone={areaOf(user) === 'all' ? 'neutral' : 'brand'}>
+                  {t('pages.users.scope.' + areaOf(user))}
+                </StudioBadge>
                 <small>{t('adminUx.roleHints.' + user.role)}</small>
               </div>
               <div className="access-status">
@@ -362,6 +377,13 @@ const UsersAdminPage = () => {
                     <option key={role} value={role}>{t('adminUx.roles.' + role)}</option>)}
                 </StudioField>
               </div>
+              <StudioField as="select" label={t('pages.users.scope.label')}
+                aria-label={t('pages.users.scope.label') + ' ' + (index + 1)}
+                value={areaOf(membership, form)} disabled={unrestricted(membership, form)}
+                hint={t(unrestricted(membership, form) ? 'pages.users.scope.adminHint' : 'pages.users.scope.hint')}
+                onChange={event => setMembershipAt(index, 'access_scope', event.target.value)}>
+                {scopes.map(scope => <option key={scope} value={scope}>{t('pages.users.scope.' + scope)}</option>)}
+              </StudioField>
               <div className="access-options">
                 <label className="access-toggle">
                   <input type="checkbox" checked={membership.is_active}

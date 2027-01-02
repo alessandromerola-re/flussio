@@ -24,14 +24,22 @@ router.get('/current', companyContextMiddleware, requirePermission('read'), asyn
     const snapshot = await readCompanyModules(req.companyId);
     const states = Object.fromEntries(snapshot.modules.map(module => [module.code, module.state]));
     const role = getRole(req);
+    const rentalsOnly = req.accessScope === 'real_estate';
     const capabilities = Object.fromEntries(MODULE_CATALOG.flatMap(module =>
       module.capabilities.map(capability => [capability, Object.fromEntries(
         Object.entries(capabilityActions).map(([key, [action, permission]]) => [key,
           modulePolicy.evaluate({ states, capabilities: [capability], action,
-            permissionGranted: canRole(role, permission) }).allowed]),
+            permissionGranted: canRole(role, permission) && (!rentalsOnly ||
+              (['properties', 'property_links'].includes(capability) && ['read', 'write'].includes(key))) }).allowed]),
       )]),
     ));
-    return res.json({ ...snapshot, role, capabilities });
+    // Posting a receipt uses the ledger internally, without granting finance access.
+    // Individual rental delegations are verified again in the domain services.
+    capabilities.rental_operations = {
+      read: req.accessScope !== 'finance' && capabilities.properties.read,
+      write: req.accessScope !== 'finance' && capabilities.properties.write && capabilities.property_links.write,
+    };
+    return res.json({ ...snapshot, role, access_scope: req.accessScope, capabilities });
   } catch (error) {
     return sendModuleError(res, error);
   }
