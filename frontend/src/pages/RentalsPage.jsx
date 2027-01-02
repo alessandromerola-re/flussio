@@ -67,7 +67,7 @@ function RentalList({ registry, isUnits, search, filter, open, label, vacancy, o
   </div>;
 }
 
-export default function RentalsPage({brandLogoUrl}) {
+export default function RentalsPage() {
   const { t } = useTranslation();
   const label = key => t('rentals.' + key);
   const { can,access_scope } = useCompanyCapabilities();
@@ -373,7 +373,7 @@ export default function RentalsPage({brandLogoUrl}) {
           close={()=>setPersonId(null)} edit={editContacts ? ()=>show(person) : null} openReceipt={setReceipt}/>}
         {payment && canCollect && <RentalPayment initial={payment} {...{ registry,label,positions,refreshConflict }} close={()=>setPayment(null)} saved={collected} />}
         {operation && !receipt && <OperationDialog entry={operation} {...{registry,label}} close={()=>setOperation(null)} open={setReceipt}/>}
-        {receipt && <ReceiptDialog brandLogoUrl={brandLogoUrl} {...{receipt,label,registry,inspect}} writable={canPost && !operation && tab!=='statements' && tab!=='overview'}
+        {receipt && <ReceiptDialog key={receipt.id} {...{receipt,label,registry,inspect}} writable={canPost && !operation && tab!=='statements' && tab!=='overview'}
           choose={kind=>{setOutflow({kind,initial:receipt});setReceipt(null);}} close={()=>setReceipt(null)} />}
         {outflow && canPost && <OutflowForm {...outflow} {...{registry,label,refreshConflict}} close={()=>setOutflow(null)} saved={recorded} />}
         {contractEditor && <RentalContractEditor collect={canCollect && collectible.some(c=>c.id===contractEditor.item.id) ? ()=>{

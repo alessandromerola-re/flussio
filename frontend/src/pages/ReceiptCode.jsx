@@ -2,27 +2,41 @@ import { useRef, useState } from 'react';
 import { scanReceiptSheet } from '../utils/scanReceiptSheet.js';
 import { QRCodeSVG } from 'qrcode.react';
 
-const monthName = new Intl.DateTimeFormat('it-IT', {month:'long', timeZone:'UTC'});
-export function printedMonths(lines) {
-  const years = new Map();
-  for (const {month} of lines) {
-    const [year,number] = month.split('-');
-    if (!years.has(year)) years.set(year,new Set());
-    years.get(year).add(Number(number));
+function monthNames(locale) {
+  const formatter = new Intl.DateTimeFormat(locale, {month:'long', timeZone:'UTC'});
+  return Array.from({length:12}, (_,index) => {
+    const name = formatter.format(Date.UTC(2020,index));
+    return name[0].toUpperCase()+name.slice(1);
+  });
+}
+const monthsIT = monthNames('it');
+const monthsEN = monthNames('en');
+
+export function printedMonths(lines, locale = 'it') {
+  const names = /^en(-|$)/i.test(locale) ? monthsEN : monthsIT;
+  // Month indices keep December and January adjacent without bridging unpaid gaps.
+  const months = lines.map(({month}) => {
+    const [year,number] = month.split('-').map(Number);
+    return year * 12 + number - 1;
+  });
+  const ranges = [];
+  for (const month of [...new Set(months)].sort((a,b)=>a-b)) {
+    const last = ranges.at(-1);
+    if (last && last.to + 1 === month) last.to = month;
+    else ranges.push({from:month,to:month});
   }
-  return [...years].sort(([a],[b])=>a.localeCompare(b)).map(([year,months])=>{
-    const names = [...months].sort((a,b)=>a-b).map(n=>{
-      const name = monthName.format(Date.UTC(2020,n-1));
-      return name[0].toUpperCase()+name.slice(1);
-    });
-    return names.join('-')+' '+year;
+  return ranges.map(({from,to}) => {
+    const firstYear = Math.floor(from / 12);
+    const lastYear = Math.floor(to / 12);
+    const end = names[to % 12] + ' ' + lastYear;
+    if (from === to) return end;
+    return names[from % 12] + (firstYear === lastYear ? '' : ' ' + firstYear) + ' – ' + end;
   }).join(' · ');
 }
 
-export function ReceiptMark({code,logo}) {
+export function ReceiptMark({code}) {
   return <div className="receipt-mark">
-    <QRCodeSVG value={code} level="H" marginSize={4} size={120}/>
-    {logo && <img alt="" src={logo} onError={e=>{ e.currentTarget.hidden=true; }}/>}
+    <QRCodeSVG value={code} level="H" marginSize={4} size={120} fgColor="#000000" bgColor="#FFFFFF"/>
   </div>;
 }
 

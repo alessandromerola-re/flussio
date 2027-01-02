@@ -1,0 +1,169 @@
+/* Studio Professional. Page margins are defined by @page rentalCopies.
+   Two 130 mm copies + 16.6 mm at the fold fit the 277 mm printable area. */
+.receipt-preview, .receipt-paper {
+  width: 190mm;
+  text-align: left;
+  background: white;
+  color-scheme: light;
+  font: 11pt/1.2 Arial, sans-serif;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.rent-copy, .rent-copy * { box-sizing: border-box; }
+.rent-copy {
+  --rc-ink: #0c202a;
+  --rc-muted: #485864;
+  --rc-brand: #04776c;
+  --rc-label: #006657;
+  --rc-detail: #014f47;
+  --rc-line: #b6d6d2;
+  --rc-fill: #e4f7f5;
+  --rc-outline: #d3efec;
+  color: var(--rc-ink);
+  background: white;
+  min-height: 130mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4mm;
+  overflow-wrap: anywhere;
+  break-inside: avoid;
+}
+.rent-copy[data-tone="mono"] {
+  --rc-ink: #000;
+  --rc-muted: #333;
+  --rc-brand: #000;
+  --rc-label: #161616;
+  --rc-detail: #000;
+  --rc-line: #777;
+  --rc-fill: white;
+  --rc-outline: #555;
+}
+.rent-copy strong, .rent-copy span { display: block; }
+.rent-copy strong { font-weight: 700; }
+.rent-copy .rc-caption {
+  font-size: 11pt;
+  color: var(--rc-label);
+  font-weight: 700;
+  margin-bottom: 1mm;
+}
+.rc-head {
+  display: grid;
+  grid-template-columns: 15mm 1fr minmax(0,40%);
+  align-items: center;
+  gap: 4mm;
+  padding: 1mm 3mm 0;
+  break-inside: avoid;
+}
+.rc-head .receipt-brand { color: var(--rc-brand); width: 15mm; height: 15mm; }
+.rc-title { font-size: 19pt; letter-spacing: -.6pt; line-height: 1.12; }
+.rc-reason { font-size: 13pt; margin-top: 1mm; color: var(--rc-muted); }
+.rc-issue { text-align: right; color: var(--rc-muted); font-weight: 600; }
+.rc-issue strong { color: var(--rc-ink); font-size: 25pt; letter-spacing: -.6pt; margin-top: .6mm; }
+.rc-summary {
+  border: .3mm solid var(--rc-outline);
+  border-radius: 3.5mm;
+  background: var(--rc-fill);
+  padding: 4mm 6mm;
+  display: grid;
+  grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
+  gap: 3mm;
+  align-items: center;
+  break-inside: avoid;
+}
+.rc-summary .rc-caption { font-size: 12pt; }
+.rc-payer { font-size: 24pt; letter-spacing: -.5pt; line-height: 1.08; }
+.rc-payer[data-long] { font-size: 17pt; }
+.rc-amount { text-align: right; color: var(--rc-muted); font-size: 12pt; }
+.rc-amount strong { font-size: 33pt; line-height: 1.05; color: var(--rc-brand); letter-spacing: -.7pt; margin-bottom: .7mm; }
+.rc-amount strong[data-digits="medium"] { font-size: 24pt; }
+.rc-amount strong[data-digits="many"] { font-size: 19pt; }
+.rc-details {
+  display: grid;
+  grid-template-columns: minmax(0,54%) minmax(0,46%);
+  grid-template-areas: 'unit months' 'unit method';
+  row-gap: 3mm;
+  padding: 0 3mm 0 6mm;
+}
+.rc-details[data-deposit] { grid-template-areas: 'unit method'; }
+.rc-field { display: flex; align-items: center; gap: 3.5mm; color: var(--rc-ink); }
+.rc-field > div { min-width: 0; }
+.rc-field > svg { width: 9.5mm; height: 9.5mm; flex: none; color: var(--rc-detail); }
+.rc-field > .unit-kind-icon { width: 12mm; height: 12mm; --unit-icon-tint: #d3f0eb; }
+.rent-copy[data-tone="mono"] .unit-kind-icon { --unit-icon-tint: none; }
+.rent-copy[data-tone="mono"] .rc-field .app-icon [opacity] { opacity: 0; }
+.rc-field strong { font-size: 14.5pt; line-height: 1.15; }
+.rc-unit { grid-area: unit; padding-right: 5mm; border-right: .25mm solid var(--rc-line); }
+.rc-unit strong { font-size: 15.5pt; }
+.rc-location { color: var(--rc-muted); margin-top: 1mm; line-height: 1.33; text-wrap: balance; }
+.rc-months { grid-area: months; padding-left: 7mm; }
+.rc-months .receipt-months { font-size: 13pt; }
+.rc-method { grid-area: method; padding-left: 7mm; }
+.rc-foot {
+  border-top: .3mm solid var(--rc-muted);
+  margin: 0 1.5mm;
+  padding: 2mm 3mm 0 0;
+  display: grid;
+  grid-template-columns: 25mm minmax(0,1fr) 37%;
+  align-items: center;
+  column-gap: 2mm;
+  break-inside: avoid;
+}
+.rc-foot .receipt-mark, .rc-foot .receipt-mark svg { display: block; height: 25mm; width: 25mm; }
+.rc-code strong { font-size: 15pt; letter-spacing: .55pt; }
+.rc-internal { margin-top: 1mm; font-size: 9pt; color: var(--rc-muted); }
+.rc-sign {
+  margin-top: 11mm;
+  border-top: .3mm solid var(--rc-ink);
+  padding-top: 2mm;
+  text-align: center;
+  font-size: 10pt;
+  color: var(--rc-muted);
+}
+.rc-cut { display: flex; align-items: center; height: 16.6mm; }
+.rc-cut::before { content: ''; width: 100%; border-top: .25mm dashed #888; }
+
+/* Unscaled, standard-width measurement also covers Ctrl+P on receipt details.
+   Keep the measuring container out of layout and the accessibility tree. */
+@media screen {
+  body > .rent-print-sheet.receipt-paper {
+    display: block;
+    position: fixed;
+    right: 100vw;
+    top: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@media print {
+  body > .rent-print-sheet.receipt-paper { width: 100%; font: 11pt/1.2 Arial,sans-serif; }
+  .receipt-paper[data-extended] .rc-cut { display: none; }
+  .receipt-paper[data-extended] .rent-copy + .rc-cut + .rent-copy { break-before: page; }
+  .receipt-paper[data-extended] .rent-copy { break-inside: auto; }
+}
+@media screen {
+  .receipt-preview[data-extended] .rc-cut { background: var(--studio-line, #ddd); height: 5mm; margin-block: 4mm; }
+  .receipt-preview[data-extended] .rc-cut::before { content: none; }
+}
+/* Never shrink the QR to make unusual content fit. Use the full page width
+   for long, non-contiguous periods. Do not feed this reflow back into sizing. */
+@media screen {
+  .receipt-preview[data-extended] .rc-details { grid-template-columns: minmax(0,73%) minmax(0,27%); }
+  .receipt-preview[data-extended] .rc-details:not([data-deposit]) { grid-template-areas: 'unit method' 'months months'; }
+  .receipt-preview[data-extended] .rc-method { padding-left: 3mm; }
+  .receipt-preview[data-extended] :is(.rc-method strong,.rc-unit strong,.rc-payer[data-long]) { font-size: 12pt; }
+  .receipt-preview[data-extended] .rc-months { padding: 3mm 0 0; border-top: .25mm solid var(--rc-line); }
+  .receipt-preview[data-extended] :is(.receipt-months,.rc-location) { font-size: 10pt; line-height: 1.2; }
+}
+@media print {
+  .receipt-paper[data-extended] .rc-details { grid-template-columns: minmax(0,73%) minmax(0,27%); }
+  .receipt-paper[data-extended] .rc-details:not([data-deposit]) { grid-template-areas: 'unit method' 'months months'; }
+  .receipt-paper[data-extended] .rc-method { padding-left: 3mm; }
+  .receipt-paper[data-extended] :is(.rc-method strong,.rc-unit strong,.rc-payer[data-long]) { font-size: 12pt; }
+  .receipt-paper[data-extended] .rc-months { padding: 3mm 0 0; border-top: .25mm solid var(--rc-line); }
+  .receipt-paper[data-extended] :is(.receipt-months,.rc-location) { font-size: 10pt; line-height: 1.2; }
+}

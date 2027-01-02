@@ -154,33 +154,4 @@
   }
   body:has(.rent-print-sheet) > :not(.rent-print-sheet) { display: none !important; }
   body > .rent-print-sheet { display: block !important; page: rentalCopies; color: #131e31; font: 11pt/1.26 Arial,sans-serif; }
-  .rent-copy {
-    box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-evenly;
-    min-height: 137mm; padding: 5mm 4mm; break-inside: avoid; overflow-wrap: anywhere;
-  }
-  .rent-copy + .rent-copy { border-top: 1px dashed #64748b; }
-  .rent-copy :is(p,h2) { margin: 1mm 0; }
-  .rent-copy header, .rent-copy footer, .copy-amount {
-    display: flex; justify-content: space-between; align-items: center; gap: 3mm; padding-block: 3mm;
-  }
-  .rent-copy header { border-bottom: 1px solid #8494a9; }
-  .rent-copy header > :last-child { text-align: right; }
-  .rent-copy h2 { font-size: 15pt; }
-  .rent-copy small { display: block; font-size: 9pt; }
-  .copy-amount { border-block: 1px solid #8494a9; }
-  .copy-amount strong { font-size: 16pt; white-space: nowrap; }
-  .rent-copy footer { padding: 1mm 0 0; font-size: 10pt; }
-  .rent-copy .receipt-months { line-height: 1.18; margin: 0; }
-  .rent-copy:has(.receipt-months) :is(header,.copy-amount) { padding-block: 2mm; }
-  .receipt-mark {
-    position: relative; display:grid; place-items:center;
-    width: 28mm; height: 28mm; flex: none;
-  }
-  .receipt-mark svg { width: 28mm; height: 28mm; }
-  .receipt-mark img {
-    position: absolute; width: 4mm; height: 4mm; object-fit: contain;
-    padding: .25mm; background: white;
-    print-color-adjust: exact; -webkit-print-color-adjust: exact;
-  }
-  .rent-copy footer span:last-child { white-space: nowrap; }
 }

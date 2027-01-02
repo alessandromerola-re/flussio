@@ -22,6 +22,13 @@ const registry = { directory_admin:true, can_manage_contracts:true, parties, uni
 const setup = (modules = {}) => render(<MemoryRouter><RentalsPage /></MemoryRouter>, { modules });
 const fill = (control, value) => fireEvent.change(control, { target: { value } });
 const button = name => screen.getByRole('button', { name });
+const receiptCopies = () => document.querySelectorAll('.rent-print-sheet .rent-copy');
+
+function expectNoReceiptPrint() {
+  expect(screen.queryByRole('button', { name: 'Anteprima e PDF' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Stampa A4' })).toBeNull();
+  expect(receiptCopies()).toHaveLength(0);
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -109,7 +116,7 @@ it('keeps opening funds out of numbered receipts while allowing manager refunds'
   fireEvent.click(button('Cassa'));
   fireEvent.click(button(/SI-34/));
   expect(screen.queryByRole('button',{name:'Storna ricevuta'})).toBeNull();
-  expect(screen.queryByRole('button',{name:'Stampa due copie A4'})).toBeNull();
+  expectNoReceiptPrint();
   expect(button(/Restituisci cauzione/)).toBeTruthy();
 });
 
@@ -521,12 +528,15 @@ it('collects older months once after review and hides the private counter on the
   await screen.findByText(/Ricevuta · 2026-ABCD/, { selector:'.rent-modal h2' });
   expect(api.collectRent).toHaveBeenCalledWith({contract_id:21,revision:1,months:['2024-06','2024-07'],
     cents:12000,method:'cash',account_id:1,request_key:expect.stringMatching(/^[a-f0-9]{32}$/)});
-  const copies = document.querySelectorAll('.rent-copy');
+  fireEvent.click(button('Stampa A4'));
+  const copies = receiptCopies();
   expect(copies).toHaveLength(2);
   expect(copies[0].textContent).not.toContain('Progressivo interno');
   expect(copies[0].textContent).not.toContain('Ada Leone');
-  expect(copies[1].textContent).toContain('Progressivo interno 42');
+  expect(copies[1].textContent).toMatch(/Progressivo interno\s*42/);
+  expect(copies[1].textContent).toContain('Ada Leone');
   expect(copies[0].textContent).toContain('centoventi/00');
+  fireEvent.click(button('Indietro'));
   fireEvent.click(button('Chiudi'));
   fill(screen.getByRole('combobox',{name:'Anno'}),'2024');
   fireEvent.click(button(/06\/2024.*Pagato/));
@@ -551,7 +561,8 @@ it('combines issue date, original operator and competence and reopens only the l
   expect(screen.getByText(/06\/2024 · 60,00/)).toBeTruthy();
   fireEvent.click(button(/Ristampa ultima valida/));
   expect(screen.getByRole('dialog').textContent).toContain(bank.code);
-  expect(button('Stampa due copie A4')).toBeTruthy();
+  expect(button('Stampa A4')).toBeTruthy();
+  expect(button('Anteprima e PDF')).toBeTruthy();
   fireEvent.click(button('Chiudi'));
   fireEvent.click(button('Ieri'));
   expect(screen.getByText(old.code)).toBeTruthy();
@@ -565,7 +576,7 @@ it('combines issue date, original operator and competence and reopens only the l
   fill(screen.getByLabelText('Filtra'),'reversed');
   expect(screen.queryByText(/Ristampa ultima valida/)).toBeNull();
   fireEvent.click(button(/VOID-17/));
-  expect(screen.queryByText('Stampa due copie A4')).toBeNull();
+  expectNoReceiptPrint();
   fireEvent.click(button('Chiudi'));
   fireEvent.click(button('Azzera filtri'));
   expect(screen.getByText(/Ricevute valide · 3 · 360,00/)).toBeTruthy();
@@ -946,10 +957,12 @@ it('uses Italian month labels and collects a deposit separately with two print c
   fireEvent.click(button(/Conferma incasso · 120/));
   await screen.findByText(/Ricevuta · 2026-ABCD/,{selector:'.rent-modal h2'});
   expect(api.collectRent).toHaveBeenCalledWith(expect.objectContaining({kind:'deposit',months:[],cents:12000}));
-  const copies=document.querySelectorAll('.rent-copy');
+  fireEvent.click(button('Stampa A4'));
+  const copies=receiptCopies();
   expect(copies).toHaveLength(2);
   expect(copies[0].textContent).toContain('Deposito cauzionale');
   expect(copies[0].textContent).not.toContain('Canone di locazione');
+  fireEvent.click(button('Indietro'));
   fireEvent.click(button('Restituisci cauzione'));
   fill(screen.getByLabelText('Importo (€)'),'40,50');
   fireEvent.click(button(/Riepilogo · 40,50/));
@@ -973,7 +986,7 @@ it('requires a reason to reverse a whole receipt and reopens its months without 
   expect(api.rentalOutflow).toHaveBeenCalledWith(expect.objectContaining({receipt_id:9,kind:'reverse',reason:'Mese errato',cents:12000}));
   fireEvent.click(button('Chiudi'));
   fireEvent.click(button(/2026-ABCD/));
-  expect(screen.queryByText('Stampa due copie A4')).toBeNull();
+  expectNoReceiptPrint();
   fireEvent.click(button('Chiudi'));
   fireEvent.click(button('Registro'));
   fill(screen.getByRole('combobox',{name:'Anno'}),'2024');
@@ -1340,8 +1353,9 @@ it('requires an explicit override in January and keeps it off both printed copie
   expect(dialog.textContent).toMatch(/lasciate aperte.*02\/2025, 10\/2026.*Ada Leone.*09:43/);
   expect(api.collectRent).toHaveBeenCalledWith(expect.objectContaining({contract_id:21,
     months:['2027-01'],prior_open:['2025-02','2026-10'],cents:8000}));
-  expect(document.querySelectorAll('.rent-copy').length).toBe(2);
-  for(const copy of document.querySelectorAll('.rent-copy')) expect(copy.textContent).not.toContain('02/2025');
+  fireEvent.click(button('Stampa A4'));
+  expect(receiptCopies()).toHaveLength(2);
+  for(const copy of receiptCopies()) expect(copy.textContent).not.toContain('02/2025');
 });
 
 it('opens December from the plate, requires a gap decision, and posts only the chosen months once',async()=>{
@@ -1393,7 +1407,7 @@ it('keeps the tenant, contracts and plate search in context when inspecting, edi
   expect(sections[1].textContent).toMatch(/BB543CC.*Chiavi consegnate · 4.*Telecomandi consegnati · 3/);
   fireEvent.click(within(profile).getByText(/Ricevute · 2/));
   fireEvent.click(within(profile).getByRole('button',{name:/VOID/}));
-  expect(screen.queryByRole('button',{name:/Stampa due/})).toBeNull();
+  expectNoReceiptPrint();
   fireEvent.keyDown(document,{key:'Escape'});
   expect(screen.getByRole('dialog')).toBe(profile);
   fireEvent.click(within(profile).getAllByRole('button',{name:'Apri contratto'})[0]);
